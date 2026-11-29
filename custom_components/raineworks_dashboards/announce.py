@@ -437,11 +437,9 @@ class Announcer:
             if data["chime"]
             else None
         )
-        sound_link = sound_url(self.hass, sound) if sound else None
-        # Played as a track (synced speakers, TVs), the usual chime is ours
-        chime_link = sound_link or (
-            sound_url(self.hass, CHIME) if data["chime"] else None
-        )
+        # The same chime everywhere: the holiday's sound, else ours (Music
+        # Assistant's own can't be played as a track, as synced speakers need)
+        chime_link = sound_url(self.hass, sound or CHIME) if data["chime"] else None
         plan = sync_plan(self.hass, speakers) if data["sync"] else None
         synced = [plan[0], *plan[1]] if plan else []
         alone = [s for s in speakers if s not in synced]
@@ -463,8 +461,8 @@ class Announcer:
                     "url": url,
                     "announce_volume": data["volume"],
                     "use_pre_announce": data["chime"],
-                    # A holiday's sound in place of Music Assistant's chime
-                    **({"pre_announce_url": sound_link} if sound_link else {}),
+                    # Ours in place of Music Assistant's chime
+                    **({"pre_announce_url": chime_link} if chime_link else {}),
                 },
             )
 

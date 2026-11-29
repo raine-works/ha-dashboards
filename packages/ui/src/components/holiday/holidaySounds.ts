@@ -60,7 +60,7 @@ export function playAlertHolidaySound(): void {
 const CHIME_GAP_S = 0.3;
 
 /**
- * A voice recording with the holiday's sound in front of it, in place of Music Assistant's chime
+ * A voice recording with the holiday's sound in front of it, in place of the usual chime
  * (the intercom's recordings skip script.play_announcement, which does the same for text): the
  * clip decoded at the recording's sample rate, a short gap, then the recording. The recording
  * alone when no holiday is near or the clip can't be decoded.
