@@ -16,8 +16,9 @@ import { trimmedString as str } from './values';
 export const DAILY_SCRIPTURE_SCRIPT = 'daily_scripture';
 
 /**
- * How every scripture recording's file starts (`daily-scripture-<date>-<hash>.mp3` under
- * `/local/daily_brief/`, made by `script.daily_scripture_audio`), which a speaker playing it reports.
+ * How every scripture recording's file starts (`daily-scripture-<date>-<hash>.mp3`, made by
+ * `script.daily_scripture_audio` through the integration's `record_speech`), which a speaker playing
+ * it reports.
  */
 export const SCRIPTURE_AUDIO_FILE = 'daily-scripture-';
 
