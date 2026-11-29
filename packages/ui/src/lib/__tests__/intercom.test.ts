@@ -12,6 +12,11 @@ import {
 	phoneMessage,
 	phoneMessageSender,
 	purgeStaleRecordings,
+	TV_COMPACT_MAX,
+	TV_MEDIUM_MAX,
+	tvCard,
+	tvDelivery,
+	tvRouting,
 } from '../intercom';
 import { useFixtureHouse } from './house-fixture';
 
@@ -355,6 +360,201 @@ describe("broadcastText through the integration's announce", () => {
 					tvs: false,
 				},
 			},
+		]);
+	});
+});
+
+describe('tvCard', () => {
+	it('sizes the card to the message, up long enough to read', () => {
+		expect(tvCard('Dinner is ready')).toEqual({ size: 'compact', duration: 6 });
+		expect(tvCard('x'.repeat(TV_COMPACT_MAX)).size).toBe('compact');
+		expect(tvCard('x'.repeat(TV_COMPACT_MAX + 1)).size).toBe('medium');
+		expect(tvCard('x'.repeat(TV_MEDIUM_MAX)).size).toBe('medium');
+		const long = 'word '.repeat(40);
+		expect(tvCard(long)).toEqual({ size: 'large', duration: 17 });
+		// Never shorter than 6 seconds or longer than 30
+		expect(tvCard('word '.repeat(200)).duration).toBe(30);
+		// Surrounding spaces don't count
+		expect(tvCard(`   ${'x'.repeat(TV_COMPACT_MAX)}   `).size).toBe('compact');
+	});
+});
+
+/** A made-up house's registries: the Den's TV and speaker share a room (the speaker by its device). */
+const rooms = {
+	entities: {
+		'media_player.den_tv': { entity_id: 'media_player.den_tv', area_id: 'den' },
+		'media_player.den_speaker': { entity_id: 'media_player.den_speaker', device_id: 'dev-den-speaker' },
+		'media_player.loft_tv': { entity_id: 'media_player.loft_tv', area_id: 'loft' },
+		'media_player.porch_speaker': { entity_id: 'media_player.porch_speaker', area_id: 'porch' },
+		'media_player.attic_tv': { entity_id: 'media_player.attic_tv' },
+	},
+	devices: { 'dev-den-speaker': { id: 'dev-den-speaker', area_id: 'den' } },
+} as unknown as Pick<HomeAssistant, 'entities' | 'devices'>;
+
+describe('tvDelivery', () => {
+	const tvs = ['media_player.den_tv', 'media_player.loft_tv', 'media_player.attic_tv'];
+	it("leaves the speech to a picked speaker in the TV's room", () => {
+		expect(tvDelivery(rooms, tvs, ['media_player.den_speaker', 'media_player.porch_speaker'])).toEqual({
+			speak: ['media_player.loft_tv', 'media_player.attic_tv'],
+			show: ['media_player.den_tv'],
+		});
+	});
+	it('has every TV speak when no picked speaker shares its room (or it has no room)', () => {
+		expect(tvDelivery(rooms, tvs, [])).toEqual({ speak: tvs, show: [] });
+		expect(tvDelivery(rooms, tvs, ['media_player.porch_speaker']).show).toEqual([]);
+	});
+});
+
+describe('broadcastText with TV cards and a syncing integration', () => {
+	const fake = (services: Record<string, Record<string, unknown>>) => {
+		const calls: { service: string; data?: Record<string, unknown> }[] = [];
+		const hass = {
+			states: {},
+			...rooms,
+			services,
+			callService: async (domain: string, service: string, data?: Record<string, unknown>) => {
+				calls.push({ service: `${domain}.${service}`, data });
+			},
+		} as unknown as HomeAssistant;
+		return { hass, calls };
+	};
+	const syncing = {
+		raineworks_dashboards: { announce: { fields: { sync: {} } } },
+		googletv: { notify: {} },
+	};
+	const long = 'The pizza is here, everyone please come down to the kitchen before it gets cold, thank you!';
+
+	it('shows it on every TV, speaks on the speakers in sync and on the TVs with no speaker in their room', async () => {
+		const { hass, calls } = fake(syncing);
+		await broadcastText(hass, long, {
+			speakers: ['media_player.den_speaker'],
+			tvs: ['media_player.den_tv', 'media_player.loft_tv'],
+			volume: 50,
+			chime: true,
+		});
+		expect(calls.find((c) => c.service === 'googletv.notify')?.data).toEqual({
+			entity_id: ['media_player.loft_tv', 'media_player.den_tv'],
+			title: 'Announcement',
+			message: long,
+			icon: 'mdi:bullhorn',
+			size: 'medium',
+			duration: tvCard(long).duration,
+		});
+		expect(calls.find((c) => c.service === 'raineworks_dashboards.announce')?.data).toEqual({
+			message: long,
+			speakers: ['media_player.den_speaker'],
+			volume: 50,
+			chime: true,
+			quiet_hours: false,
+			// The Den's TV only shows it: the Den's speaker says it
+			tvs: ['media_player.loft_tv'],
+			sync: true,
+		});
+		// The integration plays the TVs' speech: no text-to-speech pill of their own
+		expect(calls.some((c) => c.service === 'tts.speak')).toBe(false);
+	});
+
+	it('sends a message for the TVs alone through the integration too, with no speakers', async () => {
+		const { hass, calls } = fake(syncing);
+		await broadcastText(hass, 'Hi', { speakers: [], tvs: ['media_player.loft_tv'], volume: 50, chime: false });
+		expect(calls.map((c) => c.service).sort()).toEqual(['googletv.notify', 'raineworks_dashboards.announce']);
+		expect(calls.find((c) => c.service === 'googletv.notify')?.data).toMatchObject({ title: 'Hi', size: 'compact' });
+		expect(calls.find((c) => c.service === 'raineworks_dashboards.announce')?.data).toMatchObject({
+			speakers: [],
+			tvs: ['media_player.loft_tv'],
+		});
+	});
+
+	it("shows it on a TV in a picked speaker's room, and the other TVs speak it themselves, with an older integration", async () => {
+		const { hass, calls } = fake({ raineworks_dashboards: { announce: {} }, googletv: { notify: {} } });
+		await broadcastText(hass, 'Dinner', {
+			speakers: ['media_player.den_speaker'],
+			tvs: ['media_player.den_tv', 'media_player.loft_tv'],
+			volume: 50,
+			chime: true,
+		});
+		expect(calls.find((c) => c.service === 'googletv.notify')?.data?.entity_id).toEqual(['media_player.den_tv']);
+		expect(calls.find((c) => c.service === 'tts.speak')?.data?.media_player_entity_id).toBe('media_player.loft_tv');
+		const announced = calls.find((c) => c.service === 'raineworks_dashboards.announce')?.data;
+		expect(announced?.tvs).toBe(false);
+		expect(announced && 'sync' in announced).toBe(false);
+	});
+});
+
+describe('broadcastRecording through a syncing integration', () => {
+	it('sends the clip to the announce, leaving out a TV whose room has a picked speaker', async () => {
+		(globalThis as { window?: unknown }).window = { location: { origin: 'https://panel.test' } };
+		const calls: { service: string; data?: Record<string, unknown> }[] = [];
+		const hass = {
+			states: {},
+			...rooms,
+			config: { external_url: 'https://ha.example.com', components: ['raineworks_dashboards'] },
+			services: { raineworks_dashboards: { announce: { fields: { sync: {} } } }, googletv: { notify: {} } },
+			fetchWithAuth: async () => Response.json({ url: '/api/raineworks_dashboards/clips/a.wav?authSig=x' }),
+			callWS: async () => ({}),
+			callService: async (domain: string, service: string, data?: Record<string, unknown>) => {
+				calls.push({ service: `${domain}.${service}`, data });
+			},
+		} as unknown as HomeAssistant;
+		await broadcastRecording(hass, new Float32Array(1600), 16000, {
+			speakers: ['media_player.den_speaker'],
+			tvs: ['media_player.den_tv'],
+			volume: 40,
+			chime: true,
+		});
+		expect(calls).toEqual([
+			{
+				service: 'raineworks_dashboards.announce',
+				data: {
+					url: 'https://ha.example.com/api/raineworks_dashboards/clips/a.wav?authSig=x',
+					speakers: ['media_player.den_speaker'],
+					volume: 40,
+					chime: true,
+					quiet_hours: false,
+					tvs: false,
+					sync: true,
+				},
+			},
+		]);
+	});
+});
+
+describe('tvRouting', () => {
+	const tvs = ['media_player.den_tv', 'media_player.loft_tv'];
+	it('splits by room only when the TVs take a card, so "Text only" is what the send does', () => {
+		const withCards = { ...rooms, services: { googletv: { notify: {} } } };
+		expect(tvRouting(withCards, tvs, ['media_player.den_speaker'])).toEqual({
+			speak: ['media_player.loft_tv'],
+			show: ['media_player.den_tv'],
+		});
+		// No cards: a TV can't show it alone, so every TV speaks and none is text only
+		expect(tvRouting({ ...rooms, services: {} }, tvs, ['media_player.den_speaker'])).toEqual({ speak: tvs, show: [] });
+	});
+});
+
+describe('broadcastRecording on the TVs', () => {
+	it("leaves a TV in a picked speaker's room silent, with or without a syncing integration", async () => {
+		(globalThis as { window?: unknown }).window = { location: { origin: 'https://panel.test' } };
+		const calls: { service: string; data?: Record<string, unknown> }[] = [];
+		const hass = {
+			states: {},
+			...rooms,
+			config: { external_url: 'https://ha.example.com', components: ['raineworks_dashboards'] },
+			services: { raineworks_dashboards: { announce: {} }, googletv: { notify: {} } },
+			fetchWithAuth: async () => Response.json({ url: '/api/raineworks_dashboards/clips/a.wav?authSig=x' }),
+			callWS: async () => ({}),
+			callService: async (domain: string, service: string, data?: Record<string, unknown>) => {
+				calls.push({ service: `${domain}.${service}`, data });
+			},
+		} as unknown as HomeAssistant;
+		await broadcastRecording(hass, new Float32Array(1600), 16000, {
+			speakers: ['media_player.den_speaker'],
+			tvs: ['media_player.den_tv', 'media_player.loft_tv'],
+			volume: 40,
+			chime: false,
+		});
+		expect(calls.find((c) => c.service === 'media_player.play_media')?.data?.entity_id).toEqual([
+			'media_player.loft_tv',
 		]);
 	});
 });

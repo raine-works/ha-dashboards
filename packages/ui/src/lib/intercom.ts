@@ -6,9 +6,9 @@
  */
 import type { HassEntity, HomeAssistant } from '../types/homeassistant';
 import { INTEGRATION } from './household';
+import { entityArea } from './lights';
 import { isSpeaker, isTvAudio } from './music';
-import { callForResponse } from './service-calls';
-import { houseTtsEngine, houseTtsOptions, speakWithFallback } from './tts';
+import { speakWithFallback } from './tts';
 import { isUnavailable } from './values';
 import { encodeWav } from './wav';
 
@@ -32,7 +32,9 @@ export interface BroadcastOptions {
 	speakers: string[];
 	/**
 	 * TVs to say it on too (Raineworks TV's `media_player`s): spoken over whatever's on, the show
-	 * ducking. The volume and chime are the speakers' (a TV keeps its own volume).
+	 * ducking, and shown as a card sized to the message. A TV in the room of one of the speakers
+	 * only shows it (`tvDelivery`). The volume and chime are the speakers': a TV keeps its own
+	 * volume, so a message is never louder than what's on.
 	 */
 	tvs?: string[];
 	/** Announcement volume, 0-100. */
@@ -139,9 +141,94 @@ export function announceTargets(_states: Record<string, HassEntity | undefined>,
 	return [...new Set(speakers)];
 }
 
+/** Raineworks TV's card for a message: its size, and how long it stays up (seconds). */
+export interface TvCard {
+	size: 'compact' | 'medium' | 'large';
+	duration: number;
+}
+
+/** The longest message the one-line compact card shows whole. */
+export const TV_COMPACT_MAX = 40;
+/** The longest message the medium card shows whole (its three lines); longer ones get the large card. */
+export const TV_MEDIUM_MAX = 110;
+
+/**
+ * The card a message gets on a TV: compact for a few words, medium, or large for a long one, up
+ * long enough to read (about three words a second, 6 to 30 seconds).
+ */
+export function tvCard(message: string): TvCard {
+	const text = message.trim();
+	const words = text.split(/\s+/).filter(Boolean).length;
+	const size = text.length <= TV_COMPACT_MAX ? 'compact' : text.length <= TV_MEDIUM_MAX ? 'medium' : 'large';
+	return { size, duration: Math.min(30, Math.max(6, Math.round(4 + words / 3))) };
+}
+
+/** Which TVs speak a message, and which only show it (a picked speaker in their room says it). */
+export interface TvDelivery {
+	speak: string[];
+	show: string[];
+}
+
+/**
+ * Split the picked TVs by room (Home Assistant's areas, an entity's own else its device's): a TV
+ * in the same room as a picked speaker only shows the message, leaving the speaker to say it, so
+ * the room doesn't hear it twice. A TV with no picked speaker in its room says it, as before.
+ */
+export function tvDelivery(
+	registries: Pick<HomeAssistant, 'entities' | 'devices'>,
+	tvs: string[],
+	speakers: string[],
+): TvDelivery {
+	const rooms = new Set(speakers.map((id) => entityArea(registries, id)).filter(Boolean));
+	const delivery: TvDelivery = { speak: [], show: [] };
+	for (const tv of tvs) {
+		const room = entityArea(registries, tv);
+		(room && rooms.has(room) ? delivery.show : delivery.speak).push(tv);
+	}
+	return delivery;
+}
+
+/** The integration's announce, when it's new enough to sync the speakers and take a clip and named TVs. */
+const announceSyncs = (hass: Pick<HomeAssistant, 'services'>) => {
+	const announce = hass.services?.[INTEGRATION]?.announce as { fields?: Record<string, unknown> } | undefined;
+	return !!announce?.fields?.sync;
+};
+
+/** Whether the TVs take a card (Raineworks TV's googletv.notify). */
+const tvsShowCards = (hass: Pick<HomeAssistant, 'services'>) => !!hass.services?.googletv?.notify;
+
+/**
+ * How a message reaches the picked TVs, as `broadcastText` and `broadcastRecording` send it (and the
+ * Messages dialog labels it): split by room (`tvDelivery`) when the TVs take a card, so a TV in a
+ * picked speaker's room stays silent (a text message shows on it; a voice clip leaves it be); else
+ * every TV speaks, since one couldn't show it alone.
+ */
+export function tvRouting(
+	hass: Pick<HomeAssistant, 'services' | 'entities' | 'devices'>,
+	tvs: string[],
+	speakers: string[],
+): TvDelivery {
+	return tvsShowCards(hass) ? tvDelivery(hass, tvs, speakers) : { speak: tvs, show: [] };
+}
+
+/** Show a message on TVs as a card sized to it (compact: the message is its one line). */
+function showOnTvs(hass: HomeAssistant, tvs: string[], message: string): Promise<unknown> {
+	const { size, duration } = tvCard(message);
+	const text = message.trim();
+	return hass.callService('googletv', 'notify', {
+		entity_id: tvs,
+		...(size === 'compact' ? { title: text } : { title: 'Announcement', message: text }),
+		icon: 'mdi:bullhorn',
+		size,
+		duration,
+	});
+}
+
 /**
  * Upload a voice clip (the integration's clip upload, else HA local media) and announce it on the
- * selected Music Assistant players and TVs.
+ * selected Music Assistant players and TVs: through the integration's announce when it syncs (the
+ * idle speakers in sync), else on each speaker. Either way the TVs are `tvRouting`'s: when they take a
+ * card, a TV in a picked speaker's room is left out (the speaker plays it); else every TV picked plays it.
  * @param samples Mono samples in -1…1, encoded to a WAV with a short silence at each end.
  * @throws When the connection isn't ready, the upload fails (local media needs an admin), or a
  *   service call fails.
@@ -156,6 +243,23 @@ export async function broadcastRecording(
 	const wav = new Blob([encodeWav(samples, sampleRate, 0.2, 0.5)], { type: 'audio/wav' });
 	const url = await stageRecording(hass, wav);
 
+	// A TV in a picked speaker's room leaves the clip to the speaker
+	const { speak } = tvRouting(hass, tvs, speakers);
+	if (speakers.length === 0 && speak.length === 0) return;
+
+	if (announceSyncs(hass)) {
+		await hass.callService(INTEGRATION, 'announce', {
+			url,
+			speakers,
+			volume,
+			chime,
+			quiet_hours: false,
+			tvs: speak.length > 0 ? speak : false,
+			sync: true,
+		});
+		return;
+	}
+
 	await Promise.all([
 		speakers.length > 0 &&
 			hass.callService('music_assistant', 'play_announcement', {
@@ -165,9 +269,9 @@ export async function broadcastRecording(
 				use_pre_announce: chime,
 			}),
 		// The TVs play it as an announcement over what's on (the URL is signed, so they can load it)
-		tvs.length > 0 &&
+		speak.length > 0 &&
 			hass.callService('media_player', 'play_media', {
-				entity_id: tvs,
+				entity_id: speak,
 				media_content_type: 'music',
 				media_content_id: url,
 				announce: true,
@@ -205,28 +309,43 @@ export async function purgeStaleRecordings(
 
 /**
  * Speak a text announcement. Prefers the integration's announce, then script.play_announcement (the
- * house's voice via chime_tts into Music Assistant), then chime_tts.say_url + MA directly, then plain
- * tts.speak per speaker. A person
+ * house's own script), then plain tts.speak per speaker. A person
  * asked for it (the intercom, the kitchen timer), so it plays during the script's quiet hours too.
+ *
+ * The TVs: each shows the message as a card sized to it, and those with no picked speaker in their
+ * room also say it (`tvDelivery`). Through an integration that syncs, it plays their speech as a
+ * plain clip (no text of its own, so the card is the only text); else each says it with
+ * text-to-speech, which shows the message on its own small pill.
  */
 export async function broadcastText(
 	hass: HomeAssistant,
 	message: string,
 	{ speakers, tvs = [], volume, chime }: BroadcastOptions,
 ): Promise<void> {
+	const { speak, show } = tvRouting(hass, tvs, speakers);
+	const viaIntegration = tvsShowCards(hass) && announceSyncs(hass);
+	const shown = viaIntegration ? [...speak, ...show] : show;
 	await Promise.all([
-		speakers.length > 0 && announceText(hass, message, { speakers, volume, chime }),
+		shown.length > 0 && showOnTvs(hass, shown, message),
+		(speakers.length > 0 || (viaIntegration && speak.length > 0)) &&
+			announceText(hass, message, { speakers, volume, chime }, viaIntegration ? speak : []),
 		// The TVs speak it over what's on in the house's voice (Raineworks TV plays text-to-speech as
 		// an announcement)
-		...tvs.map((tv) => speakWithFallback((data) => hass.callService('tts', 'speak', data), tv, message, hass.states)),
+		...(viaIntegration ? [] : speak).map((tv) =>
+			speakWithFallback((data) => hass.callService('tts', 'speak', data), tv, message, hass.states),
+		),
 	]);
 }
 
-/** Text on the Music Assistant speakers, through the first way that works. */
+/**
+ * Text on the Music Assistant speakers, through the first way that works. `tvs` go with it to the
+ * integration's announce (only one that syncs is given any); if that fails, they say it themselves.
+ */
 async function announceText(
 	hass: HomeAssistant,
 	message: string,
 	{ speakers, volume, chime }: BroadcastOptions,
+	tvs: string[] = [],
 ): Promise<void> {
 	// The integration's announce (the house's voice, a holiday's chime), a person's own: no quiet hours
 	if (hass.services?.[INTEGRATION]?.announce) {
@@ -237,14 +356,21 @@ async function announceText(
 				volume,
 				chime,
 				quiet_hours: false,
-				// The TVs only when picked in the intercom (sent separately), never from the timer
-				tvs: false,
+				// Only the TVs picked in the intercom, never every TV that's on (the kitchen timer)
+				tvs: tvs.length > 0 ? tvs : false,
+				// The idle speakers in sync, where the integration can
+				...(announceSyncs(hass) && { sync: true }),
 			});
 			return;
 		} catch (err) {
 			console.warn('[Intercom] raineworks_dashboards.announce failed:', err);
 		}
 	}
+	await Promise.all(
+		tvs.map((tv) => speakWithFallback((data) => hass.callService('tts', 'speak', data), tv, message, hass.states)),
+	);
+	// Only TVs: the other ways would fall back to the house's own speakers
+	if (speakers.length === 0) return;
 
 	if (hass.services?.script?.play_announcement) {
 		try {
@@ -261,28 +387,6 @@ async function announceText(
 			return;
 		} catch (err) {
 			console.warn('[Intercom] script.play_announcement failed:', err);
-		}
-	}
-
-	if (hass.services?.chime_tts?.say_url && hass.callWS) {
-		try {
-			const said = await callForResponse<{ url?: string }>(hass, 'chime_tts', 'say_url', {
-				message,
-				tts_platform: houseTtsEngine(hass.states),
-				options: houseTtsOptions(),
-				cache: false,
-			});
-			if (said?.url) {
-				await hass.callService('music_assistant', 'play_announcement', {
-					entity_id: announceTargets(hass.states, speakers),
-					url: said.url,
-					announce_volume: volume,
-					use_pre_announce: chime,
-				});
-				return;
-			}
-		} catch (err) {
-			console.warn('[Intercom] chime_tts.say_url fallback failed:', err);
 		}
 	}
 

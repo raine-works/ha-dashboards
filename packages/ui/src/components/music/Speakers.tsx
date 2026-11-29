@@ -5,27 +5,37 @@
  * @module
  */
 
-import { Link, Speaker, Unlink, Volume2 } from 'lucide-react';
+import { Crown, Link, Speaker, Unlink, Volume2 } from 'lucide-react';
 import type React from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/compat';
 import { useHeldValue } from '../../hooks/useHeldValue';
 import {
 	groupFollowers,
+	groupRowStatus,
 	groupVolume,
 	hasMedia,
 	joinableSpeakers,
 	MEDIA_FEATURE,
 	type MusicPlayer as Player,
+	speakerGroups,
 	supports,
 } from '../../lib/music';
 import { cn } from '../../lib/utils';
-import { Button, Card, Slider, SwitchRow } from '../ui';
+import { Badge, Button, Card, Slider, SwitchRow } from '../ui';
 import { Artwork, PlayingBars, playerArtIcon } from './Artwork';
 import type { MusicControls } from './useMusic';
 
-/** "Playing", "Paused", "Idle", "Off", or "With Kitchen" for a group follower. */
+/** The group's leader: a badge by its name, wherever a group shows. */
+const LeaderBadge: React.FC = () => (
+	<Badge variant="secondary" className="shrink-0">
+		<Crown />
+		Leader
+	</Badge>
+);
+
+/** "Playing", "Paused", "Idle", "Off", or "Following Kitchen" for a group follower. */
 function playerStatus(player: Player, players: Player[], state: Player['state'], starting = false): string {
-	if (player.leader) return `With ${players.find((p) => p.entityId === player.leader)?.name ?? 'group'}`;
+	if (player.leader) return `Following ${players.find((p) => p.entityId === player.leader)?.name ?? 'the group'}`;
 	if (state === 'unavailable') return 'Unavailable';
 	if (state === 'playing') return player.title ?? 'Playing';
 	if (starting) return 'Starting…';
@@ -52,6 +62,59 @@ export const SpeakerList: React.FC<{
 		nav.scrollTo({ left: button.offsetLeft - nav.offsetLeft - (nav.clientWidth - button.offsetWidth) / 2 });
 	}, [selected]);
 
+	/** One speaker's button: a group's leader badged with its count, a follower indented with a link. */
+	const speakerButton = (
+		player: Player,
+		{ leads = 0, follows = false }: { leads?: number; follows?: boolean } = {},
+	) => {
+		const state = controls.stateOf(player);
+		const source = players.find((p) => p.entityId === player.leader) ?? player;
+		return (
+			<button
+				key={player.entityId}
+				type="button"
+				aria-pressed={player.entityId === selected}
+				onClick={() => onSelect(player.entityId)}
+				className={cn(
+					'flex min-w-0 shrink-0 items-center gap-3 rounded-lg border p-2 text-left transition-colors hover:bg-accent aria-pressed:border-primary aria-pressed:bg-accent max-md:w-48',
+					(leads > 0 || follows) && 'bg-background',
+					follows && 'md:ml-4',
+				)}
+			>
+				{follows ? (
+					// A follower plays its leader's music: a link where the artwork goes
+					<span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+						<Link className="size-4" />
+					</span>
+				) : (
+					<div className="relative shrink-0">
+						<Artwork
+							src={hasMedia(source) ? source.artwork : undefined}
+							fallback={hasMedia(source) ? playerArtIcon(source) : Speaker}
+							className="size-10"
+						/>
+						{controls.stateOf(source) === 'playing' && (
+							<span className="absolute inset-0 flex items-center justify-center rounded-md bg-black/45 text-white">
+								<PlayingBars />
+							</span>
+						)}
+					</div>
+				)}
+				<div className="flex min-w-0 flex-1 flex-col">
+					<span className="flex items-center gap-1.5 font-semibold text-sm">
+						<span className="truncate">{player.name}</span>
+						{leads > 0 && <LeaderBadge />}
+					</span>
+					<span className="truncate text-muted-foreground text-xs">
+						{leads > 0
+							? `${leads + 1} speakers · ${playerStatus(player, players, state, controls.isStarting(player))}`
+							: playerStatus(player, players, state, controls.isStarting(player))}
+					</span>
+				</div>
+			</button>
+		);
+	};
+
 	return (
 		// Phones: a strip to swipe through; wider screens: a column
 		<nav
@@ -62,42 +125,19 @@ export const SpeakerList: React.FC<{
 				className,
 			)}
 		>
-			{players.map((player) => {
-				const state = controls.stateOf(player);
-				const source = players.find((p) => p.entityId === player.leader) ?? player;
-				const grouped = player.groupMembers.length > 0 && !player.leader;
+			{speakerGroups(players).map(({ leader, followers }) => {
+				if (followers.length === 0) return speakerButton(leader);
+				// A group reads as one: the leader (badged) and its followers in one outlined block
 				return (
-					<button
-						key={player.entityId}
-						type="button"
-						aria-pressed={player.entityId === selected}
-						onClick={() => onSelect(player.entityId)}
-						className="flex min-w-0 shrink-0 items-center gap-3 rounded-lg border p-2 text-left transition-colors hover:bg-accent aria-pressed:border-primary aria-pressed:bg-accent max-md:w-48"
+					<div
+						key={leader.entityId}
+						role="group"
+						aria-label={`${leader.name}'s group: ${followers.length + 1} speakers`}
+						className="flex shrink-0 gap-1 rounded-xl border border-primary/40 bg-muted/40 p-1 md:flex-col"
 					>
-						<div className="relative shrink-0">
-							<Artwork
-								src={hasMedia(source) ? source.artwork : undefined}
-								fallback={hasMedia(source) ? playerArtIcon(source) : Speaker}
-								className="size-10"
-							/>
-							{controls.stateOf(source) === 'playing' && (
-								<span className="absolute inset-0 flex items-center justify-center rounded-md bg-black/45 text-white">
-									<PlayingBars />
-								</span>
-							)}
-						</div>
-						<div className="flex min-w-0 flex-1 flex-col">
-							<span className="flex items-center gap-1.5 font-semibold text-sm">
-								<span className="truncate">{player.name}</span>
-								{grouped && (
-									<span className="shrink-0 text-muted-foreground text-xs">+{player.groupMembers.length - 1}</span>
-								)}
-							</span>
-							<span className="truncate text-muted-foreground text-xs">
-								{playerStatus(player, players, state, controls.isStarting(player))}
-							</span>
-						</div>
-					</button>
+						{speakerButton(leader, { leads: followers.length })}
+						{followers.map((follower) => speakerButton(follower, { follows: true }))}
+					</div>
 				);
 			})}
 		</nav>
@@ -171,13 +211,19 @@ export const SpeakersPanel: React.FC<{ leader: Player; players: Player[]; contro
 	const members = rows.filter((p) => p.entityId === leader.entityId || inGroup(p.entityId));
 	const followers = groupFollowers(players);
 	const joinable = joinableSpeakers(leader, players).filter((id) => !inGroup(id));
+	// Who's in the group now, by name (the leader first)
+	const others = members.filter((m) => m.entityId !== leader.entityId).map((m) => m.name);
+	const playingAlong =
+		others.length > 0
+			? `${leader.name} leads; ${others.length === 1 ? others[0] : `${others.slice(0, -1).join(', ')} and ${others.at(-1)}`} ${others.length === 1 ? 'plays' : 'play'} along in sync. Switch speakers below to change the group.`
+			: undefined;
 
 	return (
 		<div className="flex flex-col gap-4">
 			<div className="flex flex-wrap items-center gap-3">
 				<p className="min-w-48 flex-1 text-muted-foreground text-sm">
 					{canGroup
-						? `Turn on the speakers that should play along with ${leader.name}, in sync.`
+						? (playingAlong ?? `Turn on the speakers that should play along with ${leader.name}, in sync.`)
 						: leader.tvAudio
 							? `${leader.name} is playing the TV, so other speakers can't play along with it.`
 							: `${leader.name} can't play along with other speakers.`}
@@ -236,11 +282,15 @@ export const SpeakersPanel: React.FC<{ leader: Player; players: Player[]; contro
 					const isLeader = player.entityId === leader.entityId;
 					const on = isLeader || inGroup(player.entityId);
 					const elsewhere = !isLeader && !on && player.leader && player.leader !== leader.entityId;
-					let status = 'Not playing along';
-					if (isLeader) status = hasMedia(leader) ? 'Playing the music' : 'Plays what you pick';
-					else if (elsewhere)
-						status = `With ${players.find((p) => p.entityId === player.leader)?.name ?? 'another speaker'}`;
-					else if (on) status = 'Playing along';
+					let status = groupRowStatus({
+						isLeader,
+						groupSize: members.length,
+						leaderHasMedia: hasMedia(leader),
+						on,
+						elsewhere: elsewhere
+							? (players.find((p) => p.entityId === player.leader)?.name ?? 'another speaker')
+							: undefined,
+					});
 					// Music Assistant takes a moment to (un)group: say so until the speaker reports it
 					const grouping = !isLeader && controls.isGrouping(player.entityId);
 					if (grouping) status = on ? 'Joining…' : 'Leaving…';
@@ -248,7 +298,10 @@ export const SpeakersPanel: React.FC<{ leader: Player; players: Player[]; contro
 						<>
 							<Speaker className={cn('size-5 shrink-0', on ? 'text-foreground' : 'text-muted-foreground')} />
 							<div className="flex min-w-0 flex-1 flex-col">
-								<span className="truncate font-semibold">{player.name}</span>
+								<span className="flex items-center gap-1.5 font-semibold">
+									<span className="truncate">{player.name}</span>
+									{isLeader && members.length > 1 && <LeaderBadge />}
+								</span>
 								<span className={cn('truncate text-muted-foreground text-xs', grouping && 'animate-pulse')}>
 									{status}
 								</span>

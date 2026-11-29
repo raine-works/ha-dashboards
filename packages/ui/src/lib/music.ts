@@ -356,6 +356,58 @@ export function joinableSpeakers(leader: MusicPlayer, players: MusicPlayer[]): s
 		.map((p) => p.entityId);
 }
 
+/** A speaker and the speakers playing along with it (none when it's on its own). */
+export interface SpeakerGroup {
+	leader: MusicPlayer;
+	followers: MusicPlayer[];
+}
+
+/**
+ * The speakers as groups, in the order given: each leader with its followers (in its
+ * `group_members` order) right after it, so a group reads as one. A follower whose leader isn't
+ * among `players` stays on its own, where it was.
+ */
+export function speakerGroups(players: MusicPlayer[]): SpeakerGroup[] {
+	const ids = new Set(players.map((p) => p.entityId));
+	const byId = new Map(players.map((p) => [p.entityId, p]));
+	return players
+		.filter((p) => !p.leader || !ids.has(p.leader))
+		.map((leader) => ({
+			leader,
+			followers: leader.leader
+				? []
+				: leader.groupMembers
+						.map((id) => byId.get(id))
+						.filter((p): p is MusicPlayer => !!p && p.leader === leader.entityId),
+		}));
+}
+
+/**
+ * A speaker's line in the Speakers tab: the leader's ("Playing the music", or "Leads 3 speakers ·
+ * …" once others play along), one in another group ("With Kitchen", given its leader's name as
+ * `elsewhere`), one playing along, or one that isn't.
+ */
+export function groupRowStatus({
+	isLeader,
+	groupSize,
+	leaderHasMedia,
+	on,
+	elsewhere,
+}: {
+	isLeader: boolean;
+	groupSize: number;
+	leaderHasMedia: boolean;
+	on: boolean;
+	elsewhere?: string;
+}): string {
+	if (isLeader) {
+		const own = leaderHasMedia ? 'Playing the music' : 'Plays what you pick';
+		return groupSize > 1 ? `Leads ${groupSize} speakers · ${own.toLowerCase()}` : own;
+	}
+	if (elsewhere) return `With ${elsewhere}`;
+	return on ? 'Playing along' : 'Not playing along';
+}
+
 /** "Library + Kitchen", or the one speaker's name. */
 export function speakerNames(player: MusicPlayer, players: MusicPlayer[]): string {
 	const ids = player.groupMembers.length > 0 ? player.groupMembers : [player.entityId];

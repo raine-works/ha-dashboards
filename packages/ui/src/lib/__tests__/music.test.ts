@@ -16,6 +16,7 @@ import {
 	formatTrackTime,
 	fullSizeCover,
 	groupFollowers,
+	groupRowStatus,
 	groupVolume,
 	hasEnded,
 	hasMedia,
@@ -31,6 +32,7 @@ import {
 	type QueueEntry,
 	queueIsCurrent,
 	resumePosition,
+	speakerGroups,
 	speakerNames,
 	supports,
 	toEpisodePage,
@@ -792,5 +794,46 @@ describe('findMusicConfigEntry through the integration', () => {
 		asked.length = 0;
 		expect(await findMusicConfigEntry({ ...hass, config: {} }, 'media_player.kitchen')).toBe('ma-entry');
 		expect(asked).toEqual(['config/entity_registry/get']);
+	});
+});
+
+describe('speakerGroups', () => {
+	const members = ['media_player.loft', 'media_player.den', 'media_player.hall'];
+	const players = [
+		toMusicPlayer(player('media_player.den', 'playing', { group_members: members })),
+		toMusicPlayer(player('media_player.attic', 'idle')),
+		toMusicPlayer(player('media_player.hall', 'playing', { group_members: members })),
+		toMusicPlayer(player('media_player.loft', 'playing', { group_members: members })),
+	];
+	it('puts each leader first with its followers after it, the others on their own', () => {
+		expect(
+			speakerGroups(players).map(({ leader, followers }) => [leader.entityId, followers.map((f) => f.entityId)]),
+		).toEqual([
+			['media_player.attic', []],
+			['media_player.loft', ['media_player.den', 'media_player.hall']],
+		]);
+	});
+	it("keeps a follower whose leader isn't listed on its own", () => {
+		const withoutLeader = players.filter((p) => p.entityId !== 'media_player.loft');
+		expect(speakerGroups(withoutLeader).map(({ leader, followers }) => [leader.entityId, followers.length])).toEqual([
+			['media_player.den', 0],
+			['media_player.attic', 0],
+			['media_player.hall', 0],
+		]);
+	});
+});
+
+describe('groupRowStatus', () => {
+	const leader = { isLeader: true, on: true, leaderHasMedia: true };
+	it("gives a leader on its own its own line, never another speaker's", () => {
+		expect(groupRowStatus({ ...leader, groupSize: 1 })).toBe('Playing the music');
+		expect(groupRowStatus({ ...leader, groupSize: 1, leaderHasMedia: false })).toBe('Plays what you pick');
+	});
+	it('says how many a leader leads, and where the others are', () => {
+		expect(groupRowStatus({ ...leader, groupSize: 3 })).toBe('Leads 3 speakers · playing the music');
+		const other = { isLeader: false, groupSize: 2, leaderHasMedia: true };
+		expect(groupRowStatus({ ...other, on: true })).toBe('Playing along');
+		expect(groupRowStatus({ ...other, on: false })).toBe('Not playing along');
+		expect(groupRowStatus({ ...other, on: false, elsewhere: 'Kitchen' })).toBe('With Kitchen');
 	});
 });

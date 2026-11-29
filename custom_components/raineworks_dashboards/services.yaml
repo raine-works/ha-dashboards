@@ -130,10 +130,13 @@ print_todo_list:
 announce:
   fields:
     message:
-      required: true
       selector:
         text:
           multiline: true
+    url:
+      selector:
+        text:
+          type: url
     speakers:
       selector:
         entity:
@@ -162,6 +165,10 @@ announce:
       selector:
         boolean:
     tvs:
+      default: true
+      selector:
+        object:
+    sync:
       default: true
       selector:
         boolean:
