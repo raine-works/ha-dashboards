@@ -88,6 +88,5 @@ holiday eggs and Assist on the new tokens; screenshots in the docs.
   to toggle (with a visible hint), or keep only All off. Try both on the panels.
 - **Which three quick actions** belong in the panel header? Likely Assist, Cameras and Music, with
   the rest in More; confirm by what the household uses.
-- **The panels' WebView version** (squircles need Chromium 139 or later).
 - **Squircles on iPhones:** accept rounded corners there (recommended), or a clip-path on a few
   large static shapes (costly; not recommended).
