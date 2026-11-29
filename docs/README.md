@@ -15,5 +15,5 @@
 | Reference (written from the code) | |
 | :--- | :--- |
 | [Modules](reference/modules.md) | Every feature, what it shows and what it needs |
-| [Integration options](reference/options.md) | Configure: General, House, Bedtime, Laundry, and a wall panel's settings |
+| [Integration options](reference/options.md) | Configure: General, House, Chimes, Bedtime, Laundry, and a wall panel's settings |
 | [Actions](reference/actions.md) | `raineworks_dashboards.*`: announcements, pushes, recorded speech, to-dos, the printer, the panels |
