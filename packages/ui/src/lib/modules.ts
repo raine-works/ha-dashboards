@@ -94,6 +94,21 @@ const hasService = (hass: ModuleHass, domain: string, service?: string) =>
 const states = (hass: ModuleHass) => hass.states as Record<string, HassEntity>;
 const registries = (hass: ModuleHass) => ({ entities: hass.entities, devices: hass.devices, areas: hass.areas });
 
+/**
+ * Whether there's a speaker to announce on: a `media_player` that isn't a TV (its device class, or
+ * Raineworks TV's) and isn't hidden.
+ */
+function hasSpeaker(hass: ModuleContext['hass']): boolean {
+	return Object.values(hass.states).some(
+		(s) =>
+			!!s &&
+			s.entity_id.startsWith('media_player.') &&
+			s.attributes?.device_class !== 'tv' &&
+			hass.entities?.[s.entity_id]?.platform !== 'googletv' &&
+			!hass.entities?.[s.entity_id]?.hidden,
+	);
+}
+
 /** Every module, in the order the report lists them. */
 export const MODULES: readonly DashboardModule[] = [
 	{
@@ -245,10 +260,10 @@ export const MODULES: readonly DashboardModule[] = [
 		id: 'messages',
 		name: 'Messages',
 		description: 'Announce on the speakers (typed or recorded), message phones, print notes',
-		needs: 'Music Assistant speakers, or script.notify_people for phones, or a receipt printer',
+		needs: 'A speaker (any media player but a TV), or script.notify_people for phones, or a receipt printer',
 		watch: ['media_player'],
 		detect: (ctx) =>
-			!!MODULES.find((m) => m.id === 'music')?.detect?.(ctx) ||
+			hasSpeaker(ctx.hass) ||
 			hasService(ctx.hass, 'script', 'notify_people') ||
 			discoverPrinters(registries(ctx.hass)).length > 0,
 	},

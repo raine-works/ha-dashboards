@@ -378,6 +378,19 @@ def _music(hass: Snapshot) -> bool:
     )
 
 
+def _speaker(hass: Snapshot) -> bool:
+    """A media player that isn't a TV (its device class, or Raineworks TV's) and
+    isn't hidden: a speaker to announce on."""
+    registry = _registry(hass)
+    return any(
+        entity_id.startswith("media_player.")
+        and _attrs(state).get("device_class") != "tv"
+        and registry.get(entity_id, {}).get("platform") != TV_PLATFORM
+        and not registry.get(entity_id, {}).get("hidden")
+        for entity_id, state in _states(hass).items()
+    )
+
+
 def _tvs(hass: Snapshot) -> list[str]:
     registry = hass.get("entities")
     labeled = bool(registry) and any(
@@ -462,7 +475,7 @@ _DETECT: dict[str, Detect] = {
     "music": lambda h, _, __: _music(h),
     "tvs": lambda h, _, __: bool(_tvs(h)),
     "messages": lambda h, _, __: (
-        _music(h) or _has_service(h, "script", "notify_people") or bool(_printers(h))
+        _speaker(h) or _has_service(h, "script", "notify_people") or bool(_printers(h))
     ),
     "printer": lambda h, _, __: bool(_printers(h)),
     "laundry": lambda h, house, _: _laundry(h, house),

@@ -18,7 +18,7 @@ Adds an item to a to-do list, for a household member (an 'Assigned to' line in i
 
 ## `raineworks_dashboards.announce`
 
-Speaks a message in the house's voice, or plays a voice clip, on Music Assistant speakers (every one asked for, grouped or not) and on the TVs that are on, after a chime (in a holiday's days, the holiday's sound). Speakers that are idle and on their own hear it in sync. Skipped during quiet hours and bedtime unless told otherwise.
+Speaks a message in the house's voice, or plays a voice clip, on the speakers (every one asked for, grouped or not) and on the TVs that are on, after a chime (in a holiday's days, the holiday's sound). A speaker that announces lowers its music and brings it back; any other has its volume and track put back after. Speakers that are idle and on their own hear it in sync. Skipped during quiet hours and bedtime unless told otherwise.
 
 | Field | Required | Default | What it is |
 | :--- | :--- | :--- | :--- |
@@ -31,7 +31,7 @@ Speaks a message in the house's voice, or plays a voice clip, on Music Assistant
 | `chime_sound` |  |  | One of the integration's sounds by name (birthday), instead of the usual chime. |
 | `quiet_hours` |  | `true` | Skip it during the House options' quiet hours and while bedtime is on (off for announcements a person starts). |
 | `tvs` |  | `true` | Also play it on the TVs: true for every TV that's on, false for none, or a list of TVs (those that are on). A TV keeps its own volume. |
-| `sync` |  | `true` | Play it in sync on the speakers that are idle and not grouped: they're grouped for the message (the chime, then the message, as ordinary playback, with the group's repeat off) and split after, with each speaker's volume and repeat put back. Speakers playing something hear it on their own. |
+| `sync` |  | `true` | Play it in sync on the speakers that are idle and not grouped: they're grouped for the message (the chime and the message, as ordinary playback, with the group's repeat off) and split after, with each speaker's volume and repeat put back. Speakers playing something hear it on their own. |
 | `wait` |  | `true` | Wait for it to be spoken; off answers at once and speaks in the background. |
 | `cache` |  | `false` | Keep the spoken audio to reuse for the same message. |
 

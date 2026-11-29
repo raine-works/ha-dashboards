@@ -31,7 +31,7 @@ const player = (entity_id: string, state: string, attributes: HassEntity['attrib
 });
 
 describe('discoverIntercomSpeakers', () => {
-	it('lists only Music Assistant players, sorted by name', () => {
+	it("lists only Music Assistant's players where it's in use (it wraps each speaker), sorted by name", () => {
 		const states = Object.fromEntries(
 			[
 				player('media_player.kitchen_kitchen', 'idle', { friendly_name: 'Kitchen', mass_player_type: 'player' }),
@@ -55,6 +55,30 @@ describe('discoverIntercomSpeakers', () => {
 			{ entityId: 'media_player.basement', name: 'Basement', available: true, isPlaying: true, tvAudio: false },
 			{ entityId: 'media_player.home_theater', name: 'Home Theater', available: true, isPlaying: true, tvAudio: true },
 			{ entityId: 'media_player.kitchen_kitchen', name: 'Kitchen', available: true, isPlaying: false, tvAudio: false },
+		]);
+	});
+
+	it('lists any speaker, never a TV', () => {
+		const states = Object.fromEntries(
+			[
+				player('media_player.porch', 'idle', { friendly_name: 'Porch', device_class: 'speaker' }),
+				player('media_player.den', 'playing', { friendly_name: 'Den' }),
+				player('media_player.theater_tv', 'on', { friendly_name: 'Home Theater TV', device_class: 'tv' }),
+				player('media_player.loft_tv', 'on', { friendly_name: 'Loft TV' }),
+				player('media_player.hidden', 'idle', { friendly_name: 'Hidden' }),
+			].map((e) => [e.entity_id, e]),
+		);
+		const hass = {
+			entities: {
+				'media_player.loft_tv': { entity_id: 'media_player.loft_tv', platform: 'googletv' },
+				'media_player.hidden': { entity_id: 'media_player.hidden', hidden: true },
+			},
+			devices: {},
+		} as unknown as Pick<HomeAssistant, 'entities' | 'devices'>;
+
+		expect(discoverIntercomSpeakers(states, hass).map((s) => s.entityId)).toEqual([
+			'media_player.den',
+			'media_player.porch',
 		]);
 	});
 
@@ -102,17 +126,19 @@ describe('broadcastRecording', () => {
 	};
 	const uploaded = () => Response.json({ media_content_id: 'media-source://media_source/local/intercom_1.wav' });
 
-	it('announces the uploaded clip via the external URL Music Assistant can reach', async () => {
+	it("announces the uploaded clip by the external URL, as Home Assistant's own announcement", async () => {
 		const { hass, calls } = fakeHass(uploaded(), { external_url: 'https://ha.example.com' });
 		await broadcastRecording(hass, samples, 16000, options);
+		// No Music Assistant needed: any player that announces, at the message's volume where it takes one
 		expect(calls).toEqual([
 			{
-				service: 'music_assistant.play_announcement',
+				service: 'media_player.play_media',
 				data: {
 					entity_id: options.speakers,
-					url: `https://ha.example.com${signedPath}`,
-					announce_volume: 60,
-					use_pre_announce: false,
+					media_content_type: 'music',
+					media_content_id: `https://ha.example.com${signedPath}`,
+					announce: true,
+					extra: { announce_volume: 60, volume: 60, use_pre_announce: false },
 				},
 			},
 		]);
@@ -131,7 +157,7 @@ describe('broadcastRecording', () => {
 				announce: true,
 			},
 		});
-		// TVs alone: no Music Assistant call
+		// TVs alone: no speakers' call
 		const tvOnly = fakeHass(uploaded(), { external_url: 'https://ha.example.com' });
 		await broadcastRecording(tvOnly.hass, samples, 16000, { ...options, speakers: [], tvs: [tv] });
 		expect(tvOnly.calls.map((c) => c.service)).toEqual(['media_player.play_media']);
@@ -158,7 +184,7 @@ describe('broadcastRecording', () => {
 		expect(posted[0]?.init?.headers).toEqual({ 'Content-Type': 'audio/wav' });
 		// No local media upload, resolve or removal
 		expect(asked).toEqual([]);
-		expect((calls[0] as { url: string }).url).toBe(
+		expect((calls[0] as { media_content_id: string }).media_content_id).toBe(
 			'https://ha.example.com/api/raineworks_dashboards/clips/abc.wav?authSig=y',
 		);
 		// And no sweep of local media: the integration deletes its clips
@@ -169,7 +195,7 @@ describe('broadcastRecording', () => {
 	it('falls back to the page origin without an external URL', async () => {
 		const { hass, calls } = fakeHass(uploaded(), { external_url: null });
 		await broadcastRecording(hass, samples, 16000, options);
-		expect(calls[0].data?.url).toBe(`https://panel.test${signedPath}`);
+		expect(calls[0].data?.media_content_id).toBe(`https://panel.test${signedPath}`);
 	});
 
 	it('explains the admin requirement when the upload is unauthorized', async () => {
@@ -553,8 +579,8 @@ describe('broadcastRecording on the TVs', () => {
 			volume: 40,
 			chime: false,
 		});
-		expect(calls.find((c) => c.service === 'media_player.play_media')?.data?.entity_id).toEqual([
-			'media_player.loft_tv',
-		]);
+		// The speaker and the Loft's TV each get it; the Den's TV, in the speaker's room, doesn't
+		const played = calls.filter((c) => c.service === 'media_player.play_media').map((c) => c.data?.entity_id);
+		expect(played).toEqual([['media_player.den_speaker'], ['media_player.loft_tv']]);
 	});
 });

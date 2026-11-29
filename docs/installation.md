@@ -60,6 +60,19 @@ speaker in the same area shows on the TV (a card sized to the message) and is sp
 speaker. A TV speaks a message at its own volume, never the dialog's; idle speakers on their own hear
 a message in sync.
 
+The Messages dialog lists every `media_player` that isn't a TV (with Music Assistant, its players,
+since it wraps each speaker in one of its own). The chime and the message are joined into one file,
+and each speaker gets it its own way:
+
+- **Idle speakers that can group** (Sonos, Music Assistant) are grouped for the message, so they play
+  it in sync, then split again with each one's volume put back.
+- **A speaker that announces** (Music Assistant, Sonos, Google Cast, ESPHome, Raineworks TV) gets Home
+  Assistant's own announcement: its music lowers for the message and comes back.
+- **Any other speaker** gets the integration's: its volume and what it was playing are noted, the
+  message plays, then both are put back (the track at the same spot where the speaker can seek). Radio
+  starts again live, and some sources (Spotify Connect, AirPlay from a phone) can't be started again
+  from Home Assistant at all.
+
 ## 4. What it found
 
 Open the dashboard: every section that has something to show is there. Anything missing needs

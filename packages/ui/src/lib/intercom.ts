@@ -12,7 +12,7 @@ import { speakWithFallback } from './tts';
 import { isUnavailable } from './values';
 import { encodeWav } from './wav';
 
-/** A Music Assistant speaker the intercom can announce on. */
+/** A speaker the intercom can announce on. */
 export interface IntercomSpeaker {
 	/** The speaker's `media_player` entity id. */
 	entityId: string;
@@ -39,7 +39,7 @@ export interface BroadcastOptions {
 	tvs?: string[];
 	/** Announcement volume, 0-100. */
 	volume: number;
-	/** Play the Music Assistant pre-announce chime first. */
+	/** Play the chime first (the holiday's sound in a holiday's days). */
 	chime: boolean;
 }
 
@@ -48,18 +48,27 @@ const RECORDING_CLEANUP_MS = 60000;
 /** How old a clip in local media gets before `purgeStaleRecordings` sweeps it (the timed cleanup missed it). */
 export const RECORDING_MAX_AGE_MS = 10 * 60 * 1000;
 
-/** Music Assistant players (MA tags its entities with `mass_player_type`), browser players and hidden ones left out. */
+/** Whether a `media_player` is a TV (its device class, or Raineworks TV's): TVs are picked apart. */
+const isTvPlayer = (s: HassEntity, hass?: Pick<HomeAssistant, 'entities' | 'devices'> | null) =>
+	s.attributes.device_class === 'tv' || hass?.entities?.[s.entity_id]?.platform === 'googletv';
+
+/**
+ * The speakers an announcement can go to: any `media_player` that isn't a TV. Where Music Assistant
+ * is in use, its players only: it wraps each speaker in a player of its own, so the speaker's own
+ * entity would list it twice.
+ * Browser players and hidden ones are left out (`isSpeaker`).
+ */
 export function discoverIntercomSpeakers(
 	states: Record<string, HassEntity>,
 	hass?: Pick<HomeAssistant, 'entities' | 'devices'> | null,
 ): IntercomSpeaker[] {
-	return Object.values(states)
-		.filter(
-			(s) =>
-				s.entity_id.startsWith('media_player.') &&
-				(s.attributes.mass_player_type !== undefined || s.attributes.app_id === 'music_assistant') &&
-				isSpeaker(s.entity_id, hass),
-		)
+	const players = Object.values(states).filter(
+		(s) => s.entity_id.startsWith('media_player.') && isSpeaker(s.entity_id, hass),
+	);
+	const music = players.filter(
+		(s) => s.attributes.mass_player_type !== undefined || s.attributes.app_id === 'music_assistant',
+	);
+	return (music.length > 0 ? music : players.filter((s) => !isTvPlayer(s, hass)))
 		.map((s) => ({
 			entityId: s.entity_id,
 			name: s.attributes.friendly_name || s.entity_id.replace('media_player.', '').replace(/_/g, ' '),
@@ -74,7 +83,7 @@ const RECORDING_NAME = /^intercom_(\d+)\.wav$/;
 const LOCAL_MEDIA = 'media-source://media_source/local';
 
 /**
- * Base for clip URLs handed to Music Assistant. Prefer HA's external URL: it is the route
+ * Base for clip URLs handed to the speakers. Prefer HA's external URL: it is the route
  * Music Assistant (on the HA host) is known to reach; internal hostnames may resolve to a
  * proxy it can't use.
  */
@@ -226,8 +235,9 @@ function showOnTvs(hass: HomeAssistant, tvs: string[], message: string): Promise
 
 /**
  * Upload a voice clip (the integration's clip upload, else HA local media) and announce it on the
- * selected Music Assistant players and TVs: through the integration's announce when it syncs (the
- * idle speakers in sync), else on each speaker. Either way the TVs are `tvRouting`'s: when they take a
+ * selected speakers and TVs: through the integration's announce when it syncs (the chime joined to
+ * it, the idle speakers in sync), else as Home Assistant's own announcement on each (no chime).
+ * Either way the TVs are `tvRouting`'s: when they take a
  * card, a TV in a picked speaker's room is left out (the speaker plays it); else every TV picked plays it.
  * @param samples Mono samples in -1…1, encoded to a WAV with a short silence at each end.
  * @throws When the connection isn't ready, the upload fails (local media needs an admin), or a
@@ -261,12 +271,16 @@ export async function broadcastRecording(
 	}
 
 	await Promise.all([
+		// Home Assistant's own announcement (the speaker's music lowers and comes back), at the
+		// message's volume where the player takes one (Music Assistant's field, then Sonos's), with
+		// Music Assistant's chime where it's in use (nothing joins ours to the clip here)
 		speakers.length > 0 &&
-			hass.callService('music_assistant', 'play_announcement', {
+			hass.callService('media_player', 'play_media', {
 				entity_id: announceTargets(hass.states, speakers),
-				url,
-				announce_volume: volume,
-				use_pre_announce: chime,
+				media_content_type: 'music',
+				media_content_id: url,
+				announce: true,
+				extra: { announce_volume: volume, volume, use_pre_announce: chime },
 			}),
 		// The TVs play it as an announcement over what's on (the URL is signed, so they can load it)
 		speak.length > 0 &&
@@ -338,7 +352,7 @@ export async function broadcastText(
 }
 
 /**
- * Text on the Music Assistant speakers, through the first way that works. `tvs` go with it to the
+ * Text on the speakers, through the first way that works. `tvs` go with it to the
  * integration's announce (only one that syncs is given any); if that fails, they say it themselves.
  */
 async function announceText(

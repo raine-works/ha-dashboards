@@ -1,8 +1,9 @@
 """Voice clips the dashboards announce (the intercom's recordings, camera talkback).
 
 Any signed-in user can upload one: Home Assistant's own local-media upload is
-for admins only, which made every wall panel's shared user an admin. A clip is
-kept in a folder of its own outside /config/www (never public), handed back as
+for admins only, which made every wall panel's shared user an admin. A message
+joined to its chime (announce.py) is kept here too, as an MP3. A clip is kept
+in a folder of its own outside /config/www (never public), handed back as
 a short-lived signed URL that the speakers and TVs fetch without a token, and
 deleted after CLIP_MAX_AGE.
 """
@@ -31,7 +32,8 @@ MAX_CLIP_BYTES = 6 * 1024 * 1024
 SIGNED_FOR = timedelta(minutes=5)
 CLIP_MAX_AGE = timedelta(minutes=10)
 SWEEP_EVERY = timedelta(minutes=5)
-CLIP_NAME = re.compile(r"^[0-9a-f]{32}\.wav$")
+# A recording uploaded (WAV), or a message joined to its chime (MP3, announce.py)
+CLIP_NAME = re.compile(r"^[0-9a-f]{32}\.(wav|mp3)\Z")
 
 
 def clips_dir(hass: HomeAssistant) -> Path:
@@ -109,7 +111,8 @@ class ClipView(HomeAssistantView):
         path = clips_dir(hass) / name
         if not await hass.async_add_executor_job(path.is_file):
             return web.Response(status=HTTPStatus.NOT_FOUND)
-        return web.FileResponse(path, headers={"Content-Type": "audio/wav"})
+        kind = "audio/mpeg" if name.endswith(".mp3") else "audio/wav"
+        return web.FileResponse(path, headers={"Content-Type": kind})
 
 
 @callback
