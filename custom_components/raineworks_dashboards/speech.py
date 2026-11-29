@@ -21,11 +21,13 @@ from __future__ import annotations
 import asyncio
 from datetime import date
 import hashlib
+import hmac
 from http import HTTPStatus
 import json
 import logging
 from pathlib import Path
 import re
+import secrets
 import shutil
 import tempfile
 from typing import Any
@@ -36,6 +38,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, cal
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.network import NoURLAvailableError, get_url
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
@@ -52,7 +55,14 @@ PAUSE_SECONDS = 0.35
 NAME = r"^[a-z0-9-]{1,40}\Z"
 URL_PATH = f"/api/{DOMAIN}/speech"
 # Any recording's file name (the view serves nothing else)
-RECORDING = re.compile(r"^[a-z0-9-]{1,40}-\d{4}-\d{2}-\d{2}-[0-9a-f]{12}\.mp3\Z")
+# The served kind only: 32 hex characters of a keyed hash (TOKEN_HEX), never
+# the older 12 of a plain hash, which a guess at the text could find
+TOKEN_HEX = 32
+RECORDING = re.compile(
+    rf"^[a-z0-9-]{{1,40}}-\d{{4}}-\d{{2}}-\d{{2}}-[0-9a-f]{{{TOKEN_HEX}}}\.mp3\Z"
+)
+# The house's own key for recordings' names (made once, kept in .storage)
+SECRET_STORE = f"{DOMAIN}.speech"
 # Tags reach ffmpeg as one argument each (no shell); control characters are dropped
 TAG = vol.All(cv.string, vol.Length(max=120))
 
@@ -105,9 +115,10 @@ def segments(text: str, limit: int = SEGMENT_MAX) -> list[str]:
 
 
 def file_pattern(name: str) -> re.Pattern[str]:
-    """A recording of `name`: <name>-<YYYY-MM-DD>-<12 hex>.mp3."""
+    """A recording of `name`: <name>-<YYYY-MM-DD>-<hex>.mp3 (any length of hex, so
+    pruning also removes ones named the older way)."""
     return re.compile(
-        rf"^{re.escape(name)}-\d{{4}}-\d{{2}}-\d{{2}}-[0-9a-f]{{12}}\.mp3\Z"
+        rf"^{re.escape(name)}-\d{{4}}-\d{{2}}-\d{{2}}-[0-9a-f]{{12,64}}\.mp3\Z"
     )
 
 
@@ -232,6 +243,22 @@ class Recorder:
         self.hass = hass
         # One recording at a time: two of the same text would write one file twice
         self.lock = asyncio.Lock()
+        self._secret: bytes | None = None
+
+    async def secret(self) -> bytes:
+        """The house's key for recordings' names: random, made on first use and
+        kept in Home Assistant's storage, so a name can't be worked out from the
+        text (the recordings are served without a login) but the same text
+        still gets the same name."""
+        if self._secret is None:
+            store: Store[dict[str, str]] = Store(self.hass, 1, SECRET_STORE)
+            saved = await store.async_load() or {}
+            key = saved.get("key")
+            if not isinstance(key, str) or len(key) < 64:
+                key = secrets.token_hex(32)
+                await store.async_save({"key": key})
+            self._secret = bytes.fromhex(key)
+        return self._secret
 
     def voice(self) -> tuple[str | None, dict[str, Any]]:
         # The announcements' voice, read at each recording (options can change)
@@ -277,9 +304,11 @@ class Recorder:
             raise HomeAssistantError("Nothing to say")
         name = data["name"]
         title, artist = _clean(data.get("title")), _clean(data.get("artist"))
-        digest = hashlib.sha256(
-            json.dumps([engine, options, parts, title, artist]).encode()
-        ).hexdigest()[:12]
+        digest = hmac.new(
+            await self.secret(),
+            json.dumps([engine, options, parts, title, artist]).encode(),
+            hashlib.sha256,
+        ).hexdigest()[:TOKEN_HEX]
         today: date = dt_util.now().date()
         file = f"{name}-{today:%Y-%m-%d}-{digest}.mp3"
         folder = speech_dir(self.hass)
@@ -318,8 +347,10 @@ def prune(folder: Path, name: str, keep: str) -> int:
 
 class SpeechView(HomeAssistantView):
     """GET a recording, without a login: the speakers fetch it with no token, and
-    its name (a hash of what was said) can't be guessed. Nothing but a recording's
-    name is served."""
+    a later replay (the Daily dialog's Play on) needs a URL that doesn't expire.
+    Its name can't be guessed: 128 bits of a hash keyed with the house's own
+    secret. Nothing but a recording's name is served, and never one named the
+    older way (a plain hash of the text)."""
 
     url = URL_PATH + "/{name}"
     name = f"api:{DOMAIN}:speech"

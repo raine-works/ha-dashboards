@@ -1,6 +1,9 @@
 """Speech recorded to one file: its segments, the join, the older files removed."""
 
 import asyncio
+import hashlib
+import hmac
+import json
 from pathlib import Path
 import shutil
 
@@ -14,6 +17,7 @@ from custom_components.raineworks_dashboards.speech import segments
 
 HOUSE = {"house": {"tts": {"engine": "tts.house", "voice": "eve"}}}
 HAS_FFMPEG = shutil.which("ffmpeg") is not None
+TOKEN = "0123456789abcdef0123456789abcdef"
 
 
 def test_segments_keep_whole_sentences_under_the_limit() -> None:
@@ -103,8 +107,9 @@ async def test_joins_segments_and_keeps_only_the_latest(
     hass: HomeAssistant, recorded, setup, tmp_path, monkeypatch
 ) -> None:
     monkeypatch.setattr(speech, "SEGMENT_MAX", 10)
+    # The older kind of name too (12 hex): pruned like any other of its name
     (tmp_path / "daily-brief-2026-01-01-0123456789ab.mp3").write_bytes(b"old")
-    (tmp_path / "daily-scripture-2026-01-01-0123456789ab.mp3").write_bytes(b"other")
+    (tmp_path / f"daily-scripture-2026-01-01-{TOKEN}.mp3").write_bytes(b"other")
     (tmp_path / "notes.txt").write_bytes(b"not ours")
     await setup(HOUSE)
     monkeypatch.setattr(
@@ -116,7 +121,7 @@ async def test_joins_segments_and_keeps_only_the_latest(
     assert response["duration"] > 2.5
     names = sorted(p.name for p in tmp_path.iterdir())
     assert names == sorted(
-        [response["file"], "daily-scripture-2026-01-01-0123456789ab.mp3", "notes.txt"]
+        [response["file"], f"daily-scripture-2026-01-01-{TOKEN}.mp3", "notes.txt"]
     )
 
 
@@ -154,7 +159,7 @@ async def test_recordings_are_served_without_a_login_and_nothing_else(
     """The speakers fetch it with no token; only a recording's own name is served,
     from its folder (no /config/www needed)."""
     await setup(HOUSE)
-    file = "daily-brief-2026-11-29-0123456789ab.mp3"
+    file = f"daily-brief-2026-11-29-{TOKEN}.mp3"
     (tmp_path / file).write_bytes(b"ID3 audio")
     (tmp_path / "notes.txt").write_bytes(b"not a recording")
     client = await hass_client_no_auth()
@@ -163,12 +168,14 @@ async def test_recordings_are_served_without_a_login_and_nothing_else(
     assert await response.read() == b"ID3 audio"
     for name in (
         "notes.txt",
-        "daily-brief-2026-11-29-0123456789ab.wav",
+        f"daily-brief-2026-11-29-{TOKEN}.wav",
+        # The older kind of name (a plain hash a guess at the text could find)
+        "daily-brief-2026-11-29-0123456789ab.mp3",
         "..%2Fsecrets.yaml",
     ):
         assert (await client.get(f"{speech.URL_PATH}/{name}")).status in (400, 404)
     # A recording's name that isn't there
-    missing = "daily-brief-2026-11-28-0123456789ab.mp3"
+    missing = f"daily-brief-2026-11-28-{TOKEN}.mp3"
     assert (await client.get(f"{speech.URL_PATH}/{missing}")).status == 404
 
 
@@ -193,3 +200,45 @@ async def test_ffmpeg_is_never_left_running() -> None:
         assert started[-1].returncode is not None
         code, _ = await speech.run_ffmpeg(["sleep", "30"], 0.2)
         assert code is None and started[-1].returncode is not None
+
+
+async def test_a_names_hash_is_keyed_with_the_houses_secret(
+    hass: HomeAssistant, recorded, setup, monkeypatch, hass_storage
+) -> None:
+    """The same text gets the same name (so it's reused), but a name can't be
+    worked out from the text alone: it's keyed with a secret only this house
+    has, made once and kept in its storage."""
+
+    async def join(binary, audio, out, title, artist):
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(b"ID3")
+        return 1.0
+
+    async def measure(binary, path):
+        return 1.0
+
+    monkeypatch.setattr(speech, "join", join)
+    monkeypatch.setattr(speech, "measure", measure)
+    await setup(HOUSE)
+    first = await record(hass)
+    assert speech.RECORDING.match(first["file"])
+    token = first["file"].rsplit("-", 1)[1].removesuffix(".mp3")
+    # The secret was made and saved: 32 random bytes
+    key = bytes.fromhex(hass_storage[speech.SECRET_STORE]["data"]["key"])
+    assert len(key) == 32
+    payload = json.dumps(
+        [
+            "tts.house",
+            {"voice": "eve"},
+            ["Good morning. It's sunny."],
+            "",
+            "",
+        ]
+    ).encode()
+    assert token == hmac.new(key, payload, hashlib.sha256).hexdigest()[:32]
+    # Not the plain hash anyone could work out from the text
+    assert token[:12] != hashlib.sha256(payload).hexdigest()[:12]
+    # The same text again: the same name; a new recorder (a restart) reads the
+    # same secret rather than making another
+    assert (await record(hass, force=True))["file"] == first["file"]
+    assert await speech.Recorder(hass).secret() == key
