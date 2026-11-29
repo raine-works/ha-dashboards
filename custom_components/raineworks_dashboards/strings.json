@@ -118,7 +118,8 @@
 		},
 		"error": {
 			"not_audio": "That file isn't audio, or it couldn't be read.",
-			"too_big": "That file is too big for a chime (20 MB at most)."
+			"too_big": "That file is too big for a chime (20 MB at most).",
+			"no_ffmpeg": "Chimes need ffmpeg, and Home Assistant has none."
 		}
 	},
 	"config_subentries": {

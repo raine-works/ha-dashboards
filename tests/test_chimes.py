@@ -211,21 +211,53 @@ async def test_which_chime_plays(hass: HomeAssistant, setup, monkeypatch) -> Non
 
 
 async def test_a_failed_upload_removes_nothing(
-    hass: HomeAssistant, setup, uploads
+    hass: HomeAssistant, setup, uploads, monkeypatch
 ) -> None:
-    """Removing a chime and uploading what isn't audio in one go: the form says
+    """Removing a chime and uploading what can't be one in one go: the form says
     so, and the chime is still there, file and all."""
+    monkeypatch.setattr(chimes, "MAX_UPLOAD_BYTES", 10)
     entry = await setup(
         {chimes.CONF_CHIMES: {"ding": "Ding"}, chimes.CONF_CHIME: "ding"}
     )
     folder = chimes.chimes_dir(hass)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "ding.mp3").write_bytes(b"ID3")
-    notes = uploads["folder"] / "notes.txt"
-    notes.write_text("not a sound")
+    big = uploads["folder"] / "big.wav"
+    big.write_bytes(b"x" * 100)
     result = await _chimes(
-        hass, entry, {"upload": uploads["add"](notes), "remove": ["ding"]}
+        hass, entry, {"upload": uploads["add"](big), "remove": ["ding"]}
     )
-    assert result["errors"] == {"upload": "not_audio"}
+    assert result["errors"] == {"upload": "too_big"}
     assert (folder / "ding.mp3").exists()
     assert entry.options[chimes.CONF_CHIMES] == {"ding": "Ding"}
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="needs ffmpeg")
+async def test_replacing_a_chime_by_its_name_keeps_the_new_file(
+    hass: HomeAssistant, setup, uploads
+) -> None:
+    """Removing Ding and uploading another Ding at once: the new one gets its own
+    id, so removing the old file can't take the new one with it."""
+    entry = await setup(
+        {chimes.CONF_CHIMES: {"ding": "Ding"}, chimes.CONF_CHIME: "ding"}
+    )
+    folder = chimes.chimes_dir(hass)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "ding.mp3").write_bytes(b"ID3")
+    new = uploads["add"](tone(uploads["folder"] / "Ding.wav", 1))
+    await _chimes(hass, entry, {"upload": new, "remove": ["ding"]})
+    assert entry.options[chimes.CONF_CHIMES] == {"ding-2": "Ding"}
+    assert entry.options[chimes.CONF_CHIME] == "ding-2"
+    assert (folder / "ding-2.mp3").stat().st_size > 100
+    assert not (folder / "ding.mp3").exists()
+
+
+async def test_no_ffmpeg_says_so(
+    hass: HomeAssistant, setup, uploads, monkeypatch
+) -> None:
+    monkeypatch.setattr(speech, "_ffmpeg", lambda hass: "/no/such/ffmpeg")
+    entry = await setup()
+    clip = uploads["folder"] / "ding.wav"
+    clip.write_bytes(b"RIFF")
+    result = await _chimes(hass, entry, {"upload": uploads["add"](clip)})
+    assert result["errors"] == {"upload": "no_ffmpeg"}

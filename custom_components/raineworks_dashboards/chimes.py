@@ -33,6 +33,15 @@ CONVERT_TIMEOUT = 30.0
 CHIME_ID = re.compile(r"^[a-z0-9-]{1,40}\Z")
 
 
+class ChimeError(HomeAssistantError):
+    """An upload that can't be a chime; `reason` is the options form's error key
+    (too_big, not_audio, no_ffmpeg)."""
+
+    def __init__(self, reason: str, message: str) -> None:
+        super().__init__(message)
+        self.reason = reason
+
+
 def chimes_dir(hass: HomeAssistant) -> Path:
     """Where the chimes are kept: /config/raineworks_dashboards/chimes."""
     return Path(hass.config.path(DOMAIN, "chimes"))
@@ -93,31 +102,36 @@ def convert_command(binary: str, source: Path, out: Path) -> list[str]:
 
 
 async def save_chime(hass: HomeAssistant, binary: str, source: Path, out: Path) -> None:
-    """Convert an uploaded file to a chime at `out`. Raises HomeAssistantError
-    when it's too big, isn't audio ffmpeg can read, or takes too long; nothing
-    is left at `out` then."""
+    """Convert an uploaded file to a chime at `out`. Raises ChimeError when it's
+    too big, isn't audio ffmpeg can read, takes too long, or there's no ffmpeg;
+    nothing is left at `out` then."""
     size = await hass.async_add_executor_job(lambda: source.stat().st_size)
     if size > MAX_UPLOAD_BYTES:
-        raise HomeAssistantError("The file is too big for a chime")
+        raise ChimeError("too_big", "The file is too big for a chime")
     folder = Path(await asyncio.to_thread(tempfile.mkdtemp, prefix=f"{DOMAIN}-"))
     try:
         partial = folder / "chime.mp3"
-        process = await asyncio.create_subprocess_exec(
-            *convert_command(binary, source, partial),
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *convert_command(binary, source, partial),
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+        except OSError as err:
+            raise ChimeError("no_ffmpeg", f"ffmpeg isn't available: {err}") from err
         try:
             async with asyncio.timeout(CONVERT_TIMEOUT):
                 await process.wait()
         except TimeoutError:
             process.kill()
-            raise HomeAssistantError("Converting the chime took too long") from None
+            raise ChimeError(
+                "not_audio", "Converting the chime took too long"
+            ) from None
         made = await hass.async_add_executor_job(
             lambda: partial.is_file() and partial.stat().st_size > 0
         )
         if process.returncode != 0 or not made:
-            raise HomeAssistantError("That file isn't audio")
+            raise ChimeError("not_audio", "That file isn't audio")
 
         def keep() -> None:
             out.parent.mkdir(parents=True, exist_ok=True)

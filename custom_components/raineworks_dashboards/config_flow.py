@@ -16,7 +16,6 @@ from homeassistant.config_entries import (
     SubentryFlowResult,
 )
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.selector import (
     AreaSelector,
     AreaSelectorConfig,
@@ -288,13 +287,14 @@ class DashboardsOptionsFlow(OptionsFlow):
                 names.pop(chime)
             if upload := user_input.get("upload"):
                 try:
+                    # A removed chime's id stays taken: its file goes after this
                     added = await self._add_chime(
-                        upload, (user_input.get("name") or "").strip(), set(names)
+                        upload,
+                        (user_input.get("name") or "").strip(),
+                        set(names) | set(removed),
                     )
-                except HomeAssistantError as err:
-                    errors["upload"] = (
-                        "too_big" if "too big" in str(err) else "not_audio"
-                    )
+                except chimes.ChimeError as err:
+                    errors["upload"] = err.reason
                 else:
                     names[added[0]] = added[1]
                     chosen = added[0]
