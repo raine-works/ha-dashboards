@@ -144,7 +144,7 @@
 	"services": {
 		"announce": {
 			"name": "Announce",
-			"description": "Speaks a message in the house's voice, or plays a voice clip, on Music Assistant speakers (every one asked for, grouped or not) and on the TVs that are on, after a chime (in a holiday's days, the holiday's sound). Speakers that are idle and on their own hear it in sync. Skipped during quiet hours and bedtime unless told otherwise.",
+			"description": "Speaks a message in the house's voice, or plays a voice clip, on any speakers (every one asked for, grouped or not; Music Assistant isn't needed) and on the TVs that are on, after a chime (in a holiday's days, the holiday's sound). A speaker that announces lowers its music and brings it back; any other has its volume and track put back after. Speakers that are idle and on their own hear it in sync. Skipped during quiet hours and bedtime unless told otherwise.",
 			"fields": {
 				"message": {
 					"name": "Message",
@@ -184,7 +184,7 @@
 				},
 				"sync": {
 					"name": "Sync",
-					"description": "Play it in sync on the speakers that are idle and not grouped: they're grouped for the message (the chime, then the message, as ordinary playback, with the group's repeat off) and split after, with each speaker's volume and repeat put back. Speakers playing something hear it on their own."
+					"description": "Play it in sync on the speakers that are idle and not grouped: they're grouped for the message (the chime and the message, as ordinary playback, with the group's repeat off) and split after, with each speaker's volume and repeat put back. Speakers playing something hear it on their own."
 				},
 				"wait": {
 					"name": "Wait",

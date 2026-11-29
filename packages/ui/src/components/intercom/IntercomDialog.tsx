@@ -260,7 +260,7 @@ export const IntercomDialog: React.FC<IntercomDialogProps> = ({ isOpen, onClose 
 									}
 								>
 									{speakers.length === 0 && (
-										<EmptyState icon={<Speaker className="size-10" />}>No Music Assistant speakers found.</EmptyState>
+										<EmptyState icon={<Speaker className="size-10" />}>No speakers found.</EmptyState>
 									)}
 									{speakers.map((speaker) => (
 										<CheckRow

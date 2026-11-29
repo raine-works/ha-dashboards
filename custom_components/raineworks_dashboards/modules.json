@@ -111,7 +111,7 @@
 		"id": "messages",
 		"name": "Messages",
 		"description": "Announce on the speakers (typed or recorded), message phones, print notes",
-		"needs": "Music Assistant speakers, or script.notify_people for phones, or a receipt printer"
+		"needs": "A speaker (any media player but a TV), or script.notify_people for phones, or a receipt printer"
 	},
 	{
 		"id": "printer",
