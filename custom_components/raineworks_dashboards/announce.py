@@ -301,6 +301,18 @@ class Announcer:
             for speaker in group
             if (state := hass.states.get(speaker))
         }
+        # The group plays the leader's queue: with repeat on, the chime and the
+        # message would loop until someone stops the speaker
+        lead = hass.states.get(leader)
+        repeat = lead.attributes.get("repeat") if lead else None
+        if not (
+            lead
+            and int(lead.attributes.get("supported_features") or 0)
+            & MediaPlayerEntityFeature.REPEAT_SET
+            and isinstance(repeat, str)
+            and repeat != "off"
+        ):
+            repeat = None
 
         async def call(service: str, entity: str | list[str], **data: Any) -> None:
             await hass.services.async_call(
@@ -320,6 +332,8 @@ class Announcer:
                 if not await self.until(group, grouped, SYNC_JOIN_TIMEOUT):
                     _LOGGER.warning("%s never reported its group; not synced", leader)
                     return False
+                if repeat:
+                    await call("repeat_set", leader, repeat="off")
                 await asyncio.gather(
                     *(call("volume_set", s, volume_level=volume / 100) for s in group)
                 )
@@ -339,7 +353,7 @@ class Announcer:
                     await self.finished(leader, state_of)
                 return True
             finally:
-                await self.restore(leader, followers, volumes)
+                await self.restore(leader, followers, volumes, repeat)
 
     async def finished(self, leader: str, state_of: Any) -> None:
         """Wait until the leader stops and stays stopped (a moment's stop between
@@ -357,15 +371,25 @@ class Announcer:
             _LOGGER.warning("%s was still playing the message; stopped", leader)
 
     async def restore(
-        self, leader: str, followers: list[str], volumes: dict[str, Any]
+        self,
+        leader: str,
+        followers: list[str],
+        volumes: dict[str, Any],
+        repeat: str | None = None,
     ) -> None:
-        """After a synced message: the message out of the leader's queue, each
-        speaker's own volume back, and the group split. Each step on its own:
-        one failing never leaves the speakers grouped."""
+        """After a synced message: the message out of the leader's queue, its
+        repeat back (if it was turned off), each speaker's own volume back, and
+        the group split. Each step on its own: one failing never leaves the
+        speakers grouped."""
         hass = self.hass
         steps: list[tuple[str, dict[str, Any]]] = [
             ("media_stop", {"entity_id": leader}),
             ("clear_playlist", {"entity_id": leader}),
+            *(
+                [("repeat_set", {"entity_id": leader, "repeat": repeat})]
+                if repeat
+                else []
+            ),
             *(
                 ("volume_set", {"entity_id": s, "volume_level": v})
                 for s, v in volumes.items()
