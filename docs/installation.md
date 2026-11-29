@@ -46,10 +46,11 @@ room, so it shows the lamps and ceiling lights people switch, not every LED in t
 
 Scenes show on their rooms when you use [Stateful Scenes](https://github.com/hugobloem/stateful_scenes).
 
-Speakers and TVs work the same way, but only if you want them to. The dashboards list every Music
-Assistant speaker and every Raineworks TV until you give one of them the label:
+Speakers and TVs work the same way, but only if you want them to. The dashboards list every speaker
+and every Raineworks TV until you give one of them the label:
 
-- **Household Speaker** (`household_speaker`), on Music Assistant's `media_player`s: from then on
+- **Household Speaker** (`household_speaker`), on the speakers' `media_player`s (Music Assistant's,
+  where it's in use): from then on
   only labeled speakers show in the music player, the Messages dialog and the Daily dialog's Play on.
 - **Household TV** (`household_tv`), on Raineworks TV's `media_player`s: from then on only labeled
   TVs show in the TVs dialog, the Messages dialog and Party mode's Show on TVs. Party mode lists
