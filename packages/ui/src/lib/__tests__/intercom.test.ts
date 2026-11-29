@@ -271,18 +271,24 @@ describe('announceTargets', () => {
 		'media_player.basement': speaker('media_player.basement'),
 	};
 
-	it("sends a group's announcement once, to its leader", () => {
+	it("sends it to every speaker picked, a group's members too", () => {
+		// A Sonos plays a native announcement on itself alone: the leader's never reached the others
 		expect(announceTargets(states, ['media_player.left', 'media_player.right', 'media_player.library'])).toEqual([
+			'media_player.left',
+			'media_player.right',
 			'media_player.library',
 		]);
 	});
 
-	it('keeps speakers that play alone', () => {
-		expect(announceTargets(states, ['media_player.kitchen', 'media_player.left', 'media_player.basement'])).toEqual([
-			'media_player.kitchen',
-			'media_player.library',
-			'media_player.basement',
-		]);
+	it('sends it to each speaker once', () => {
+		expect(
+			announceTargets(states, [
+				'media_player.kitchen',
+				'media_player.left',
+				'media_player.kitchen',
+				'media_player.basement',
+			]),
+		).toEqual(['media_player.kitchen', 'media_player.left', 'media_player.basement']);
 	});
 });
 

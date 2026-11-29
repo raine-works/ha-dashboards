@@ -1,7 +1,7 @@
 """Announcements: `raineworks_dashboards.announce`.
 
-Speaks a message on the house's speakers (Music Assistant, one announcement per
-speaker group, to its leader) and every TV that's on (Raineworks TV), in the
+Speaks a message on the house's speakers (Music Assistant, each speaker asked for,
+grouped or not) and every TV that's on (Raineworks TV), in the
 house's voice. Quiet hours (the House options' quiet start and end, and while
 bedtime is on) keep automated ones silent; a person's own (the intercom, the
 wall panel timer) pass `quiet_hours: false`. In a holiday's days its sound is the
@@ -104,19 +104,22 @@ def resolve_speakers(hass: HomeAssistant, given: list[str]) -> list[str]:
     return found
 
 
-def group_leaders(hass: HomeAssistant, speakers: list[str]) -> list[str]:
-    """One per Music Assistant group (its leader), the unavailable left out: an
-    announcement to a member plays on the whole group."""
-    leaders: list[str] = []
+def available_speakers(hass: HomeAssistant, speakers: list[str]) -> list[str]:
+    """Every speaker asked for, once each, the unavailable left out.
+
+    A speaker following a group gets the announcement itself: Music Assistant
+    plays an announcement on the player it's sent to, and a native one (a Sonos
+    audio clip) on that speaker alone, so sending it once to a group's leader
+    left the rest of the group silent. Members of one group play it one after
+    another (Music Assistant takes the group's lock for each).
+    """
+    found: list[str] = []
     for speaker in speakers:
         state = hass.states.get(speaker)
-        if state is None or state.state in NOT_THERE:
+        if state is None or state.state in NOT_THERE or speaker in found:
             continue
-        members = state.attributes.get("group_members") or []
-        leader = members[0] if len(members) > 1 else speaker
-        if leader not in leaders:
-            leaders.append(leader)
-    return leaders
+        found.append(speaker)
+    return found
 
 
 def tvs_on(hass: HomeAssistant) -> list[str]:
@@ -215,7 +218,7 @@ class Announcer:
         now = dt_util.now()
         if data["quiet_hours"] and self.quiet(now):
             return {"skipped": "quiet_hours"}
-        speakers = group_leaders(
+        speakers = available_speakers(
             self.hass,
             resolve_speakers(self.hass, data["speakers"] or self.default_speakers()),
         )
