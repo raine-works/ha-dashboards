@@ -60,9 +60,9 @@ speaker in the same area shows on the TV (a card sized to the message) and is sp
 speaker. A TV speaks a message at its own volume, never the dialog's; idle speakers on their own hear
 a message in sync.
 
-Announcements don't need Music Assistant: the Messages dialog lists any `media_player` that isn't a
-TV when Music Assistant isn't in use (where it is, its players, since it wraps each speaker in one of
-its own). The chime and the message are joined into one file, and each speaker gets it its own way:
+The Messages dialog lists every `media_player` that isn't a TV (with Music Assistant, its players,
+since it wraps each speaker in one of its own). The chime and the message are joined into one file,
+and each speaker gets it its own way:
 
 - **Idle speakers that can group** (Sonos, Music Assistant) are grouped for the message, so they play
   it in sync, then split again with each one's volume put back.

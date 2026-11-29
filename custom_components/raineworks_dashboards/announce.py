@@ -1,10 +1,10 @@
 """Announcements: `raineworks_dashboards.announce`.
 
-Speaks a message (or plays a voice clip) on the house's speakers and the TVs
-that are on (Raineworks TV), in the house's voice, on any media player: Music
-Assistant isn't needed. The chime and the message are joined into one file
-(`message_audio`), so every speaker plays one thing and no queue can run out
-between them. Each speaker gets it its own best way:
+Speaks a message (or plays a voice clip) on the house's speakers (any media
+player) and the TVs that are on (Raineworks TV), in the house's voice. The
+chime and the message are joined into one file (`message_audio`), so every
+speaker plays one thing and no queue can run out between them. Each speaker
+gets it its own best way:
 
 - Idle speakers on their own, that can group, hear it in sync: grouped for a
   moment, it plays as ordinary group playback (`sync_plan`, `play_synced`).

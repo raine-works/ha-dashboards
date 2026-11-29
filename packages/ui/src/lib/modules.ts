@@ -94,10 +94,9 @@ const hasService = (hass: ModuleHass, domain: string, service?: string) =>
 const states = (hass: ModuleHass) => hass.states as Record<string, HassEntity>;
 const registries = (hass: ModuleHass) => ({ entities: hass.entities, devices: hass.devices, areas: hass.areas });
 
-/** Every module, in the order the report lists them. */
 /**
  * Whether there's a speaker to announce on: a `media_player` that isn't a TV (its device class, or
- * Raineworks TV's) and isn't hidden. Any player will do: the announcement doesn't need Music Assistant.
+ * Raineworks TV's) and isn't hidden.
  */
 function hasSpeaker(hass: ModuleContext['hass']): boolean {
 	return Object.values(hass.states).some(
@@ -110,6 +109,7 @@ function hasSpeaker(hass: ModuleContext['hass']): boolean {
 	);
 }
 
+/** Every module, in the order the report lists them. */
 export const MODULES: readonly DashboardModule[] = [
 	{
 		id: 'lighting',

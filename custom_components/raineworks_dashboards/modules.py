@@ -380,7 +380,7 @@ def _music(hass: Snapshot) -> bool:
 
 def _speaker(hass: Snapshot) -> bool:
     """A media player that isn't a TV (its device class, or Raineworks TV's) and
-    isn't hidden: the announcement plays on any, Music Assistant or not."""
+    isn't hidden: a speaker to announce on."""
     registry = _registry(hass)
     return any(
         entity_id.startswith("media_player.")

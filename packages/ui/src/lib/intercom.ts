@@ -12,7 +12,7 @@ import { speakWithFallback } from './tts';
 import { isUnavailable } from './values';
 import { encodeWav } from './wav';
 
-/** A speaker the intercom can announce on (any media player, Music Assistant or not). */
+/** A speaker the intercom can announce on. */
 export interface IntercomSpeaker {
 	/** The speaker's `media_player` entity id. */
 	entityId: string;
@@ -53,9 +53,9 @@ const isTvPlayer = (s: HassEntity, hass?: Pick<HomeAssistant, 'entities' | 'devi
 	s.attributes.device_class === 'tv' || hass?.entities?.[s.entity_id]?.platform === 'googletv';
 
 /**
- * The speakers an announcement can go to: any `media_player` that isn't a TV (the integration's
- * announce plays on any player, Music Assistant or not). Where Music Assistant is in use, its players
- * only: it wraps each speaker in a player of its own, so the speaker's own entity would list it twice.
+ * The speakers an announcement can go to: any `media_player` that isn't a TV. Where Music Assistant
+ * is in use, its players only: it wraps each speaker in a player of its own, so the speaker's own
+ * entity would list it twice.
  * Browser players and hidden ones are left out (`isSpeaker`).
  */
 export function discoverIntercomSpeakers(

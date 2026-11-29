@@ -144,7 +144,7 @@
 	"services": {
 		"announce": {
 			"name": "Announce",
-			"description": "Speaks a message in the house's voice, or plays a voice clip, on any speakers (every one asked for, grouped or not; Music Assistant isn't needed) and on the TVs that are on, after a chime (in a holiday's days, the holiday's sound). A speaker that announces lowers its music and brings it back; any other has its volume and track put back after. Speakers that are idle and on their own hear it in sync. Skipped during quiet hours and bedtime unless told otherwise.",
+			"description": "Speaks a message in the house's voice, or plays a voice clip, on the speakers (every one asked for, grouped or not) and on the TVs that are on, after a chime (in a holiday's days, the holiday's sound). A speaker that announces lowers its music and brings it back; any other has its volume and track put back after. Speakers that are idle and on their own hear it in sync. Skipped during quiet hours and bedtime unless told otherwise.",
 			"fields": {
 				"message": {
 					"name": "Message",

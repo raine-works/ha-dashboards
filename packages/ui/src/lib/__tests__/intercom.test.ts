@@ -58,7 +58,7 @@ describe('discoverIntercomSpeakers', () => {
 		]);
 	});
 
-	it('lists any speaker without Music Assistant, never a TV', () => {
+	it('lists any speaker, never a TV', () => {
 		const states = Object.fromEntries(
 			[
 				player('media_player.porch', 'idle', { friendly_name: 'Porch', device_class: 'speaker' }),
