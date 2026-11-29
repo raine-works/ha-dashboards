@@ -5,6 +5,7 @@ announce, idle ones that group hear it in sync, and any other gets ours (its
 volume and track put back). The chime and the message are one file.
 """
 
+import asyncio
 from datetime import datetime, time
 import io
 from pathlib import Path
@@ -19,7 +20,12 @@ import pytest
 from pytest_homeassistant_custom_component.common import async_mock_service
 import voluptuous as vol
 
-from custom_components.raineworks_dashboards import announce as module, clips, sounds
+from custom_components.raineworks_dashboards import (
+    announce as module,
+    clips,
+    sounds,
+    speech as speech_module,
+)
 from custom_components.raineworks_dashboards.announce import chime_sound, in_quiet_hours
 
 SOUNDS = Path(__file__).parent.parent / "packages/ui/src/components/holiday/sounds"
@@ -871,3 +877,39 @@ def test_the_plain_chime_is_a_short_wav() -> None:
     with wave.open(io.BytesIO(data)) as wav:
         seconds = wav.getnframes() / wav.getframerate()
     assert 1 < seconds < 2
+
+
+async def test_a_message_too_long_is_refused(hass: HomeAssistant, house, setup) -> None:
+    await setup(HOUSE)
+    with pytest.raises(vol.Invalid):
+        await say(hass, message="x" * (module.MAX_MESSAGE + 1))
+
+
+async def test_a_group_that_changed_while_waiting_isnt_synced(
+    hass: HomeAssistant, idle_trio, setup
+) -> None:
+    """Music started on the leader while another message held the turn: no
+    group (it would end the music), each gets an announcement instead."""
+    await setup(HOUSE)
+    plan = module.sync_plan(hass, TRIO)
+    assert plan is not None
+    announcer = module.Announcer(hass)
+    await announcer.sync_lock.acquire()
+    task = hass.async_create_task(announcer.play_synced(*plan, lambda: MESSAGE, 50))
+    await asyncio.sleep(0)
+    # Meanwhile someone starts music on the leader
+    hall = hass.states.get("media_player.hall")
+    hass.states.async_set("media_player.hall", "playing", hall.attributes)
+    announcer.sync_lock.release()
+    assert await task is False
+    assert made(idle_trio["calls"], "join") == []
+
+
+def test_a_joined_message_is_cut_at_its_longest() -> None:
+    args = speech_module.join_command(
+        "ffmpeg", [Path("a.wav")], Path("out.mp3"), "", "", 600
+    )
+    assert args[args.index("-t") + 1] == "600"
+    assert "-t" not in speech_module.join_command(
+        "ffmpeg", [Path("a.wav")], Path("out.mp3"), "", ""
+    )

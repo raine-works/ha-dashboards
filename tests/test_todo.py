@@ -15,7 +15,11 @@ OPTIONS = {"house": {"home_path": "/dashboard-home/home"}}
 @pytest.fixture
 def chores(hass: HomeAssistant, phones):  # noqa: F811
     """The Chores list with one open item, and every to-do action mocked."""
-    hass.states.async_set("todo.chores", "1", {"friendly_name": "Chores"})
+    # A list that keeps notes and due dates (TodoListEntityFeature: create, due
+    # date, description)
+    hass.states.async_set(
+        "todo.chores", "1", {"friendly_name": "Chores", "supported_features": 81}
+    )
     hass.states.async_set(
         "person.sam",
         "home",
@@ -130,3 +134,86 @@ async def test_mark_done_from_a_phone(hass: HomeAssistant, chores, setup) -> Non
     assert [dict(c.data) for c in chores["update"]] == [
         {"entity_id": "todo.chores", "item": "u1", "status": "completed"}
     ]
+
+
+async def test_a_list_without_notes_still_gets_the_item_and_the_push(
+    hass: HomeAssistant, chores, setup
+) -> None:
+    """The Shopping List keeps no notes or due dates: Home Assistant would refuse
+    the item with them, and nobody would hear of it. It's added without them."""
+    hass.states.async_set(
+        "todo.chores", "1", {"friendly_name": "Chores", "supported_features": 1}
+    )
+    await setup(OPTIONS)
+    await hass.services.async_call(
+        "raineworks_dashboards",
+        "add_todo_item",
+        {
+            "list": "todo.chores",
+            "item": "Water the plants",
+            "person": "person.sam",
+            "note": "Both pots",
+            "due_date": "2026-11-26",
+        },
+        blocking=True,
+    )
+    assert dict(chores["add"][0].data) == {
+        "entity_id": "todo.chores",
+        "item": "Water the plants",
+    }
+    assert len(chores["sam"]) == 1
+
+
+async def test_mark_done_is_for_the_item_just_added(
+    hass: HomeAssistant, chores, setup
+) -> None:
+    """Another item of the same name already on the list: the push's Mark done
+    is the new one's, not the old one's."""
+    lists = [
+        [{"uid": "old", "summary": "Water the plants"}],
+        [
+            {"uid": "new", "summary": "Water the plants"},
+            {"uid": "old", "summary": "Water the plants"},
+        ],
+    ]
+
+    async def get_items(call):
+        return {"todo.chores": {"items": lists[0] if not added else lists[1]}}
+
+    added: list = []
+
+    async def add_item(call) -> None:
+        added.append(call.data)
+
+    hass.services.async_register(
+        "todo", "get_items", get_items, supports_response=SupportsResponse.ONLY
+    )
+    hass.services.async_register("todo", "add_item", add_item)
+    await setup(OPTIONS)
+    await hass.services.async_call(
+        "raineworks_dashboards",
+        "add_todo_item",
+        {"list": "todo.chores", "item": "Water the plants", "person": "person.sam"},
+        blocking=True,
+    )
+    push = chores["sam"][0].data
+    assert push["data"]["actions"] == [
+        {"action": "TODO_DONE|todo.chores|new", "title": "Mark done"}
+    ]
+
+
+async def test_mark_done_that_fails_is_logged(
+    hass: HomeAssistant, chores, setup, caplog
+) -> None:
+    """Done or deleted since: a warning, never an unhandled error."""
+
+    async def gone(call) -> None:
+        raise ValueError("No such item")
+
+    hass.services.async_register("todo", "update_item", gone)
+    await setup(OPTIONS)
+    hass.bus.async_fire(
+        "mobile_app_notification_action", {"action": "TODO_DONE|todo.chores|u9"}
+    )
+    await hass.async_block_till_done()
+    assert "Couldn't mark u9 done on todo.chores" in caplog.text

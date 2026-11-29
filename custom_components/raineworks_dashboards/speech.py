@@ -59,6 +59,8 @@ URL_PATH = f"/api/{DOMAIN}/speech"
 # The served kind only: 32 hex characters of a keyed hash (TOKEN_HEX), never
 # the older 12 of a plain hash, which a guess at the text could find
 TOKEN_HEX = 32
+# The longest text record_speech takes (characters)
+MAX_RECORDING_TEXT = 20000
 RECORDING = re.compile(
     rf"^[a-z0-9-]{{1,40}}-\d{{4}}-\d{{2}}-\d{{2}}-[0-9a-f]{{{TOKEN_HEX}}}\.mp3\Z"
 )
@@ -69,7 +71,8 @@ TAG = vol.All(cv.string, vol.Length(max=120))
 
 RECORD_SCHEMA = vol.Schema(
     {
-        vol.Required("message"): cv.string,
+        # A day's brief is a few thousand characters: room for far more, not a book
+        vol.Required("message"): vol.All(cv.string, vol.Length(max=MAX_RECORDING_TEXT)),
         vol.Required("name"): vol.Match(NAME),
         vol.Optional("title"): TAG,
         vol.Optional("artist"): TAG,
@@ -140,10 +143,16 @@ def ffmpeg_binary(hass: HomeAssistant) -> str:
 
 
 def join_command(
-    binary: str, inputs: list[Path], out: Path, title: str, artist: str
+    binary: str,
+    inputs: list[Path],
+    out: Path,
+    title: str,
+    artist: str,
+    max_seconds: float | None = None,
 ) -> list[str]:
     """ffmpeg's arguments: each segment the same mono format, a pause after
-    every one but the last, joined into one MP3 with its tags."""
+    every one but the last, joined into one MP3 with its tags (cut at
+    `max_seconds`, when given)."""
     filters = []
     for i in range(len(inputs)):
         pad = f",apad=pad_dur={PAUSE_SECONDS}" if i < len(inputs) - 1 else ""
@@ -157,6 +166,8 @@ def join_command(
         args += ["-i", str(path)]
     args += ["-filter_complex", ";".join(filters), "-map", "[out]"]
     args += ["-c:a", "libmp3lame", "-b:a", "96k", "-id3v2_version", "3"]
+    if max_seconds:
+        args += ["-t", str(max_seconds)]
     if title:
         args += ["-metadata", f"title={title}"]
     if artist:
@@ -194,7 +205,12 @@ async def run_ffmpeg(args: list[str], timeout: float) -> tuple[int | None, str]:
 
 
 async def join(
-    binary: str, audio: list[tuple[str, bytes]], out: Path, title: str, artist: str
+    binary: str,
+    audio: list[tuple[str, bytes]],
+    out: Path,
+    title: str,
+    artist: str,
+    max_seconds: float | None = None,
 ) -> float | None:
     """Join the segments' audio (extension, bytes) into `out`; its duration.
     Raises HomeAssistantError when ffmpeg fails or takes too long."""
@@ -209,7 +225,8 @@ async def join(
 
         await asyncio.to_thread(write)
         code, log = await run_ffmpeg(
-            join_command(binary, inputs, partial, title, artist), JOIN_TIMEOUT
+            join_command(binary, inputs, partial, title, artist, max_seconds),
+            JOIN_TIMEOUT,
         )
         if code is None:
             raise HomeAssistantError("ffmpeg took too long to join the speech")

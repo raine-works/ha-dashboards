@@ -59,6 +59,7 @@ async def test_everyone_in_the_household_by_default(
     assert response == {
         "sent": ["mobile_app_alex_s_phone", "mobile_app_sam_pixel"],
         "skipped": [],
+        "no_phone": [],
     }
     assert dict(alex[0].data) == {
         "title": "From home",
@@ -93,7 +94,43 @@ async def test_picked_people_less_the_excluded(
         blocking=True,
         return_response=True,
     )
-    assert response == {"sent": [], "skipped": []}
+    # Nobody reached, and the answer says who had no phone to reach
+    assert response == {"sent": [], "skipped": [], "no_phone": ["person.sam"]}
+
+
+async def test_only_a_home_assistant_app_tracker_is_a_phone(
+    hass: HomeAssistant, phones, setup
+) -> None:
+    """A router's (or Bluetooth) tracker on a device named like someone's phone
+    never sends them its owner's pushes."""
+    router = MockConfigEntry(domain="unifi")
+    router.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=router.entry_id,
+        identifiers={("unifi", "sams-pixel")},
+        name="Sam Pixel",
+    )
+    er.async_get(hass).async_get_or_create(
+        "device_tracker",
+        "unifi",
+        "sams-pixel",
+        suggested_object_id="guest_pixel",
+        device_id=device.id,
+        config_entry=router,
+    )
+    hass.states.async_set(
+        "person.guest", "home", {"device_trackers": ["device_tracker.guest_pixel"]}
+    )
+    sam = async_mock_service(hass, "notify", "mobile_app_sam_pixel")
+    await setup()
+    response = await hass.services.async_call(
+        "raineworks_dashboards",
+        "notify_people",
+        {"people": ["person.guest"], "title": "T", "message": "M"},
+        blocking=True,
+        return_response=True,
+    )
+    assert sam == [] and response["no_phone"] == ["person.guest"]
 
 
 async def test_config_entry_for_what_the_user_may_read(
