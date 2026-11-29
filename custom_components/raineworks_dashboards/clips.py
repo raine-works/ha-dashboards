@@ -53,7 +53,13 @@ def sweep(folder: Path, max_age: timedelta, now: float | None = None) -> int:
     cutoff = (now if now is not None else time.time()) - max_age.total_seconds()
     removed = 0
     for clip in folder.iterdir():
-        if CLIP_NAME.match(clip.name) and clip.stat().st_mtime < cutoff:
+        if not CLIP_NAME.match(clip.name):
+            continue
+        try:
+            old = clip.stat().st_mtime < cutoff
+        except FileNotFoundError:  # Gone already: the rest are still swept
+            continue
+        if old:
             clip.unlink(missing_ok=True)
             removed += 1
     return removed

@@ -22,6 +22,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import slugify
 
 from .const import DOMAIN
+from .speech import run_ffmpeg
 
 CONF_CHIMES = "chimes"
 CONF_CHIME = "chime"
@@ -115,25 +116,17 @@ async def save_chime(hass: HomeAssistant, binary: str, source: Path, out: Path) 
     try:
         partial = folder / "chime.mp3"
         try:
-            process = await asyncio.create_subprocess_exec(
-                *convert_command(binary, source, partial),
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.DEVNULL,
+            code, _ = await run_ffmpeg(
+                convert_command(binary, source, partial), CONVERT_TIMEOUT
             )
         except OSError as err:
             raise ChimeError("no_ffmpeg", f"ffmpeg isn't available: {err}") from err
-        try:
-            async with asyncio.timeout(CONVERT_TIMEOUT):
-                await process.wait()
-        except TimeoutError:
-            process.kill()
-            raise ChimeError(
-                "not_audio", "Converting the chime took too long"
-            ) from None
+        if code is None:
+            raise ChimeError("not_audio", "Converting the chime took too long")
         made = await hass.async_add_executor_job(
             lambda: partial.is_file() and partial.stat().st_size > 0
         )
-        if process.returncode != 0 or not made:
+        if code != 0 or not made:
             raise ChimeError("not_audio", "That file isn't audio")
 
         def keep() -> None:

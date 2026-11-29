@@ -1,5 +1,6 @@
 """Speech recorded to one file: its segments, the join, the older files removed."""
 
+import asyncio
 from pathlib import Path
 import shutil
 
@@ -65,7 +66,7 @@ def recorded(hass: HomeAssistant, monkeypatch, tmp_path) -> list[str]:
 
     monkeypatch.setattr(speech.Recorder, "speak", speak)
     monkeypatch.setattr(speech, "speech_dir", lambda hass: tmp_path)
-    monkeypatch.setattr(speech, "_ffmpeg", lambda hass: "ffmpeg")
+    monkeypatch.setattr(speech, "ffmpeg_binary", lambda hass: "ffmpeg")
     return said
 
 
@@ -169,3 +170,26 @@ async def test_recordings_are_served_without_a_login_and_nothing_else(
     # A recording's name that isn't there
     missing = "daily-brief-2026-11-28-0123456789ab.mp3"
     assert (await client.get(f"{speech.URL_PATH}/{missing}")).status == 404
+
+
+async def test_ffmpeg_is_never_left_running() -> None:
+    """Cancelled (Home Assistant stopping) or too slow, the process is killed and
+    reaped, not left behind."""
+    started: list[asyncio.subprocess.Process] = []
+    real = asyncio.create_subprocess_exec
+
+    async def spy(*args, **kwargs):
+        process = await real(*args, **kwargs)
+        started.append(process)
+        return process
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(asyncio, "create_subprocess_exec", spy)
+        task = asyncio.ensure_future(speech.run_ffmpeg(["sleep", "30"], 60))
+        await asyncio.sleep(0.2)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert started[-1].returncode is not None
+        code, _ = await speech.run_ffmpeg(["sleep", "30"], 0.2)
+        assert code is None and started[-1].returncode is not None

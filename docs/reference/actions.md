@@ -18,7 +18,7 @@ Adds an item to a to-do list, for a household member (an 'Assigned to' line in i
 
 ## `raineworks_dashboards.announce`
 
-Speaks a message in the house's voice, or plays a voice clip, on the speakers (every one asked for, grouped or not) and on the TVs that are on, after a chime (in a holiday's days, the holiday's sound). A speaker that announces lowers its music and brings it back; any other has its volume and track put back after. Speakers that are idle and on their own hear it in sync. Skipped during quiet hours and bedtime unless told otherwise.
+Speaks a message in the house's voice, or plays a voice clip, on the speakers (every one asked for, grouped or not) and on the TVs that are on, after a chime (in a holiday's days, the holiday's sound). Only speakers that play announcements hear it: their music lowers and comes back; any other is left out and named in the answer. Speakers that are idle and on their own hear it in sync. Skipped during quiet hours and bedtime unless told otherwise.
 
 | Field | Required | Default | What it is |
 | :--- | :--- | :--- | :--- |
