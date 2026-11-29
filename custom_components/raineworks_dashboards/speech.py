@@ -11,7 +11,8 @@ The file is kept in /config/raineworks_dashboards/speech (outside /config/www)
 and served by the integration at /api/raineworks_dashboards/speech/<file>
 without a login, since the speakers fetch it without a token (Home Assistant's
 /local exists only when /config/www did at startup); its name ends in a hash of
-what was said, so it can't be guessed. Asked again for the same text the same
+what was said keyed with the house's own secret (Recorder.secret), so it can't
+be worked out from the text. Asked again for the same text the same
 day, it answers with the file it made; `keep_latest` removes the older files of
 the same name.
 """
