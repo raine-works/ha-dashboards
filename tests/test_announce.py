@@ -264,18 +264,18 @@ def idle_trio(hass: HomeAssistant, monkeypatch) -> dict:
                 set_attr(member, group_members=rest if len(rest) > 1 else [])
         elif call.service == "repeat_set":
             set_attr(entity, repeat=call.data["repeat"])
-        elif call.service == "play_media" and call.data.get("enqueue") == "replace":
+        elif call.service == "play_media" and call.domain == "music_assistant":
             # The chime, a moment's stop, then the message
             set_attr(entity, "playing")
             hass.loop.call_later(0.03, lambda: set_attr(entity, "idle"))
             hass.loop.call_later(0.04, lambda: set_attr(entity, "playing"))
             hass.loop.call_later(0.1, lambda: set_attr(entity, "idle"))
 
+    hass.services.async_register("music_assistant", "play_media", handle)
     for service in (
         "join",
         "unjoin",
         "volume_set",
-        "play_media",
         "media_stop",
         "clear_playlist",
         "repeat_set",
@@ -324,10 +324,15 @@ async def test_idle_speakers_hear_it_in_sync(
     ]
     services = [service for service, _ in idle_trio["calls"]]
     assert services[0] == "join"
+    # The chime and the message queued in one call: a recording added after the
+    # chime started was too late (the chime had ended, and the queue with it)
     played = [d for s, d in idle_trio["calls"] if s == "play_media"]
-    assert [(d["entity_id"], d["media_content_id"], d["enqueue"]) for d in played] == [
-        ("media_player.hall", "https://ha.example/sounds/chime.wav", "replace"),
-        ("media_player.hall", SPEECH, "add"),
+    assert played == [
+        {
+            "entity_id": "media_player.hall",
+            "media_id": ["https://ha.example/sounds/chime.wav", SPEECH],
+            "enqueue": "replace",
+        }
     ]
     # Not stopped between the chime and the message: stopped once, after both
     services_after_play = services[services.index("play_media") :]
