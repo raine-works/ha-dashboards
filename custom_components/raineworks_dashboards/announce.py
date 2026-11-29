@@ -337,16 +337,15 @@ class Announcer:
                 await asyncio.gather(
                     *(call("volume_set", s, volume_level=volume / 100) for s in group)
                 )
-                # The leader's queue is empty (sync_plan): the first replaces it,
-                # the rest follow it
-                for i, url in enumerate(urls):
-                    await call(
-                        "play_media",
-                        leader,
-                        media_content_id=url,
-                        media_content_type="music",
-                        enqueue="replace" if i == 0 else "add",
-                    )
+                # The leader's queue is empty (sync_plan): all of it in one call.
+                # Added after the chime started, a recording lost the race: Music
+                # Assistant reads a WAV before queueing it, and the chime had ended
+                await hass.services.async_call(
+                    "music_assistant",
+                    "play_media",
+                    {"entity_id": leader, "media_id": urls, "enqueue": "replace"},
+                    blocking=True,
+                )
                 if await self.until(
                     [leader], lambda: state_of() == "playing", SYNC_START_TIMEOUT
                 ):
