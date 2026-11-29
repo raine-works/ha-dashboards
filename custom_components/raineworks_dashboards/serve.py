@@ -45,19 +45,33 @@ class BundleServer:
 
     async def async_start(self) -> None:
         """Serve the newest build: the packaged release's when it's newer than what's
-        served.
+        served. A packaged build that can't be installed (a full or read-only
+        disk, a broken release) is logged and what's served stays; a later upload
+        still works. Counted as a user only once it's serving, so a start that
+        fails never keeps the bundle on the pages after its entry is gone.
         """
-        self.users += 1
         served = served_dir(self.hass)
-        if await self.hass.async_add_executor_job(install_packaged, PACKAGED, served):
-            _LOGGER.info("Installed the packaged dashboards build")
+        try:
+            if await self.hass.async_add_executor_job(
+                install_packaged, PACKAGED, served
+            ):
+                _LOGGER.info("Installed the packaged dashboards build")
+        except (OSError, BundleError) as err:
+            _LOGGER.warning("Couldn't install the packaged dashboards build: %s", err)
         if not self._static:
+            # The folder first: Home Assistant serves a static path only for a
+            # folder that exists when it's registered, so a first upload into a
+            # new one would otherwise never be found
+            await self.hass.async_add_executor_job(
+                lambda: served.mkdir(parents=True, exist_ok=True)
+            )
             # Hashed names never change content, so they're cached for good; the
             # dashboards read version.json with no-store themselves
             await self.hass.http.async_register_static_paths(
                 [StaticPathConfig(STATIC_URL, str(served), True)]
             )
             self._static = True
+        self.users += 1
         self._load(await self.hass.async_add_executor_job(find_bundle, served))
 
     @callback

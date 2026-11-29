@@ -69,6 +69,54 @@ async def test_sets_up_without_a_built_bundle(
     assert not any(url.startswith("/raineworks_dashboards/") for url in _modules(hass))
 
 
+async def test_a_first_upload_is_served_without_a_restart(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    monkeypatch,
+    config_dir: Path,
+    setup,
+    hass_client,
+) -> None:
+    """No build yet (a checkout, nothing uploaded): the folder is made before
+    it's served, so the first upload's bundle is found at once, not after a
+    restart."""
+    monkeypatch.setattr(serve, "PACKAGED", tmp_path / "nothing")
+    await _frontend(hass)
+    await setup()
+    client = await hass_client()
+    form = aiohttp.FormData()
+    form.add_field("files", b"console.log('first')", filename=NEW)
+    form.add_field(
+        "files", _version(NEW, "2026-12-01T00:00:00.000Z"), filename="version.json"
+    )
+    assert (
+        await client.post("/api/raineworks_dashboards/bundle", data=form)
+    ).status == 200
+    response = await client.get(f"/raineworks_dashboards/{NEW}")
+    assert response.status == 200
+    assert await response.read() == b"console.log('first')"
+
+
+async def test_a_packaged_build_that_fails_doesnt_stop_setup(
+    hass: HomeAssistant, www: Path, monkeypatch, setup
+) -> None:
+    """A full or read-only disk: logged, what's served stays, and an unload
+    still takes the bundle off the pages (the failed start isn't counted)."""
+
+    def broken(packaged, served):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(serve, "install_packaged", broken)
+    await _frontend(hass)
+    entry = await setup()
+    assert entry.state.value == "loaded"
+    bundles = hass.data[serve.DATA]
+    assert bundles.users == 1
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert bundles.users == 0
+    assert not any(url.startswith("/raineworks_dashboards/") for url in _modules(hass))
+
+
 def test_find_bundle(tmp_path: Path) -> None:
     assert find_bundle(tmp_path) is None
     (tmp_path / "version.json").write_text('{"file": "../secrets.yaml"}')

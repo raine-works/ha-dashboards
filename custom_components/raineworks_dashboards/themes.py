@@ -345,6 +345,13 @@ def ws_delete_theme(
     except ValueError as err:
         connection.send_error(msg["id"], "not_found", str(err))
         return
+    # The house's theme gone: back to the default (saving the option applies it
+    # as Home Assistant's default again), never a default that's no theme
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.options.get(CONF_THEME) == msg["theme_id"]:
+            hass.config_entries.async_update_entry(
+                entry, options={**entry.options, CONF_THEME: DEFAULT_THEME}
+            )
     connection.send_result(msg["id"])
 
 

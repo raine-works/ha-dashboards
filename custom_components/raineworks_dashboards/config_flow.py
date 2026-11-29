@@ -60,6 +60,9 @@ from .themes import CONF_THEME, DEFAULT_THEME, KEEP_HA_THEME
 
 # The household option's "no group" choice: every person with a device tracker
 TRACKERS = "__trackers__"
+# The theme option's "leave Home Assistant's" choice in the form (saved as
+# KEEP_HA_THEME, ""; a dropdown can't pick an empty value)
+KEEP_CHOICE = ":keep"
 
 
 class DashboardsConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -115,17 +118,22 @@ class DashboardsOptionsFlow(OptionsFlow):
         """The bundle, the theme, animations, the household, the status lights."""
         options = self.config_entry.options
         if user_input is not None:
-            group = user_input.get(CONF_HOUSEHOLD_GROUP, TRACKERS)
-            return self._save(
-                {
-                    CONF_SERVE_BUNDLE: user_input[CONF_SERVE_BUNDLE],
-                    CONF_THEME: user_input.get(CONF_THEME, DEFAULT_THEME),
-                    CONF_MOTION: user_input.get(CONF_MOTION, MOTION_FULL),
-                    CONF_HOUSEHOLD_GROUP: None if group == TRACKERS else group,
-                    CONF_ALARM_PANEL: user_input.get(CONF_ALARM_PANEL),
-                    CONF_BEDTIME_ENTITY: user_input.get(CONF_BEDTIME_ENTITY),
-                }
-            )
+            changes: dict[str, Any] = {
+                CONF_SERVE_BUNDLE: user_input[CONF_SERVE_BUNDLE],
+                CONF_MOTION: user_input.get(CONF_MOTION, MOTION_FULL),
+                CONF_ALARM_PANEL: user_input.get(CONF_ALARM_PANEL),
+                CONF_BEDTIME_ENTITY: user_input.get(CONF_BEDTIME_ENTITY),
+            }
+            # Only what the form showed: the theme and the household aren't on it
+            # while the themes or Warden haven't loaded (just after a restart), and
+            # saving then mustn't wipe them
+            if CONF_THEME in user_input:
+                theme = user_input[CONF_THEME]
+                changes[CONF_THEME] = KEEP_HA_THEME if theme == KEEP_CHOICE else theme
+            if CONF_HOUSEHOLD_GROUP in user_input:
+                group = user_input[CONF_HOUSEHOLD_GROUP]
+                changes[CONF_HOUSEHOLD_GROUP] = None if group == TRACKERS else group
+            return self._save(changes)
 
         schema: dict[Any, Any] = {
             vol.Required(
@@ -142,14 +150,18 @@ class DashboardsOptionsFlow(OptionsFlow):
                     *(t for t in themes.custom if t.get("owner") is None),
                 ]
             ]
+            # A value of its own: Home Assistant's dropdown takes "" as no pick
             choices.append(
                 SelectOptionDict(
-                    value=KEEP_HA_THEME, label="Leave Home Assistant's theme"
+                    value=KEEP_CHOICE, label="Leave Home Assistant's theme"
                 )
             )
-            schema[
-                vol.Required(CONF_THEME, default=options.get(CONF_THEME, DEFAULT_THEME))
-            ] = SelectSelector(
+            saved = options.get(CONF_THEME, DEFAULT_THEME)
+            current = KEEP_CHOICE if saved == KEEP_HA_THEME else saved
+            # A theme since deleted: the default, so the form can still be saved
+            if current not in {c["value"] for c in choices}:
+                current = DEFAULT_THEME
+            schema[vol.Required(CONF_THEME, default=current)] = SelectSelector(
                 SelectSelectorConfig(options=choices, mode=SelectSelectorMode.DROPDOWN)
             )
         # How much the dashboards move: less for hardware that struggles (a card's own
@@ -489,29 +501,56 @@ def _panel_data(user_input: dict[str, Any]) -> dict[str, Any]:
 class WallPanelSubentryFlow(ConfigSubentryFlow):
     """Add or change a wall panel: its name, device and hardware."""
 
+    def _name_error(self, name: str, keep: str | None = None) -> str | None:
+        """Why a panel can't have this name: blank, or another panel's (a card
+        finds its panel by name, so two of one name would be one panel)."""
+        if not name:
+            return "name_blank"
+        taken = {
+            sub.title.casefold()
+            for sub in self._get_entry().subentries.values()
+            if sub.subentry_type == SUBENTRY_WALL_PANEL and sub.subentry_id != keep
+        }
+        return "name_taken" if name.casefold() in taken else None
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         """Add one."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(
-                title=user_input["name"].strip(), data=_panel_data(user_input)
-            )
-        return self.async_show_form(step_id="user", data_schema=_panel_schema({}))
+            name = user_input["name"].strip()
+            if error := self._name_error(name):
+                errors["name"] = error
+            else:
+                return self.async_create_entry(title=name, data=_panel_data(user_input))
+        return self.async_show_form(
+            step_id="user",
+            data_schema=_panel_schema(user_input or {}),
+            errors=errors,
+        )
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         """Change one."""
         subentry = self._get_reconfigure_subentry()
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_update_and_abort(
-                self._get_entry(),
-                subentry,
-                title=user_input["name"].strip(),
-                data=_panel_data(user_input),
-            )
+            name = user_input["name"].strip()
+            if error := self._name_error(name, keep=subentry.subentry_id):
+                errors["name"] = error
+            else:
+                return self.async_update_and_abort(
+                    self._get_entry(),
+                    subentry,
+                    title=name,
+                    data=_panel_data(user_input),
+                )
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=_panel_schema({"name": subentry.title, **subentry.data}),
+            data_schema=_panel_schema(
+                user_input or {"name": subentry.title, **subentry.data}
+            ),
+            errors=errors,
         )

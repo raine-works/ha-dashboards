@@ -45,7 +45,9 @@ async def _open(hass: HomeAssistant, entry, step: str):
 
 
 async def test_general_without_warden(hass: HomeAssistant, setup) -> None:
-    entry = await setup()
+    """Warden not loaded (just after a restart): no household on the form, and
+    saving keeps the group already chosen rather than wiping it."""
+    entry = await setup({CONF_HOUSEHOLD_GROUP: "family"})
     result = await _open(hass, entry, "general")
     assert CONF_HOUSEHOLD_GROUP not in result["data_schema"].schema
     await hass.config_entries.options.async_configure(
@@ -53,9 +55,30 @@ async def test_general_without_warden(hass: HomeAssistant, setup) -> None:
     )
     await hass.async_block_till_done()
     assert entry.options[CONF_SERVE_BUNDLE] is False
-    assert entry.options[CONF_HOUSEHOLD_GROUP] is None
+    assert entry.options[CONF_HOUSEHOLD_GROUP] == "family"
     # Full motion unless asked for less
     assert entry.options[CONF_MOTION] == "full"
+
+
+async def test_general_can_leave_home_assistants_theme(
+    hass: HomeAssistant, setup
+) -> None:
+    """Every theme choice has a value (an empty one can't be picked in the UI);
+    leaving Home Assistant's theme is saved as before, and a deleted theme
+    starts the form on the default."""
+    entry = await setup({"theme": "gone"})
+    result = await _open(hass, entry, "general")
+    field = next(k for k in result["data_schema"].schema if k == "theme")
+    values = [o["value"] for o in result["data_schema"].schema[field].config["options"]]
+    assert all(values) and field.default() == "raineworks"
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SERVE_BUNDLE: True, "theme": ":keep"}
+    )
+    await hass.async_block_till_done()
+    assert entry.options["theme"] == ""
+    result = await _open(hass, entry, "general")
+    field = next(k for k in result["data_schema"].schema if k == "theme")
+    assert field.default() == ":keep"
 
 
 async def test_general_reduces_motion_for_the_dashboards(

@@ -159,11 +159,22 @@
 						"status_light": "Status light",
 						"wake": "Wake the screen",
 						"reload": "Reload"
+					},
+					"data_description": {
+						"name": "How it's named where the shared user can't say which panel it was (who armed the alarm). Use the same name as its card's `name`.",
+						"device_id": "The tablet's device (ROAMiQ, Fully Kiosk Browser, the Companion app…).",
+						"status_light": "A light showing the house's status: the alarm, an exterior door open.",
+						"wake": "A button or switch that turns its screen on: pressed when the doorbell rings.",
+						"reload": "A button that reloads its dashboard: pressed by the reload_panels action."
 					}
 				}
 			},
 			"abort": {
 				"reconfigure_successful": "The wall panel was updated."
+			},
+			"error": {
+				"name_blank": "Give the panel a name.",
+				"name_taken": "Another wall panel has that name. A card finds its panel by name, so each needs its own."
 			}
 		}
 	},
