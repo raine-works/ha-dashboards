@@ -74,6 +74,12 @@ and each speaker gets it its own way:
   starts again live, and some sources (Spotify Connect, AirPlay from a phone) can't be started again
   from Home Assistant at all.
 
+The chime is the integration's own two-note chime until you upload one: **Settings → Devices &
+services → Raineworks Dashboards → Configure → Chimes** takes any audio file (the first 10 seconds,
+converted to an MP3) and makes it the house's chime. Pick another there, go back to the integration's,
+or remove the ones you don't want. In a holiday's days, the holiday's sound plays instead; a message
+can ask for a chime of its own (the announce action's `chime_sound`).
+
 ## 4. What it found
 
 Open the dashboard: every section that has something to show is there. Anything missing needs

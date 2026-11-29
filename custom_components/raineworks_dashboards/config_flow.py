@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+import shutil
+import tempfile
 from typing import Any
 
 from homeassistant.config_entries import (
@@ -12,7 +15,8 @@ from homeassistant.config_entries import (
     OptionsFlow,
     SubentryFlowResult,
 )
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.selector import (
     AreaSelector,
     AreaSelectorConfig,
@@ -21,6 +25,8 @@ from homeassistant.helpers.selector import (
     DeviceSelectorConfig,
     EntitySelector,
     EntitySelectorConfig,
+    FileSelector,
+    FileSelectorConfig,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -30,6 +36,7 @@ from homeassistant.helpers.selector import (
 )
 import voluptuous as vol
 
+from . import chimes, speech
 from .const import (
     CONF_ALARM_PANEL,
     CONF_BEDTIME_ENDS,
@@ -93,7 +100,8 @@ class DashboardsOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         """Which part to change."""
         return self.async_show_menu(
-            step_id="init", menu_options=["general", "house", "bedtime", "laundry"]
+            step_id="init",
+            menu_options=["general", "house", "chimes", "bedtime", "laundry"],
         )
 
     def _save(self, changes: dict[str, Any]) -> ConfigFlowResult:
@@ -263,6 +271,86 @@ class DashboardsOptionsFlow(OptionsFlow):
         }
         return self.async_show_form(step_id="house", data_schema=vol.Schema(schema))
 
+    async def async_step_chimes(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The house's chimes: upload one (it becomes the house's chime), pick
+        which plays before a message, or remove some."""
+        options = self.config_entry.options
+        names: dict[str, str] = dict(options.get(chimes.CONF_CHIMES) or {})
+        current = options.get(chimes.CONF_CHIME) or ""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            chosen = user_input.get(chimes.CONF_CHIME) or ""
+            for chime in user_input.get("remove") or []:
+                if chime in names:
+                    await chimes.remove_chime(self.hass, chime)
+                    names.pop(chime)
+            if upload := user_input.get("upload"):
+                try:
+                    added = await self._add_chime(
+                        upload, (user_input.get("name") or "").strip(), set(names)
+                    )
+                except HomeAssistantError as err:
+                    errors["upload"] = (
+                        "too_big" if "too big" in str(err) else "not_audio"
+                    )
+                else:
+                    names[added[0]] = added[1]
+                    chosen = added[0]
+            if not errors:
+                return self._save(
+                    {
+                        chimes.CONF_CHIMES: names,
+                        chimes.CONF_CHIME: chosen if chosen in names else None,
+                    }
+                )
+        choices = [
+            SelectOptionDict(value="", label="Raineworks chime"),
+            *(
+                SelectOptionDict(value=chime, label=name)
+                for chime, name in sorted(names.items(), key=lambda i: i[1].lower())
+            ),
+        ]
+        schema: dict[Any, Any] = {
+            vol.Optional(
+                chimes.CONF_CHIME, default=current if current in names else ""
+            ): SelectSelector(
+                SelectSelectorConfig(options=choices, mode=SelectSelectorMode.DROPDOWN)
+            ),
+            vol.Optional("upload"): FileSelector(FileSelectorConfig(accept="audio/*")),
+            vol.Optional("name"): TextSelector(),
+        }
+        if names:
+            schema[vol.Optional("remove", default=[])] = SelectSelector(
+                SelectSelectorConfig(options=choices[1:], multiple=True)
+            )
+        return self.async_show_form(
+            step_id="chimes", data_schema=vol.Schema(schema), errors=errors
+        )
+
+    async def _add_chime(
+        self, file_id: str, name: str, taken: set[str]
+    ) -> tuple[str, str]:
+        """Convert an uploaded file into a chime; its id and name."""
+        folder = Path(await self.hass.async_add_executor_job(tempfile.mkdtemp))
+        try:
+            source = folder / "upload"
+            original = await self.hass.async_add_executor_job(
+                _take_upload, self.hass, file_id, source
+            )
+            label = name or Path(original).stem.replace("_", " ").strip() or "Chime"
+            chime = chimes.chime_id(label, taken)
+            await chimes.save_chime(
+                self.hass,
+                speech._ffmpeg(self.hass),  # noqa: SLF001
+                source,
+                chimes.chimes_dir(self.hass) / f"{chime}.mp3",
+            )
+            return chime, label[:60]
+        finally:
+            await self.hass.async_add_executor_job(shutil.rmtree, folder, True)
+
     async def async_step_bedtime(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -315,6 +403,19 @@ class DashboardsOptionsFlow(OptionsFlow):
 
 
 LAUNDRY_PARTS = ("machine_state", "job_state", "time_remaining")
+
+
+def _take_upload(hass: HomeAssistant, file_id: str, dest: Path) -> str:
+    """Copy Home Assistant's uploaded file to `dest` (in the executor: it removes
+    its own copy as the context ends); the name it was uploaded with."""
+    # Loaded only to take an upload (the options' Chimes step)
+    from homeassistant.components.file_upload import (  # noqa: PLC0415
+        process_uploaded_file,
+    )
+
+    with process_uploaded_file(hass, file_id) as path:
+        shutil.copyfile(path, dest)
+        return path.name
 
 
 def _suggested(value: Any) -> dict[str, Any]:

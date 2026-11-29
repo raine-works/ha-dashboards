@@ -12,7 +12,7 @@
 	],
 	"codeowners": ["@raine-works"],
 	"config_flow": true,
-	"dependencies": ["frontend", "http", "websocket_api"],
+	"dependencies": ["file_upload", "frontend", "http", "websocket_api"],
 	"documentation": "https://github.com/raine-works/ha-dashboards",
 	"integration_type": "service",
 	"iot_class": "calculated",

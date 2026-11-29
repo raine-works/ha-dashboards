@@ -36,6 +36,17 @@ What the dashboards can't find on their own. A dashboard card's own `house` opti
 | Quiet until | `quiet_end` | …until this time (7 AM if empty). A person's own announcements (the intercom, the timer) always play. |
 | Home dashboard | `home_path` | The Home dashboard's path (/dashboard-home/home): to-do pushes open their item there. |
 
+## Chimes
+
+The sound before every message. Upload your own (any audio file; the first 10 seconds are kept) and it becomes the house's chime. In a holiday's days, the holiday's sound plays instead.
+
+| Option | Key | What it does |
+| :--- | :--- | :--- |
+| House chime | `chime` | Plays before every message, unless one asks for another. |
+| Upload a chime | `upload` | An MP3, WAV, M4A or any audio file. It's converted to a short MP3. |
+| Name | `name` | What it's called here (the file's name when empty). |
+| Remove | `remove` | Chimes to delete. A message that asks for one gets the house's chime instead. |
+
 ## Bedtime
 
 A Bedtime switch for each room picked, and Home Bedtime: every room on turns Home Bedtime on, any room off turns it off, and Home Bedtime turned on puts every room to bed. What a room's bedtime does is up to your automations (trigger on its switch); its confirm dialog lists what it turns off by label (Household Light, Household TV, Household Speaker). A room that had a bedtime toggle (an input_boolean labeled Bedtime, in that area) keeps its name and state.
