@@ -55,6 +55,11 @@ Assistant speaker and every Raineworks TV until you give one of them the label:
   TVs show in the TVs dialog, the Messages dialog and Party mode's Show on TVs. Party mode lists
   Music Assistant's display for each labeled TV that's available, matched to it by name.
 
+Put speakers and TVs in their rooms' areas too: a message sent from the Messages dialog to a TV and a
+speaker in the same area shows on the TV (a card sized to the message) and is spoken only by the
+speaker. A TV speaks a message at its own volume, never the dialog's; idle speakers on their own hear
+a message in sync.
+
 ## 4. What it found
 
 Open the dashboard: every section that has something to show is there. Anything missing needs

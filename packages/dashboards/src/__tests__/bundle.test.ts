@@ -131,11 +131,14 @@ describe('the dashboards bundle', () => {
 		// loaded on demand), and the phone sheets' drag down to close, ~1.23MB with them; to 1.24MB for the rest of
 		// the rolling numbers and the to-do items' edit dialog, ~1.236MB with them; to 1.28MB for the section cards:
 		// ~6KB of cards, and ~32KB of breakpoints written twice, as media queries and as container queries for
-		// a card's own width, which compress to ~2KB (~3KB more brotli in all), ~1.275MB with them)
+		// a card's own width, which compress to ~2KB (~3KB more brotli in all), ~1.275MB with them; to 1.29MB
+		// for the Messages dialog's TVs (a card sized to the message, text only in a speaker's room, the
+		// volume's note) and the music player's speaker groups (a group's block, its leader's badge),
+		// ~1.282MB with them)
 		const sizes = [bundlePath, ...(await staticChunks()).map((c) => join(dirname(bundlePath), c))].map(
 			(path) => Bun.file(path).size,
 		);
-		expect(sizes.reduce((a, b) => a + b, 0)).toBeLessThan(1_280_000);
+		expect(sizes.reduce((a, b) => a + b, 0)).toBeLessThan(1_290_000);
 	});
 
 	it('names a bundle by its content', () => {

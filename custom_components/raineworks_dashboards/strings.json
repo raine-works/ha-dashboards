@@ -144,15 +144,19 @@
 	"services": {
 		"announce": {
 			"name": "Announce",
-			"description": "Speaks a message in the house's voice on Music Assistant speakers (every one asked for, grouped or not) and on every TV that's on, after a chime (in a holiday's days, the holiday's sound). Skipped during quiet hours and bedtime unless told otherwise.",
+			"description": "Speaks a message in the house's voice, or plays a voice clip, on Music Assistant speakers (every one asked for, grouped or not) and on the TVs that are on, after a chime (in a holiday's days, the holiday's sound). Speakers that are idle and on their own hear it in sync. Skipped during quiet hours and bedtime unless told otherwise.",
 			"fields": {
 				"message": {
 					"name": "Message",
-					"description": "What to say."
+					"description": "What to say (this or a URL)."
+				},
+				"url": {
+					"name": "URL",
+					"description": "A clip to play instead of a message (a recorded voice message), after Music Assistant's chime when Chime is on."
 				},
 				"speakers": {
 					"name": "Speakers",
-					"description": "Speakers by entity id or name; the House options' announcement speakers when empty."
+					"description": "Speakers by entity id or name; the House options' announcement speakers when empty (none when TVs are named)."
 				},
 				"volume": {
 					"name": "Volume",
@@ -176,7 +180,11 @@
 				},
 				"tvs": {
 					"name": "TVs",
-					"description": "Also speak it on every TV that's on."
+					"description": "Also play it on the TVs: true for every TV that's on, false for none, or a list of TVs (those that are on). A TV keeps its own volume."
+				},
+				"sync": {
+					"name": "Sync",
+					"description": "Play it in sync on the speakers that are idle and not grouped: they're grouped for the message (as ordinary playback, so without Music Assistant's chime; a holiday's sound spliced in by Chime TTS still plays) and split after. Speakers playing something hear it on their own."
 				},
 				"wait": {
 					"name": "Wait",

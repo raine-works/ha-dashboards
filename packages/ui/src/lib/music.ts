@@ -356,6 +356,32 @@ export function joinableSpeakers(leader: MusicPlayer, players: MusicPlayer[]): s
 		.map((p) => p.entityId);
 }
 
+/** A speaker and the speakers playing along with it (none when it's on its own). */
+export interface SpeakerGroup {
+	leader: MusicPlayer;
+	followers: MusicPlayer[];
+}
+
+/**
+ * The speakers as groups, in the order given: each leader with its followers (in its
+ * `group_members` order) right after it, so a group reads as one. A follower whose leader isn't
+ * among `players` stays on its own, where it was.
+ */
+export function speakerGroups(players: MusicPlayer[]): SpeakerGroup[] {
+	const ids = new Set(players.map((p) => p.entityId));
+	const byId = new Map(players.map((p) => [p.entityId, p]));
+	return players
+		.filter((p) => !p.leader || !ids.has(p.leader))
+		.map((leader) => ({
+			leader,
+			followers: leader.leader
+				? []
+				: leader.groupMembers
+						.map((id) => byId.get(id))
+						.filter((p): p is MusicPlayer => !!p && p.leader === leader.entityId),
+		}));
+}
+
 /** "Library + Kitchen", or the one speaker's name. */
 export function speakerNames(player: MusicPlayer, players: MusicPlayer[]): string {
 	const ids = player.groupMembers.length > 0 ? player.groupMembers : [player.entityId];

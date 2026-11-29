@@ -18,6 +18,7 @@ import {
 	discoverIntercomSpeakers,
 	intercomTargetLabel,
 	purgeStaleRecordings,
+	tvDelivery,
 } from '../../lib/intercom';
 import { readStoredJson, writeStored } from '../../lib/storage';
 import { discoverTvs, TVS_WATCH } from '../../lib/tv';
@@ -130,6 +131,17 @@ export const IntercomDialog: React.FC<IntercomDialogProps> = ({ isOpen, onClose 
 	const tvs = useHassSelector((hass) => (isOpen && hass ? discoverTvs(hass.states, hass) : []), { watch: TVS_WATCH });
 	const tvsOn = tvs.filter((tv) => tv.state === 'on').map((tv) => tv.entityId);
 	const selectedTvs = settings.tvs.filter((id) => tvsOn.includes(id));
+	// The picked TVs that only show it ("Text only"): a picked speaker in their room says it
+	const textOnlyTvs = useHassSelector((hass) => (isOpen && hass ? tvDelivery(hass, selectedTvs, selected).show : []), {
+		watch: TVS_WATCH,
+	});
+	// TVs keep their own volume (a message never louder than what's on): the slider is the speakers'
+	const volumeNote =
+		selectedTvs.length === 0
+			? undefined
+			: selected.length === 0
+				? 'TVs speak at their own volume'
+				: 'Speakers only: TVs keep their own volume';
 
 	const update = (patch: Partial<IntercomSettings>) => setSettings((prev) => ({ ...prev, ...patch }));
 	const toggleTv = (entityId: string) =>
@@ -279,7 +291,15 @@ export const IntercomDialog: React.FC<IntercomDialogProps> = ({ isOpen, onClose 
 												onCheckedChange={() => toggleTv(tv.entityId)}
 												// Only a TV that's on: one asleep would wake to say it
 												disabled={tv.state !== 'on'}
-												detail={tv.state === 'on' ? undefined : tv.state === 'unavailable' ? 'Offline' : 'Off'}
+												detail={
+													tv.state !== 'on'
+														? tv.state === 'unavailable'
+															? 'Offline'
+															: 'Off'
+														: textOnlyTvs.includes(tv.entityId)
+															? 'Text only'
+															: undefined
+												}
 											/>
 										))}
 									</SectionGroup>
@@ -316,19 +336,24 @@ export const IntercomDialog: React.FC<IntercomDialogProps> = ({ isOpen, onClose 
 								{/* The volume over the message box, which sits at the bottom edge (on phones the
 								    quick announcements stay under the speakers, the spare height between) */}
 								<div className="flex items-center gap-6 max-md:mt-auto">
-									<div className="flex flex-1 items-center gap-3">
-										<Volume2 className="size-5 shrink-0 text-muted-foreground" />
-										<Slider
-											min={10}
-											max={100}
-											step={5}
-											value={settings.volume}
-											onValueChange={(volume) => update({ volume })}
-											aria-label="Announcement volume"
-										/>
-										<span className="min-w-10 text-right font-mono text-muted-foreground text-sm tabular-nums">
-											{settings.volume}%
-										</span>
+									<div className="flex min-w-0 flex-1 flex-col gap-1">
+										<div className="flex items-center gap-3">
+											<Volume2 className="size-5 shrink-0 text-muted-foreground" />
+											<Slider
+												min={10}
+												max={100}
+												step={5}
+												value={settings.volume}
+												onValueChange={(volume) => update({ volume })}
+												// TVs alone: nothing it sets
+												disabled={selected.length === 0 && selectedTvs.length > 0}
+												aria-label="Speaker announcement volume"
+											/>
+											<span className="min-w-10 text-right font-mono text-muted-foreground text-sm tabular-nums">
+												{settings.volume}%
+											</span>
+										</div>
+										{volumeNote && <p className="pl-8 text-muted-foreground text-xs">{volumeNote}</p>}
 									</div>
 									{/* The whole label is the touch target */}
 									<SwitchRow

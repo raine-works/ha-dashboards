@@ -9,6 +9,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import async_mock_service
+import voluptuous as vol
 
 from custom_components.raineworks_dashboards import announce as module
 from custom_components.raineworks_dashboards.announce import chime_path, in_quiet_hours
@@ -110,6 +111,8 @@ async def test_every_speaker_and_the_tvs(
     response = await say(hass)
     assert response == {
         "speakers": ["media_player.kitchen", "media_player.ensuite"],
+        # The Kitchen is in a group, and the Ensuite can't group: nothing to sync
+        "synced": [],
         "tvs": ["media_player.den_tv"],
         "chime": None,
     }
@@ -190,3 +193,201 @@ async def test_in_the_background(
     assert await say(hass, wait=False) == {"started": True}
     await hass.async_block_till_done()
     assert len(house["announce"]) == 1
+
+
+GROUPING = 524288  # MediaPlayerEntityFeature.GROUPING
+
+
+@pytest.fixture
+def idle_trio(hass: HomeAssistant, monkeypatch) -> dict:
+    """The Hall, Den and Patio, idle and on their own (the Den has a track loaded),
+    and the Porch playing; media_player's join, volume and play act like speakers.
+    Its tests keep the real clock (no freezer): the waits time out on it."""
+    monkeypatch.setattr(module, "SOUNDS", SOUNDS)
+    monkeypatch.setattr(module, "SYNC_START_TIMEOUT", 0.5)
+    monkeypatch.setattr(module, "SYNC_PLAY_TIMEOUT", 0.5)
+    base = {"mass_player_type": "player", "supported_features": GROUPING}
+    hass.states.async_set("media_player.hall", "idle", {**base, "volume_level": 0.2})
+    hass.states.async_set(
+        "media_player.den",
+        "idle",
+        {**base, "volume_level": 0.4, "media_title": "A loaded track"},
+    )
+    hass.states.async_set("media_player.patio", "idle", {**base, "volume_level": 0.3})
+    hass.states.async_set("media_player.porch", "playing", {**base})
+    hass.states.async_set("tts.house", "unknown")
+    calls: list[tuple[str, dict]] = []
+    joins = {"work": True}
+
+    def set_attr(entity_id: str, state: str | None = None, **attrs) -> None:
+        current = hass.states.get(entity_id)
+        hass.states.async_set(
+            entity_id, state or current.state, {**current.attributes, **attrs}
+        )
+
+    async def handle(call) -> None:
+        calls.append((call.service, dict(call.data)))
+        entity = call.data["entity_id"]
+        if call.service == "join" and joins["work"]:
+            group = [entity, *call.data["group_members"]]
+            for member in group:
+                set_attr(member, group_members=group)
+        elif call.service == "unjoin":
+            # It leaves its group: the rest drop it (a group of one is no group)
+            group = list(hass.states.get(entity).attributes.get("group_members") or [])
+            set_attr(entity, group_members=[])
+            rest = [m for m in group if m != entity]
+            for member in rest:
+                set_attr(member, group_members=rest if len(rest) > 1 else [])
+        elif call.service == "play_media":
+            set_attr(entity, "playing")
+            hass.loop.call_later(0.05, lambda: set_attr(entity, "idle"))
+
+    for service in (
+        "join",
+        "unjoin",
+        "volume_set",
+        "play_media",
+        "media_stop",
+        "clear_playlist",
+    ):
+        hass.services.async_register("media_player", service, handle)
+    return {
+        "calls": calls,
+        "joins": joins,
+        "announce": async_mock_service(hass, "music_assistant", "play_announcement"),
+        "say": async_mock_service(
+            hass,
+            "chime_tts",
+            "say_url",
+            response={"url": "https://ha.example/chime/abc.mp3"},
+            supports_response=SupportsResponse.ONLY,
+        ),
+    }
+
+
+TRIO = ["media_player.hall", "media_player.den", "media_player.patio"]
+
+
+def test_sync_plan_leaves_out_the_playing_and_the_grouped(
+    hass: HomeAssistant, idle_trio
+) -> None:
+    # The Den has a track loaded, so the Hall (nothing loaded) leads
+    assert module.sync_plan(hass, [*TRIO, "media_player.porch"]) == (
+        "media_player.hall",
+        ["media_player.den", "media_player.patio"],
+    )
+    # One idle speaker: nothing to sync
+    assert module.sync_plan(hass, ["media_player.hall", "media_player.porch"]) is None
+    # Every candidate has something loaded: no leader with an empty queue
+    assert module.sync_plan(hass, ["media_player.den", "media_player.den"]) is None
+
+
+async def test_idle_speakers_hear_it_in_sync(
+    hass: HomeAssistant, idle_trio, setup
+) -> None:
+    await setup(HOUSE)
+    response = await say(
+        hass,
+        speakers=[*TRIO, "media_player.porch"],
+        tvs=False,
+        volume=50,
+        quiet_hours=False,
+    )
+    assert response["synced"] == TRIO
+    # The Porch, playing, is announced to on its own (its music ducks and comes back)
+    assert [c.data["entity_id"] for c in idle_trio["announce"]] == [
+        ["media_player.porch"]
+    ]
+    services = [service for service, _ in idle_trio["calls"]]
+    assert services[0] == "join"
+    played = next(d for s, d in idle_trio["calls"] if s == "play_media")
+    assert played["entity_id"] == "media_player.hall"
+    assert played["media_content_id"] == "https://ha.example/chime/abc.mp3"
+    # Set to the message's volume, then each put back to its own
+    volumes = [
+        (d["entity_id"], d["volume_level"])
+        for s, d in idle_trio["calls"]
+        if s == "volume_set"
+    ]
+    assert volumes[:3] == [(s, 0.5) for s in TRIO]
+    assert sorted(volumes[3:]) == sorted(
+        [
+            ("media_player.hall", 0.2),
+            ("media_player.den", 0.4),
+            ("media_player.patio", 0.3),
+        ]
+    )
+    # The message out of the leader's queue, and the group split
+    assert "clear_playlist" in services
+    for speaker in TRIO:
+        assert hass.states.get(speaker).attributes["group_members"] == []
+
+
+async def test_a_group_that_never_forms_is_announced_to_one_by_one(
+    hass: HomeAssistant, idle_trio, setup, monkeypatch
+) -> None:
+    monkeypatch.setattr(module, "SYNC_JOIN_TIMEOUT", 0.2)
+    idle_trio["joins"]["work"] = False
+    await setup(HOUSE)
+    response = await say(hass, speakers=TRIO, tvs=False, quiet_hours=False)
+    assert response["synced"] == []
+    assert [c.data["entity_id"] for c in idle_trio["announce"]] == [TRIO]
+    assert not any(s == "play_media" for s, _ in idle_trio["calls"])
+    # Still tidied up after
+    assert any(s == "unjoin" for s, _ in idle_trio["calls"])
+
+
+async def test_sync_off_announces_as_before(
+    hass: HomeAssistant, idle_trio, setup
+) -> None:
+    await setup(HOUSE)
+    response = await say(hass, speakers=TRIO, tvs=False, sync=False, quiet_hours=False)
+    assert response["synced"] == []
+    assert idle_trio["calls"] == []
+    assert [c.data["entity_id"] for c in idle_trio["announce"]] == [TRIO]
+
+
+async def test_a_voice_clip_and_only_the_tvs_asked_for(
+    hass: HomeAssistant, house, setup, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(at(12))
+    er.async_get(hass).async_get_or_create(
+        "media_player", "googletv", "tv2", suggested_object_id="loft_tv"
+    )
+    hass.states.async_set("media_player.loft_tv", "on")
+    await setup(HOUSE)
+    response = await hass.services.async_call(
+        "raineworks_dashboards",
+        "announce",
+        {
+            "url": "https://ha.example/clips/one.wav",
+            "speakers": ["media_player.ensuite"],
+            "tvs": ["media_player.loft_tv"],
+        },
+        blocking=True,
+        return_response=True,
+    )
+    # No speech made for a clip, and only the Loft's TV (the Den's is on too)
+    assert house["say"] == []
+    assert response["tvs"] == ["media_player.loft_tv"]
+    assert house["announce"][0].data["url"] == "https://ha.example/clips/one.wav"
+    assert house["tv"][0].data["entity_id"] == ["media_player.loft_tv"]
+
+
+async def test_a_message_or_a_clip_is_needed(hass: HomeAssistant, house, setup) -> None:
+    await setup(HOUSE)
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            "raineworks_dashboards", "announce", {"speakers": ["x"]}, blocking=True
+        )
+
+
+async def test_named_tvs_alone_leave_the_house_speakers_out(
+    hass: HomeAssistant, house, setup, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(at(12))
+    await setup(HOUSE)
+    response = await say(hass, tvs=["media_player.den_tv"])
+    assert response["speakers"] == [] and response["tvs"] == ["media_player.den_tv"]
+    assert house["announce"] == []
