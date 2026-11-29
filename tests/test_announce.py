@@ -215,6 +215,7 @@ async def test_in_the_background(
 
 
 GROUPING = 524288  # MediaPlayerEntityFeature.GROUPING
+REPEAT_SET = 262144  # MediaPlayerEntityFeature.REPEAT_SET
 
 
 @pytest.fixture
@@ -260,6 +261,8 @@ def idle_trio(hass: HomeAssistant, monkeypatch) -> dict:
             rest = [m for m in group if m != entity]
             for member in rest:
                 set_attr(member, group_members=rest if len(rest) > 1 else [])
+        elif call.service == "repeat_set":
+            set_attr(entity, repeat=call.data["repeat"])
         elif call.service == "play_media" and call.data.get("enqueue") == "replace":
             # The chime, a moment's stop, then the message
             set_attr(entity, "playing")
@@ -274,6 +277,7 @@ def idle_trio(hass: HomeAssistant, monkeypatch) -> dict:
         "play_media",
         "media_stop",
         "clear_playlist",
+        "repeat_set",
     ):
         hass.services.async_register("media_player", service, handle)
     return {
@@ -345,6 +349,57 @@ async def test_idle_speakers_hear_it_in_sync(
     assert "clear_playlist" in services
     for speaker in TRIO:
         assert hass.states.get(speaker).attributes["group_members"] == []
+
+
+async def test_a_leader_set_to_repeat_plays_the_message_once(
+    hass: HomeAssistant, idle_trio, setup
+) -> None:
+    """The group plays the leader's queue: repeat on, the message would loop
+    (it did, on the Hallway, until someone paused it). Off for the message,
+    then back."""
+    hall = hass.states.get("media_player.hall")
+    hass.states.async_set(
+        "media_player.hall",
+        "idle",
+        {
+            **hall.attributes,
+            "repeat": "all",
+            "supported_features": GROUPING | REPEAT_SET,
+        },
+    )
+    await setup(HOUSE)
+    response = await say(hass, speakers=TRIO, tvs=False, quiet_hours=False)
+    assert response["synced"] == TRIO
+    services = [s for s, _ in idle_trio["calls"]]
+    repeats = [
+        (d["entity_id"], d["repeat"])
+        for s, d in idle_trio["calls"]
+        if s == "repeat_set"
+    ]
+    assert repeats == [("media_player.hall", "off"), ("media_player.hall", "all")]
+    # Off before anything plays, back once the queue is cleared
+    first, last = (i for i, s in enumerate(services) if s == "repeat_set")
+    assert first < services.index("play_media")
+    assert last > services.index("clear_playlist")
+    assert hass.states.get("media_player.hall").attributes["repeat"] == "all"
+
+
+async def test_repeat_left_alone_when_off(
+    hass: HomeAssistant, idle_trio, setup
+) -> None:
+    hall = hass.states.get("media_player.hall")
+    hass.states.async_set(
+        "media_player.hall",
+        "idle",
+        {
+            **hall.attributes,
+            "repeat": "off",
+            "supported_features": GROUPING | REPEAT_SET,
+        },
+    )
+    await setup(HOUSE)
+    await say(hass, speakers=TRIO, tvs=False, quiet_hours=False)
+    assert not any(s == "repeat_set" for s, _ in idle_trio["calls"])
 
 
 async def test_a_group_that_never_forms_is_announced_to_one_by_one(
