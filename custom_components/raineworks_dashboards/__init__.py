@@ -30,6 +30,7 @@ from .push import async_register_push
 from .sensor import AFFIRMATIONS
 from .serve import BundleUploadView, server
 from .sounds import async_register_sound_view
+from .speech import async_register_record_speech
 from .themes import (
     CONF_THEME,
     DEFAULT_THEME,
@@ -98,6 +99,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_register_notify(hass)
     async_register_push(hass)
     async_register_announce(hass)
+    async_register_record_speech(hass)
     async_register_printer(hass)
     hass.data[f"{DOMAIN}_todo"] = async_register_todo(hass)
     return True

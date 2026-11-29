@@ -178,7 +178,7 @@ module, with its detection tested.
 - `panels.py`, `hardware.py`, `status_light.py`: wall panels as config subentries and their hardware
 - `switch.py`, `datetime.py`, `binary_sensor.py`, `sensor.py`: bedtime, the holiday mute, lock
   faults, affirmations
-- `notify.py`, `announce.py`, `todo.py`, `printer.py`, `clips.py`, `sounds.py`: actions, the clip upload and
+- `notify.py`, `announce.py`, `speech.py`, `todo.py`, `printer.py`, `clips.py`, `sounds.py`: actions, the clip upload and
   the announcements' chimes (served by signed URL)
 - `llm_api.py`, `modules.py`: the setup tools, an LLM API Home Assistant's MCP server serves
   (administrators only; changes go through Home Assistant's own websocket commands as the caller), and

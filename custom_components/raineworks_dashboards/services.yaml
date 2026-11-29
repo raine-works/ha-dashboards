@@ -180,3 +180,32 @@ announce:
       default: false
       selector:
         boolean:
+
+record_speech:
+  fields:
+    message:
+      required: true
+      selector:
+        text:
+          multiline: true
+    name:
+      required: true
+      example: daily-brief
+      selector:
+        text:
+    title:
+      example: Daily Brief
+      selector:
+        text:
+    artist:
+      example: Tuesday, October 20
+      selector:
+        text:
+    keep_latest:
+      default: true
+      selector:
+        boolean:
+    force:
+      default: false
+      selector:
+        boolean:
