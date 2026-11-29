@@ -282,10 +282,10 @@ class DashboardsOptionsFlow(OptionsFlow):
         errors: dict[str, str] = {}
         if user_input is not None:
             chosen = user_input.get(chimes.CONF_CHIME) or ""
-            for chime in user_input.get("remove") or []:
-                if chime in names:
-                    await chimes.remove_chime(self.hass, chime)
-                    names.pop(chime)
+            # Removed only once the upload (if any) worked: a failed form keeps them
+            removed = [c for c in user_input.get("remove") or [] if c in names]
+            for chime in removed:
+                names.pop(chime)
             if upload := user_input.get("upload"):
                 try:
                     added = await self._add_chime(
@@ -298,7 +298,11 @@ class DashboardsOptionsFlow(OptionsFlow):
                 else:
                     names[added[0]] = added[1]
                     chosen = added[0]
-            if not errors:
+            if errors:
+                names.update({c: options[chimes.CONF_CHIMES][c] for c in removed})
+            else:
+                for chime in removed:
+                    await chimes.remove_chime(self.hass, chime)
                 return self._save(
                     {
                         chimes.CONF_CHIMES: names,

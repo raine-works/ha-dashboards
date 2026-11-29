@@ -208,3 +208,24 @@ async def test_which_chime_plays(hass: HomeAssistant, setup, monkeypatch) -> Non
     # The house chime's file gone: the integration's own
     (folder / "ding.mp3").unlink()
     assert chime() is None
+
+
+async def test_a_failed_upload_removes_nothing(
+    hass: HomeAssistant, setup, uploads
+) -> None:
+    """Removing a chime and uploading what isn't audio in one go: the form says
+    so, and the chime is still there, file and all."""
+    entry = await setup(
+        {chimes.CONF_CHIMES: {"ding": "Ding"}, chimes.CONF_CHIME: "ding"}
+    )
+    folder = chimes.chimes_dir(hass)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "ding.mp3").write_bytes(b"ID3")
+    notes = uploads["folder"] / "notes.txt"
+    notes.write_text("not a sound")
+    result = await _chimes(
+        hass, entry, {"upload": uploads["add"](notes), "remove": ["ding"]}
+    )
+    assert result["errors"] == {"upload": "not_audio"}
+    assert (folder / "ding.mp3").exists()
+    assert entry.options[chimes.CONF_CHIMES] == {"ding": "Ding"}
