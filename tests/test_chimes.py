@@ -176,8 +176,9 @@ async def test_removing_the_house_chime_goes_back_to_ours(
     # Picking one, uploading nothing
     await _chimes(hass, entry, {chimes.CONF_CHIME: "dong"})
     assert entry.options[chimes.CONF_CHIME] == "dong"
-    # Back to the integration's own
-    await _chimes(hass, entry, {chimes.CONF_CHIME: ""})
+    # Back to the integration's own: a value of its own, since Home Assistant's
+    # dropdown takes "" as nothing picked
+    await _chimes(hass, entry, {chimes.CONF_CHIME: chimes.OURS})
     assert entry.options[chimes.CONF_CHIME] is None
 
 
@@ -261,3 +262,34 @@ async def test_no_ffmpeg_says_so(
     clip.write_bytes(b"RIFF")
     result = await _chimes(hass, entry, {"upload": uploads["add"](clip)})
     assert result["errors"] == {"upload": "no_ffmpeg"}
+
+
+async def test_the_form_offers_ours_as_a_real_choice(
+    hass: HomeAssistant, setup
+) -> None:
+    """Every choice has a value (an empty one can't be picked in the UI), and
+    the form starts on the house's chime."""
+    entry = await setup({chimes.CONF_CHIMES: {"ding": "Ding"}})
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "chimes"}
+    )
+    field = next(k for k in result["data_schema"].schema if k == chimes.CONF_CHIME)
+    picker = result["data_schema"].schema[field]
+    values = [o["value"] for o in picker.config["options"]]
+    assert values == [chimes.OURS, "ding"] and all(values)
+    assert field.default() == chimes.OURS
+
+
+async def test_ours_is_never_an_uploads_id(hass: HomeAssistant, setup) -> None:
+    """A house that uploaded a chime called Raineworks (id raineworks) still has
+    two choices: picking the integration's saves no chime, theirs saves theirs."""
+    assert not chimes.CHIME_ID.match(chimes.OURS)
+    entry = await setup({chimes.CONF_CHIMES: {"raineworks": "Raineworks"}})
+    folder = chimes.chimes_dir(hass)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "raineworks.mp3").write_bytes(b"ID3")
+    await _chimes(hass, entry, {chimes.CONF_CHIME: "raineworks"})
+    assert entry.options[chimes.CONF_CHIME] == "raineworks"
+    await _chimes(hass, entry, {chimes.CONF_CHIME: chimes.OURS})
+    assert entry.options[chimes.CONF_CHIME] is None

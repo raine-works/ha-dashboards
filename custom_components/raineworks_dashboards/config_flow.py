@@ -277,10 +277,10 @@ class DashboardsOptionsFlow(OptionsFlow):
         which plays before a message, or remove some."""
         options = self.config_entry.options
         names: dict[str, str] = dict(options.get(chimes.CONF_CHIMES) or {})
-        current = options.get(chimes.CONF_CHIME) or ""
+        current = options.get(chimes.CONF_CHIME) or chimes.OURS
         errors: dict[str, str] = {}
         if user_input is not None:
-            chosen = user_input.get(chimes.CONF_CHIME) or ""
+            chosen = user_input.get(chimes.CONF_CHIME) or chimes.OURS
             # Removed only once the upload (if any) worked: a failed form keeps them
             removed = [c for c in user_input.get("remove") or [] if c in names]
             for chime in removed:
@@ -310,7 +310,8 @@ class DashboardsOptionsFlow(OptionsFlow):
                     }
                 )
         choices = [
-            SelectOptionDict(value="", label="Raineworks chime"),
+            # A value of its own: Home Assistant's dropdown takes "" as no pick
+            SelectOptionDict(value=chimes.OURS, label="Raineworks chime"),
             *(
                 SelectOptionDict(value=chime, label=name)
                 for chime, name in sorted(names.items(), key=lambda i: i[1].lower())
@@ -318,7 +319,8 @@ class DashboardsOptionsFlow(OptionsFlow):
         ]
         schema: dict[Any, Any] = {
             vol.Optional(
-                chimes.CONF_CHIME, default=current if current in names else ""
+                chimes.CONF_CHIME,
+                default=current if current in names else chimes.OURS,
             ): SelectSelector(
                 SelectSelectorConfig(options=choices, mode=SelectSelectorMode.DROPDOWN)
             ),
