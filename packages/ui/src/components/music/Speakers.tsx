@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'preact/compat';
 import { useHeldValue } from '../../hooks/useHeldValue';
 import {
 	groupFollowers,
+	groupRowStatus,
 	groupVolume,
 	hasMedia,
 	joinableSpeakers,
@@ -281,12 +282,15 @@ export const SpeakersPanel: React.FC<{ leader: Player; players: Player[]; contro
 					const isLeader = player.entityId === leader.entityId;
 					const on = isLeader || inGroup(player.entityId);
 					const elsewhere = !isLeader && !on && player.leader && player.leader !== leader.entityId;
-					let status = 'Not playing along';
-					if (isLeader) status = hasMedia(leader) ? 'Playing the music' : 'Plays what you pick';
-					if (isLeader && members.length > 1) status = `Leads ${members.length} speakers · ${status.toLowerCase()}`;
-					else if (elsewhere)
-						status = `With ${players.find((p) => p.entityId === player.leader)?.name ?? 'another speaker'}`;
-					else if (on) status = 'Playing along';
+					let status = groupRowStatus({
+						isLeader,
+						groupSize: members.length,
+						leaderHasMedia: hasMedia(leader),
+						on,
+						elsewhere: elsewhere
+							? (players.find((p) => p.entityId === player.leader)?.name ?? 'another speaker')
+							: undefined,
+					});
 					// Music Assistant takes a moment to (un)group: say so until the speaker reports it
 					const grouping = !isLeader && controls.isGrouping(player.entityId);
 					if (grouping) status = on ? 'Joining…' : 'Leaving…';

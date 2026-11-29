@@ -18,7 +18,7 @@ import {
 	discoverIntercomSpeakers,
 	intercomTargetLabel,
 	purgeStaleRecordings,
-	tvDelivery,
+	tvRouting,
 } from '../../lib/intercom';
 import { readStoredJson, writeStored } from '../../lib/storage';
 import { discoverTvs, TVS_WATCH } from '../../lib/tv';
@@ -132,7 +132,8 @@ export const IntercomDialog: React.FC<IntercomDialogProps> = ({ isOpen, onClose 
 	const tvsOn = tvs.filter((tv) => tv.state === 'on').map((tv) => tv.entityId);
 	const selectedTvs = settings.tvs.filter((id) => tvsOn.includes(id));
 	// The picked TVs that only show it ("Text only"): a picked speaker in their room says it
-	const textOnlyTvs = useHassSelector((hass) => (isOpen && hass ? tvDelivery(hass, selectedTvs, selected).show : []), {
+	// (the same routing the send uses: none without TV cards)
+	const textOnlyTvs = useHassSelector((hass) => (isOpen && hass ? tvRouting(hass, selectedTvs, selected).show : []), {
 		watch: TVS_WATCH,
 	});
 	// TVs keep their own volume (a message never louder than what's on): the slider is the speakers'

@@ -197,6 +197,20 @@ const announceSyncs = (hass: Pick<HomeAssistant, 'services'>) => {
 /** Whether the TVs take a card (Raineworks TV's googletv.notify). */
 const tvsShowCards = (hass: Pick<HomeAssistant, 'services'>) => !!hass.services?.googletv?.notify;
 
+/**
+ * How a message reaches the picked TVs, as `broadcastText` and `broadcastRecording` send it (and the
+ * Messages dialog labels it): split by room (`tvDelivery`) when the TVs take a card, so a TV in a
+ * picked speaker's room stays silent (a text message shows on it; a voice clip leaves it be); else
+ * every TV speaks, since one couldn't show it alone.
+ */
+export function tvRouting(
+	hass: Pick<HomeAssistant, 'services' | 'entities' | 'devices'>,
+	tvs: string[],
+	speakers: string[],
+): TvDelivery {
+	return tvsShowCards(hass) ? tvDelivery(hass, tvs, speakers) : { speak: tvs, show: [] };
+}
+
 /** Show a message on TVs as a card sized to it (compact: the message is its one line). */
 function showOnTvs(hass: HomeAssistant, tvs: string[], message: string): Promise<unknown> {
 	const { size, duration } = tvCard(message);
@@ -229,9 +243,11 @@ export async function broadcastRecording(
 	const wav = new Blob([encodeWav(samples, sampleRate, 0.2, 0.5)], { type: 'audio/wav' });
 	const url = await stageRecording(hass, wav);
 
+	// A TV in a picked speaker's room leaves the clip to the speaker
+	const { speak } = tvRouting(hass, tvs, speakers);
+	if (speakers.length === 0 && speak.length === 0) return;
+
 	if (announceSyncs(hass)) {
-		const { speak } = tvDelivery(hass, tvs, speakers);
-		if (speakers.length === 0 && speak.length === 0) return;
 		await hass.callService(INTEGRATION, 'announce', {
 			url,
 			speakers,
@@ -253,9 +269,9 @@ export async function broadcastRecording(
 				use_pre_announce: chime,
 			}),
 		// The TVs play it as an announcement over what's on (the URL is signed, so they can load it)
-		tvs.length > 0 &&
+		speak.length > 0 &&
 			hass.callService('media_player', 'play_media', {
-				entity_id: tvs,
+				entity_id: speak,
 				media_content_type: 'music',
 				media_content_id: url,
 				announce: true,
@@ -306,10 +322,8 @@ export async function broadcastText(
 	message: string,
 	{ speakers, tvs = [], volume, chime }: BroadcastOptions,
 ): Promise<void> {
-	const cards = tvsShowCards(hass);
-	// Without cards a TV can't show it alone, so every TV says it (as before)
-	const { speak, show } = cards ? tvDelivery(hass, tvs, speakers) : { speak: tvs, show: [] };
-	const viaIntegration = cards && announceSyncs(hass);
+	const { speak, show } = tvRouting(hass, tvs, speakers);
+	const viaIntegration = tvsShowCards(hass) && announceSyncs(hass);
 	const shown = viaIntegration ? [...speak, ...show] : show;
 	await Promise.all([
 		shown.length > 0 && showOnTvs(hass, shown, message),
