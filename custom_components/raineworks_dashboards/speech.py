@@ -7,10 +7,13 @@ on a long text, so it's spoken in segments of whole sentences (SEGMENT_MAX
 characters at most) and joined with ffmpeg, a short pause between, tagged with
 a title and artist (the music player shows them instead of the file name).
 
-The file is kept in /config/www/raineworks_dashboards/speech, served at
-/local/… without a login, so its name ends in a hash of what was said (it can't
-be guessed). Asked again for the same text the same day, it answers with the
-file it made; `keep_latest` removes the older files of the same name.
+The file is kept in /config/raineworks_dashboards/speech (outside /config/www)
+and served by the integration at /api/raineworks_dashboards/speech/<file>
+without a login, since the speakers fetch it without a token (Home Assistant's
+/local exists only when /config/www did at startup); its name ends in a hash of
+what was said, so it can't be guessed. Asked again for the same text the same
+day, it answers with the file it made; `keep_latest` removes the older files of
+the same name.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from __future__ import annotations
 import asyncio
 from datetime import date
 import hashlib
+from http import HTTPStatus
 import json
 import logging
 from pathlib import Path
@@ -26,6 +30,8 @@ import shutil
 import tempfile
 from typing import Any
 
+from aiohttp import web
+from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
@@ -42,8 +48,11 @@ SEGMENT_MAX = 450
 SEGMENT_TIMEOUT = 120.0
 JOIN_TIMEOUT = 120.0
 PAUSE_SECONDS = 0.35
-NAME = r"^[a-z0-9-]{1,40}$"
-URL_PATH = f"/local/{DOMAIN}/speech"
+# \Z, not $: $ also matches before a final newline ("daily-brief\n")
+NAME = r"^[a-z0-9-]{1,40}\Z"
+URL_PATH = f"/api/{DOMAIN}/speech"
+# Any recording's file name (the view serves nothing else)
+RECORDING = re.compile(r"^[a-z0-9-]{1,40}-\d{4}-\d{2}-\d{2}-[0-9a-f]{12}\.mp3\Z")
 # Tags reach ffmpeg as one argument each (no shell); control characters are dropped
 TAG = vol.All(cv.string, vol.Length(max=120))
 
@@ -62,8 +71,8 @@ SENTENCE = re.compile(r".+?(?:[.!?;]+(?=\s|$)|$)", re.S)
 
 
 def speech_dir(hass: HomeAssistant) -> Path:
-    """Where the recordings are kept: /config/www/raineworks_dashboards/speech."""
-    return Path(hass.config.path("www", DOMAIN, "speech"))
+    """Where the recordings are kept: /config/raineworks_dashboards/speech."""
+    return Path(hass.config.path(DOMAIN, "speech"))
 
 
 def segments(text: str, limit: int = SEGMENT_MAX) -> list[str]:
@@ -98,7 +107,7 @@ def segments(text: str, limit: int = SEGMENT_MAX) -> list[str]:
 def file_pattern(name: str) -> re.Pattern[str]:
     """A recording of `name`: <name>-<YYYY-MM-DD>-<12 hex>.mp3."""
     return re.compile(
-        rf"^{re.escape(name)}-\d{{4}}-\d{{2}}-\d{{2}}-[0-9a-f]{{12}}\.mp3$"
+        rf"^{re.escape(name)}-\d{{4}}-\d{{2}}-\d{{2}}-[0-9a-f]{{12}}\.mp3\Z"
     )
 
 
@@ -307,9 +316,29 @@ def prune(folder: Path, name: str, keep: str) -> int:
     return removed
 
 
+class SpeechView(HomeAssistantView):
+    """GET a recording, without a login: the speakers fetch it with no token, and
+    its name (a hash of what was said) can't be guessed. Nothing but a recording's
+    name is served."""
+
+    url = URL_PATH + "/{name}"
+    name = f"api:{DOMAIN}:speech"
+    requires_auth = False
+
+    async def get(self, request: web.Request, name: str) -> web.StreamResponse:
+        hass: HomeAssistant = request.app["hass"]
+        if not RECORDING.match(name):
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        path = speech_dir(hass) / name
+        if not await hass.async_add_executor_job(path.is_file):
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        return web.FileResponse(path, headers={"Content-Type": "audio/mpeg"})
+
+
 @callback
 def async_register_record_speech(hass: HomeAssistant) -> None:
-    """The record_speech action."""
+    """The record_speech action, and the view that serves its recordings."""
+    hass.http.register_view(SpeechView())
     recorder = Recorder(hass)
 
     async def record(call: ServiceCall) -> dict[str, Any]:

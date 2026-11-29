@@ -83,12 +83,12 @@ Prints a to-do list's open items (or those picked) as a checklist, each with its
 
 ## `raineworks_dashboards.record_speech`
 
-Speaks a long text in the house's voice into one MP3 (in segments of whole sentences, joined with a short pause between, tagged with a title and artist) in /config/www/raineworks_dashboards/speech, and answers its URL and duration. The same text asked for again the same day answers the file it made.
+Speaks a long text in the house's voice into one MP3 (in segments of whole sentences, joined with a short pause between, tagged with a title and artist) in /config/raineworks_dashboards/speech, served by the integration, and answers its URL and duration. The same text asked for again the same day answers the file it made.
 
 | Field | Required | Default | What it is |
 | :--- | :--- | :--- | :--- |
 | `message` | yes |  | What to say; any length. |
-| `name` | yes |  | The recording's name (lowercase letters, digits and dashes), the start of its file name: <name>-<date>-<hash>.mp3. |
+| `name` | yes |  | The recording's name (lowercase letters, digits and dashes), which starts its file name, followed by the date and a hash. |
 | `title` |  |  | Its title tag, which the music player shows. |
 | `artist` |  |  | Its artist tag (a date, say), which the music player shows under the title. |
 | `keep_latest` |  | `true` | Remove this name's older recordings. |

@@ -198,7 +198,7 @@
 		},
 		"record_speech": {
 			"name": "Record speech",
-			"description": "Speaks a long text in the house's voice into one MP3 (in segments of whole sentences, joined with a short pause between, tagged with a title and artist) in /config/www/raineworks_dashboards/speech, and answers its URL and duration. The same text asked for again the same day answers the file it made.",
+			"description": "Speaks a long text in the house's voice into one MP3 (in segments of whole sentences, joined with a short pause between, tagged with a title and artist) in /config/raineworks_dashboards/speech, served by the integration, and answers its URL and duration. The same text asked for again the same day answers the file it made.",
 			"fields": {
 				"message": {
 					"name": "Message",
@@ -206,7 +206,7 @@
 				},
 				"name": {
 					"name": "Name",
-					"description": "The recording's name (lowercase letters, digits and dashes), the start of its file name: <name>-<date>-<hash>.mp3."
+					"description": "The recording's name (lowercase letters, digits and dashes), which starts its file name, followed by the date and a hash."
 				},
 				"title": {
 					"name": "Title",

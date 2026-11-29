@@ -87,7 +87,7 @@ async def test_records_one_file_and_answers_it_again(
     first = await record(hass, title="Daily Brief", artist="Monday")
     assert first["cached"] is False and first["segments"] == 1
     assert speech.file_pattern("daily-brief").match(first["file"])
-    assert first["url"].endswith(f"/local/raineworks_dashboards/speech/{first['file']}")
+    assert first["url"].endswith(f"/api/raineworks_dashboards/speech/{first['file']}")
     assert (tmp_path / first["file"]).stat().st_size > 1000
     assert first["duration"] and first["duration"] > 1
     # The same text again: the same file, measured, not spoken again
@@ -136,7 +136,7 @@ async def test_a_name_that_could_leave_the_folder_is_refused(
     hass: HomeAssistant, recorded, setup
 ) -> None:
     await setup(HOUSE)
-    for name in ("../config", "Daily", "a/b", ""):
+    for name in ("../config", "Daily", "a/b", "", "daily-brief\n"):
         with pytest.raises(vol.Invalid):
             await record(hass, name=name)
 
@@ -145,3 +145,27 @@ async def test_nothing_to_say(hass: HomeAssistant, recorded, setup) -> None:
     await setup(HOUSE)
     with pytest.raises(HomeAssistantError, match="Nothing to say"):
         await record(hass, message="   ")
+
+
+async def test_recordings_are_served_without_a_login_and_nothing_else(
+    hass: HomeAssistant, recorded, setup, tmp_path, hass_client_no_auth
+) -> None:
+    """The speakers fetch it with no token; only a recording's own name is served,
+    from its folder (no /config/www needed)."""
+    await setup(HOUSE)
+    file = "daily-brief-2026-11-29-0123456789ab.mp3"
+    (tmp_path / file).write_bytes(b"ID3 audio")
+    (tmp_path / "notes.txt").write_bytes(b"not a recording")
+    client = await hass_client_no_auth()
+    response = await client.get(f"{speech.URL_PATH}/{file}")
+    assert response.status == 200 and response.content_type == "audio/mpeg"
+    assert await response.read() == b"ID3 audio"
+    for name in (
+        "notes.txt",
+        "daily-brief-2026-11-29-0123456789ab.wav",
+        "..%2Fsecrets.yaml",
+    ):
+        assert (await client.get(f"{speech.URL_PATH}/{name}")).status in (400, 404)
+    # A recording's name that isn't there
+    missing = "daily-brief-2026-11-28-0123456789ab.mp3"
+    assert (await client.get(f"{speech.URL_PATH}/{missing}")).status == 404
