@@ -184,7 +184,7 @@
 				},
 				"sync": {
 					"name": "Sync",
-					"description": "Play it in sync on the speakers that are idle and not grouped: they're grouped for the message (as ordinary playback, so without Music Assistant's chime; a holiday's sound spliced in by Chime TTS still plays) and split after. Speakers playing something hear it on their own."
+					"description": "Play it in sync on the speakers that are idle and not grouped: they're grouped for the message (the chime, then the message, as ordinary playback) and split after. Speakers playing something hear it on their own."
 				},
 				"wait": {
 					"name": "Wait",

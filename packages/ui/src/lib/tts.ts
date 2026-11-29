@@ -16,7 +16,7 @@ export function houseTtsEngine(states?: States): string | undefined {
 	return houseConfig().tts.engine ?? Object.keys(states ?? {}).find((id) => id.startsWith('tts.'));
 }
 
-/** TTS options for every call in the house's voice (`tts.speak`'s `options`, Chime TTS's `options`). */
+/** TTS options for every call in the house's voice (`tts.speak`'s `options`). */
 export function houseTtsOptions(): Record<string, string> | undefined {
 	const { voice } = houseConfig().tts;
 	return voice ? { voice } : undefined;

@@ -7,9 +7,10 @@ hear it in sync: they're grouped for a moment and play it as ordinary group
 playback (`sync_plan`), since an announcement plays on each speaker by itself.
 Quiet hours (the House options' quiet start and end, and while bedtime is on)
 keep automated ones silent; a person's own (the intercom, the
-wall panel timer) pass `quiet_hours: false`. In a holiday's days its sound is the
-chime, spliced in front of the speech by Chime TTS when it's installed (else the
-speech is Home Assistant's own text-to-speech URL, with Music Assistant's chime).
+wall panel timer) pass `quiet_hours: false`. The speech is Home Assistant's own
+text-to-speech; the chime plays before it: in a holiday's days its sound, else
+Music Assistant's own (a synced message and the TVs queue the integration's
+plain chime instead, sounds.py).
 """
 
 from __future__ import annotations
@@ -39,10 +40,10 @@ import voluptuous as vol
 
 from .const import CONF_BEDTIME_ENTITY, CONF_BEDTIME_ROOMS, CONF_HOUSE, DOMAIN
 from .holidays import HOLIDAY_SOUNDS, active_holiday
+from .sounds import CHIME, SOUNDS, sound_url
 
 _LOGGER = logging.getLogger(__name__)
 
-SOUNDS = Path(__file__).parent / "sounds"
 SOUND_NAME = r"^[a-z0-9-]+$"
 DEFAULT_QUIET_START = time(22, 0)
 DEFAULT_QUIET_END = time(7, 0)
@@ -51,6 +52,8 @@ NOT_THERE = ("unavailable", "unknown")
 SYNC_JOIN_TIMEOUT = 8.0
 SYNC_START_TIMEOUT = 10.0
 SYNC_PLAY_TIMEOUT = 120.0
+# How long the leader must stay stopped to count as done (not between two items)
+SYNC_SETTLE = 1.5
 
 ANNOUNCE_SCHEMA = vol.Schema(
     {
@@ -93,19 +96,19 @@ def _time(value: Any, default: time) -> time:
         return default
 
 
-def chime_path(
+def chime_sound(
     sound: str | None, holiday_chime: bool, today: datetime, sounds: Path | None = None
 ) -> str | None:
-    """The chime spliced in front of the speech: the sound asked for, else the
-    holiday's (one of its clips), else none (Music Assistant's own)."""
+    """The sound played before the speech, a file in `sounds/`: the one asked
+    for, else the holiday's (one of its clips), else None (the usual chime)."""
     sounds = sounds or SOUNDS
     if sound and (sounds / f"{sound}.mp3").is_file():
-        return str(sounds / f"{sound}.mp3")
+        return f"{sound}.mp3"
     clips = HOLIDAY_SOUNDS.get(active_holiday(today.date()) or "", ())
     if holiday_chime and clips:
-        clip = sounds / f"{random.choice(clips)}.mp3"
-        if clip.is_file():
-            return str(clip)
+        clip = f"{random.choice(clips)}.mp3"
+        if (sounds / clip).is_file():
+            return clip
     return None
 
 
@@ -243,30 +246,12 @@ class Announcer:
         )
         return engine, ({"voice": voice["voice"]} if voice.get("voice") else {})
 
-    async def speech_url(
-        self, message: str, chime: str | None, cache: bool
-    ) -> str | None:
-        """An absolute URL the speakers can fetch."""
+    async def speech_url(self, message: str, cache: bool) -> str | None:
+        """An absolute URL the speakers can fetch: the message in the house's
+        voice (Home Assistant's own text-to-speech)."""
         engine, options = self.voice()
         if engine is None:
             return None
-        if self.hass.services.has_service("chime_tts", "say_url"):
-            data: dict[str, Any] = {
-                "message": message,
-                "tts_platform": engine,
-                "cache": cache,
-                "chime_path": chime or "",
-            }
-            if options:
-                data["options"] = options
-            try:
-                response = await self.hass.services.async_call(
-                    "chime_tts", "say_url", data, blocking=True, return_response=True
-                )
-                if response and response.get("url"):
-                    return str(response["url"])
-            except Exception:  # Fall back to Home Assistant's own speech
-                _LOGGER.warning("Chime TTS failed; plain text-to-speech", exc_info=True)
         # Loaded only to speak (Home Assistant's own text-to-speech)
         from homeassistant.components import media_source, tts  # noqa: PLC0415
 
@@ -303,11 +288,12 @@ class Announcer:
             unsubscribe()
 
     async def play_synced(
-        self, leader: str, followers: list[str], url: str, volume: int
+        self, leader: str, followers: list[str], urls: list[str], volume: int
     ) -> bool:
-        """Group the speakers, play `url` on the group at `volume`, then put each
-        speaker's volume back and split the group. False when the group never
-        formed (the caller announces on them one by one instead)."""
+        """Group the speakers, play `urls` (the chime, then the message) one
+        after another on the group at `volume`, then put each speaker's volume
+        back and split the group. False when the group never formed (the caller
+        announces on them one by one instead)."""
         hass = self.hass
         group = [leader, *followers]
         volumes = {
@@ -337,22 +323,38 @@ class Announcer:
                 await asyncio.gather(
                     *(call("volume_set", s, volume_level=volume / 100) for s in group)
                 )
-                await call(
-                    "play_media",
-                    leader,
-                    media_content_id=url,
-                    media_content_type="music",
-                    enqueue="replace",
-                )
+                # The leader's queue is empty (sync_plan): the first replaces it,
+                # the rest follow it
+                for i, url in enumerate(urls):
+                    await call(
+                        "play_media",
+                        leader,
+                        media_content_id=url,
+                        media_content_type="music",
+                        enqueue="replace" if i == 0 else "add",
+                    )
                 if await self.until(
                     [leader], lambda: state_of() == "playing", SYNC_START_TIMEOUT
                 ):
-                    await self.until(
-                        [leader], lambda: state_of() != "playing", SYNC_PLAY_TIMEOUT
-                    )
+                    await self.finished(leader, state_of)
                 return True
             finally:
                 await self.restore(leader, followers, volumes)
+
+    async def finished(self, leader: str, state_of: Any) -> None:
+        """Wait until the leader stops and stays stopped (a moment's stop between
+        the chime and the message isn't the end), SYNC_PLAY_TIMEOUT at most."""
+        try:
+            async with asyncio.timeout(SYNC_PLAY_TIMEOUT):
+                while True:
+                    await self.until(
+                        [leader], lambda: state_of() != "playing", SYNC_PLAY_TIMEOUT
+                    )
+                    await asyncio.sleep(SYNC_SETTLE)
+                    if state_of() != "playing":
+                        return
+        except TimeoutError:
+            _LOGGER.warning("%s was still playing the message; stopped", leader)
 
     async def restore(
         self, leader: str, followers: list[str], volumes: dict[str, Any]
@@ -399,18 +401,23 @@ class Announcer:
         if not speakers and not tvs:
             return {"skipped": "no_speakers"}
         if data.get("url"):
-            # A voice clip: Music Assistant's chime before it, when asked for
-            chime = None
+            # A voice clip (a recording)
             url = data["url"]
         else:
-            chime = (
-                chime_path(data.get("chime_sound"), data["holiday_chime"], now)
-                if data["chime"]
-                else None
-            )
-            url = await self.speech_url(data["message"], chime, data["cache"])
+            url = await self.speech_url(data["message"], data["cache"])
             if url is None:
                 return {"skipped": "no_speech"}
+        # The chime: the holiday's sound (or the one asked for), else the usual
+        sound = (
+            chime_sound(data.get("chime_sound"), data["holiday_chime"], now)
+            if data["chime"]
+            else None
+        )
+        sound_link = sound_url(self.hass, sound) if sound else None
+        # Played as a track (synced speakers, TVs), the usual chime is ours
+        chime_link = sound_link or (
+            sound_url(self.hass, CHIME) if data["chime"] else None
+        )
         plan = sync_plan(self.hass, speakers) if data["sync"] else None
         synced = [plan[0], *plan[1]] if plan else []
         alone = [s for s in speakers if s not in synced]
@@ -431,8 +438,9 @@ class Announcer:
                     "entity_id": entity_ids,
                     "url": url,
                     "announce_volume": data["volume"],
-                    # The holiday's sound is in the file already
-                    "use_pre_announce": data["chime"] and chime is None,
+                    "use_pre_announce": data["chime"],
+                    # A holiday's sound in place of Music Assistant's chime
+                    **({"pre_announce_url": sound_link} if sound_link else {}),
                 },
             )
 
@@ -440,7 +448,8 @@ class Announcer:
             if plan is None:
                 return
             try:
-                played = await self.play_synced(*plan, url, data["volume"])
+                urls = [chime_link, url] if chime_link else [url]
+                played = await self.play_synced(*plan, urls, data["volume"])
             except Exception:
                 _LOGGER.warning("Synced message failed", exc_info=True)
                 played = False
@@ -448,31 +457,30 @@ class Announcer:
                 synced.clear()
                 await announce_on([plan[0], *plan[1]])
 
+        async def on_tvs() -> None:
+            # Raineworks TV plays announcements one after another: the chime first
+            for link in [chime_link, url] if chime_link else [url]:
+                await call(
+                    "media_player",
+                    "play_media",
+                    {
+                        "entity_id": tvs,
+                        "media_content_type": "music",
+                        "media_content_id": link,
+                        "announce": True,
+                    },
+                )
+
         await asyncio.gather(
             *([sync()] if plan else []),
             *([announce_on(alone)] if alone else []),
-            *(
-                [
-                    call(
-                        "media_player",
-                        "play_media",
-                        {
-                            "entity_id": tvs,
-                            "media_content_type": "music",
-                            "media_content_id": url,
-                            "announce": True,
-                        },
-                    )
-                ]
-                if tvs
-                else []
-            ),
+            *([on_tvs()] if tvs else []),
         )
         return {
             "speakers": speakers,
             "synced": synced,
             "tvs": tvs,
-            "chime": Path(chime).stem if chime else None,
+            "chime": Path(sound).stem if sound else None,
         }
 
 

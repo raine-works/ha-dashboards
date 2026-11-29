@@ -2,7 +2,6 @@
 	"domain": "raineworks_dashboards",
 	"name": "Raineworks Dashboards",
 	"after_dependencies": [
-		"chime_tts",
 		"escpos_printer",
 		"media_source",
 		"music_assistant",

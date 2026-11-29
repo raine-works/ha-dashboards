@@ -8,8 +8,7 @@ import type { HassEntity, HomeAssistant } from '../types/homeassistant';
 import { INTEGRATION } from './household';
 import { entityArea } from './lights';
 import { isSpeaker, isTvAudio } from './music';
-import { callForResponse } from './service-calls';
-import { houseTtsEngine, houseTtsOptions, speakWithFallback } from './tts';
+import { speakWithFallback } from './tts';
 import { isUnavailable } from './values';
 import { encodeWav } from './wav';
 
@@ -294,8 +293,7 @@ export async function purgeStaleRecordings(
 
 /**
  * Speak a text announcement. Prefers the integration's announce, then script.play_announcement (the
- * house's voice via chime_tts into Music Assistant), then chime_tts.say_url + MA directly, then plain
- * tts.speak per speaker. A person
+ * house's own script), then plain tts.speak per speaker. A person
  * asked for it (the intercom, the kitchen timer), so it plays during the script's quiet hours too.
  *
  * The TVs: each shows the message as a card sized to it, and those with no picked speaker in their
@@ -375,28 +373,6 @@ async function announceText(
 			return;
 		} catch (err) {
 			console.warn('[Intercom] script.play_announcement failed:', err);
-		}
-	}
-
-	if (hass.services?.chime_tts?.say_url && hass.callWS) {
-		try {
-			const said = await callForResponse<{ url?: string }>(hass, 'chime_tts', 'say_url', {
-				message,
-				tts_platform: houseTtsEngine(hass.states),
-				options: houseTtsOptions(),
-				cache: false,
-			});
-			if (said?.url) {
-				await hass.callService('music_assistant', 'play_announcement', {
-					entity_id: announceTargets(hass.states, speakers),
-					url: said.url,
-					announce_volume: volume,
-					use_pre_announce: chime,
-				});
-				return;
-			}
-		} catch (err) {
-			console.warn('[Intercom] chime_tts.say_url fallback failed:', err);
 		}
 	}
 

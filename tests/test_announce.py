@@ -1,18 +1,20 @@
 """Announcements on the speakers and TVs, in the house's voice, keeping quiet hours."""
 
 from datetime import datetime, time
+import io
 from pathlib import Path
+import wave
 
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.core import HomeAssistant, SupportsResponse
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import async_mock_service
 import voluptuous as vol
 
-from custom_components.raineworks_dashboards import announce as module
-from custom_components.raineworks_dashboards.announce import chime_path, in_quiet_hours
+from custom_components.raineworks_dashboards import announce as module, sounds
+from custom_components.raineworks_dashboards.announce import chime_sound, in_quiet_hours
 
 SOUNDS = Path(__file__).parent.parent / "packages/ui/src/components/holiday/sounds"
 HOUSE = {
@@ -31,6 +33,7 @@ def at(hour: int, day: int = 1, month: int = 8) -> datetime:
 def house(hass: HomeAssistant, monkeypatch) -> dict:
     """Two speakers (the Library following the Kitchen), the Ensuite, a TV that's on."""
     monkeypatch.setattr(module, "SOUNDS", SOUNDS)
+    monkeypatch.setattr(sounds, "SOUNDS", SOUNDS)
     ma = {"mass_player_type": "player"}
     hass.states.async_set(
         "media_player.kitchen",
@@ -62,16 +65,29 @@ def house(hass: HomeAssistant, monkeypatch) -> dict:
     hass.states.async_set("media_player.den_tv", "playing")
     hass.states.async_set("tts.house", "unknown")
     return {
-        "say": async_mock_service(
-            hass,
-            "chime_tts",
-            "say_url",
-            response={"url": "https://ha.example/chime/abc.mp3"},
-            supports_response=SupportsResponse.ONLY,
-        ),
+        "spoken": stub_urls(monkeypatch),
         "announce": async_mock_service(hass, "music_assistant", "play_announcement"),
         "tv": async_mock_service(hass, "media_player", "play_media"),
     }
+
+
+SPEECH = "https://ha.example/api/tts_proxy/abc.mp3"
+
+
+def stub_urls(monkeypatch) -> list[str]:
+    """The speech and the sounds by URL, as Home Assistant would sign them; returns
+    the messages spoken."""
+    spoken: list[str] = []
+
+    async def speech_url(self, message: str, cache: bool) -> str:
+        spoken.append(message)
+        return SPEECH
+
+    monkeypatch.setattr(module.Announcer, "speech_url", speech_url)
+    monkeypatch.setattr(
+        module, "sound_url", lambda hass, name: f"https://ha.example/sounds/{name}"
+    )
+    return spoken
 
 
 async def say(hass: HomeAssistant, **data):
@@ -93,14 +109,11 @@ def test_quiet_hours() -> None:
 
 def test_the_holidays_chime(monkeypatch) -> None:
     halloween = at(12, day=31, month=10)
-    assert Path(chime_path(None, True, halloween, SOUNDS)).name == "halloween-owl.mp3"
-    assert chime_path(None, False, halloween, SOUNDS) is None
-    assert chime_path(None, True, at(12), SOUNDS) is None
-    assert (
-        Path(chime_path("new-year-horn", False, at(12), SOUNDS)).name
-        == "new-year-horn.mp3"
-    )
-    assert chime_path("no-such-sound", False, at(12), SOUNDS) is None
+    assert chime_sound(None, True, halloween, SOUNDS) == "halloween-owl.mp3"
+    assert chime_sound(None, False, halloween, SOUNDS) is None
+    assert chime_sound(None, True, at(12), SOUNDS) is None
+    assert chime_sound("new-year-horn", False, at(12), SOUNDS) == "new-year-horn.mp3"
+    assert chime_sound("no-such-sound", False, at(12), SOUNDS) is None
 
 
 async def test_every_speaker_and_the_tvs(
@@ -116,12 +129,17 @@ async def test_every_speaker_and_the_tvs(
         "tvs": ["media_player.den_tv"],
         "chime": None,
     }
-    said = house["say"][0].data
-    assert said["tts_platform"] == "tts.house" and said["options"] == {"voice": "eve"}
+    assert house["spoken"] == ["Dinner is ready"]
     played = house["announce"][0].data
-    assert played["url"] == "https://ha.example/chime/abc.mp3"
+    assert played["url"] == SPEECH and "pre_announce_url" not in played
+    # Music Assistant's own chime on the speakers
     assert played["use_pre_announce"] is True and played["announce_volume"] == 75
-    assert house["tv"][0].data["announce"] is True
+    # The TV plays the integration's chime, then the message, as announcements
+    assert [c.data["media_content_id"] for c in house["tv"]] == [
+        "https://ha.example/sounds/chime.wav",
+        SPEECH,
+    ]
+    assert all(c.data["announce"] is True for c in house["tv"])
 
 
 async def test_a_groups_member_gets_it_too(
@@ -180,9 +198,10 @@ async def test_the_holidays_sound_is_the_chime(
     await setup(HOUSE)
     response = await say(hass, tvs=False)
     assert response["chime"] == "halloween-owl"
-    assert house["say"][0].data["chime_path"].endswith("halloween-owl.mp3")
-    # The sound is in the file: no Music Assistant chime on top
-    assert house["announce"][0].data["use_pre_announce"] is False
+    # Music Assistant plays the holiday's sound in place of its own chime
+    played = house["announce"][0].data
+    assert played["use_pre_announce"] is True
+    assert played["pre_announce_url"] == "https://ha.example/sounds/halloween-owl.mp3"
 
 
 async def test_in_the_background(
@@ -204,8 +223,10 @@ def idle_trio(hass: HomeAssistant, monkeypatch) -> dict:
     and the Porch playing; media_player's join, volume and play act like speakers.
     Its tests keep the real clock (no freezer): the waits time out on it."""
     monkeypatch.setattr(module, "SOUNDS", SOUNDS)
+    monkeypatch.setattr(sounds, "SOUNDS", SOUNDS)
     monkeypatch.setattr(module, "SYNC_START_TIMEOUT", 0.5)
     monkeypatch.setattr(module, "SYNC_PLAY_TIMEOUT", 0.5)
+    monkeypatch.setattr(module, "SYNC_SETTLE", 0.05)
     base = {"mass_player_type": "player", "supported_features": GROUPING}
     hass.states.async_set("media_player.hall", "idle", {**base, "volume_level": 0.2})
     hass.states.async_set(
@@ -239,9 +260,12 @@ def idle_trio(hass: HomeAssistant, monkeypatch) -> dict:
             rest = [m for m in group if m != entity]
             for member in rest:
                 set_attr(member, group_members=rest if len(rest) > 1 else [])
-        elif call.service == "play_media":
+        elif call.service == "play_media" and call.data.get("enqueue") == "replace":
+            # The chime, a moment's stop, then the message
             set_attr(entity, "playing")
-            hass.loop.call_later(0.05, lambda: set_attr(entity, "idle"))
+            hass.loop.call_later(0.03, lambda: set_attr(entity, "idle"))
+            hass.loop.call_later(0.04, lambda: set_attr(entity, "playing"))
+            hass.loop.call_later(0.1, lambda: set_attr(entity, "idle"))
 
     for service in (
         "join",
@@ -256,13 +280,7 @@ def idle_trio(hass: HomeAssistant, monkeypatch) -> dict:
         "calls": calls,
         "joins": joins,
         "announce": async_mock_service(hass, "music_assistant", "play_announcement"),
-        "say": async_mock_service(
-            hass,
-            "chime_tts",
-            "say_url",
-            response={"url": "https://ha.example/chime/abc.mp3"},
-            supports_response=SupportsResponse.ONLY,
-        ),
+        "spoken": stub_urls(monkeypatch),
     }
 
 
@@ -301,9 +319,14 @@ async def test_idle_speakers_hear_it_in_sync(
     ]
     services = [service for service, _ in idle_trio["calls"]]
     assert services[0] == "join"
-    played = next(d for s, d in idle_trio["calls"] if s == "play_media")
-    assert played["entity_id"] == "media_player.hall"
-    assert played["media_content_id"] == "https://ha.example/chime/abc.mp3"
+    played = [d for s, d in idle_trio["calls"] if s == "play_media"]
+    assert [(d["entity_id"], d["media_content_id"], d["enqueue"]) for d in played] == [
+        ("media_player.hall", "https://ha.example/sounds/chime.wav", "replace"),
+        ("media_player.hall", SPEECH, "add"),
+    ]
+    # Not stopped between the chime and the message: stopped once, after both
+    services_after_play = services[services.index("play_media") :]
+    assert services_after_play.count("media_stop") == 1
     # Set to the message's volume, then each put back to its own
     volumes = [
         (d["entity_id"], d["volume_level"])
@@ -369,10 +392,13 @@ async def test_a_voice_clip_and_only_the_tvs_asked_for(
         return_response=True,
     )
     # No speech made for a clip, and only the Loft's TV (the Den's is on too)
-    assert house["say"] == []
+    assert house["spoken"] == []
     assert response["tvs"] == ["media_player.loft_tv"]
     assert house["announce"][0].data["url"] == "https://ha.example/clips/one.wav"
     assert house["tv"][0].data["entity_id"] == ["media_player.loft_tv"]
+    assert (
+        house["tv"][-1].data["media_content_id"] == "https://ha.example/clips/one.wav"
+    )
 
 
 async def test_a_message_or_a_clip_is_needed(hass: HomeAssistant, house, setup) -> None:
@@ -391,3 +417,31 @@ async def test_named_tvs_alone_leave_the_house_speakers_out(
     response = await say(hass, tvs=["media_player.den_tv"])
     assert response["speakers"] == [] and response["tvs"] == ["media_player.den_tv"]
     assert house["announce"] == []
+
+
+def test_the_plain_chime_is_a_short_wav() -> None:
+    data = sounds.chime_wav()
+    assert data[:4] == b"RIFF" and data[8:12] == b"WAVE"
+    with wave.open(io.BytesIO(data)) as wav:
+        seconds = wav.getnframes() / wav.getframerate()
+    assert 1 < seconds < 2
+
+
+async def test_the_chimes_are_served_by_signed_url_only(
+    hass: HomeAssistant, house, setup, hass_client_no_auth, hass_client, tmp_path
+) -> None:
+    await setup(HOUSE)
+    anyone = await hass_client_no_auth()
+    # No token, no signature: nothing
+    assert (await anyone.get(f"{sounds.SOUNDS_URL}/{sounds.CHIME}")).status == 401
+    signed = await hass_client()
+    response = await signed.get(f"{sounds.SOUNDS_URL}/{sounds.CHIME}")
+    assert response.status == 200 and response.content_type == "audio/wav"
+    assert (await response.read()) == sounds.chime_wav()
+    response = await signed.get(f"{sounds.SOUNDS_URL}/halloween-owl.mp3")
+    assert response.status == 200 and response.content_type == "audio/mpeg"
+    # Only the sounds' own names: no other file in or out of the folder
+    # (Home Assistant's own filter turns a path that climbs out away first: 400)
+    for name in ("..%2Fmanifest.json", "nope.mp3", "chime.mp3x"):
+        status = (await signed.get(f"{sounds.SOUNDS_URL}/{name}")).status
+        assert status in (400, 404)
