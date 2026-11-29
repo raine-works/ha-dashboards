@@ -10,6 +10,7 @@ on the lock's own device), kept through restarts.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import json
 
 from homeassistant.components.binary_sensor import (
@@ -55,7 +56,9 @@ class LockFault(BinarySensorEntity, RestoreEntity):
 
     def __init__(self, lock: er.RegistryEntry, name: str, area_id: str | None) -> None:
         self.lock = lock.entity_id
+        self._lock_id = lock.id
         self._area_id = area_id
+        self._unsub_lock: Callable[[], None] | None = None
         self._attr_unique_id = f"lock_fault_{lock.id}"
         self._attr_name = f"{name} fault"
         self.entity_id = f"binary_sensor.{lock.entity_id.split('.', 1)[1]}_fault"
@@ -70,13 +73,42 @@ class LockFault(BinarySensorEntity, RestoreEntity):
         # A lock that's locked now has no fault, whatever was kept
         if (state := self.hass.states.get(self.lock)) and state.state == "locked":
             self._attr_is_on = False
+        self._follow()
+        self.async_on_remove(self._unfollow)
+        # The lock renamed: follow it by its registry id, so its fault still clears
         self.async_on_remove(
-            async_track_state_change_event(self.hass, [self.lock], self._changed)
+            self.hass.bus.async_listen(
+                er.EVENT_ENTITY_REGISTRY_UPDATED, self._registry_updated
+            )
         )
         registry = er.async_get(self.hass)
         entry = registry.async_get(self.entity_id)
         if entry is not None and entry.area_id is None and self._area_id:
             registry.async_update_entity(self.entity_id, area_id=self._area_id)
+
+    @callback
+    def _follow(self) -> None:
+        self._unfollow()
+        self._unsub_lock = async_track_state_change_event(
+            self.hass, [self.lock], self._changed
+        )
+
+    @callback
+    def _unfollow(self) -> None:
+        if self._unsub_lock:
+            self._unsub_lock()
+            self._unsub_lock = None
+
+    @callback
+    def _registry_updated(
+        self, event: Event[er.EventEntityRegistryUpdatedData]
+    ) -> None:
+        if event.data["action"] != "update" or "old_entity_id" not in event.data:
+            return
+        entry = er.async_get(self.hass).async_get(event.data["entity_id"])
+        if entry is not None and entry.id == self._lock_id:
+            self.lock = entry.entity_id
+            self._follow()
 
     @callback
     def _changed(self, event: Event[EventStateChangedData]) -> None:

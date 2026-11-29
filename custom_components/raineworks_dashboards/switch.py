@@ -35,9 +35,17 @@ from .const import (
     CONF_BEDTIME_ENDS,
     CONF_BEDTIME_ROOMS,
     DEFAULT_BEDTIME_ENDS,
+    DOMAIN,
 )
 
 HOME_OBJECT_ID = "home_bedtime"
+
+
+def home_bedtime_entity(hass: HomeAssistant) -> str:
+    """Home Bedtime's entity id, by its unique_id (so a rename still finds it);
+    its usual one before it's registered."""
+    found = er.async_get(hass).async_get_entity_id("switch", DOMAIN, HOME_OBJECT_ID)
+    return found or f"switch.{HOME_OBJECT_ID}"
 
 
 def former_toggle(hass: HomeAssistant, area_id: str) -> str | None:
@@ -190,6 +198,21 @@ async def async_setup_entry(
         for area_id in entry.options.get(CONF_BEDTIME_ROOMS) or []
         if (area := areas.async_get_area(area_id))
     ]
+    # A room taken out of bedtime takes its switch with it (and Home Bedtime
+    # goes when none is left), rather than an unavailable one left behind for
+    # the dashboards and automations to find
+    keep = {f"bedtime_{area.id}" for area in rooms} | (
+        {HOME_OBJECT_ID} if rooms else set()
+    )
+    registry = er.async_get(hass)
+    for gone in [
+        e
+        for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if e.domain == "switch"
+        and (e.unique_id == HOME_OBJECT_ID or e.unique_id.startswith("bedtime_"))
+        and e.unique_id not in keep
+    ]:
+        registry.async_remove(gone.entity_id)
     if not rooms:
         return
     bedtime = Bedtime()

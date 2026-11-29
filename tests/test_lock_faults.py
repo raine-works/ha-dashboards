@@ -84,3 +84,18 @@ async def test_a_locked_lock_has_no_fault_whatever_was_kept(
     hass.states.async_set(lock, "locked")
     await setup()
     assert hass.states.get(FAULT).state == "off"
+
+
+async def test_a_renamed_lock_is_still_followed(
+    hass: HomeAssistant, lock: str, setup
+) -> None:
+    """The lock's entity id renamed: its fault sensor follows it by its registry
+    id, so locking it clears the fault (it watched the old id before)."""
+    await setup()
+    assert hass.states.get(FAULT).state == "on"
+    er.async_get(hass).async_update_entity(lock, new_entity_id="lock.front_entry")
+    await hass.async_block_till_done()
+    hass.states.async_set("lock.front_entry", "locking")
+    hass.states.async_set("lock.front_entry", "locked")
+    await hass.async_block_till_done()
+    assert hass.states.get(FAULT).state == "off"

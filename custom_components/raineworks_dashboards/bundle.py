@@ -16,11 +16,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import re
-import shutil
 
-BUNDLE_FILE = re.compile(r"^dashboards-[0-9a-f]{12}\.js$")
+# \Z, not $: $ also matches before a trailing newline, so a name ending in one
+# would pass
+BUNDLE_FILE = re.compile(r"^dashboards-[0-9a-f]{12}\.js\Z")
 SERVED_FILE = re.compile(
-    r"^(?:(?:dashboards|chunk)-[A-Za-z0-9_-]+\.js(?:\.br|\.gz)?|version\.json)$"
+    r"^(?:(?:dashboards|chunk)-[A-Za-z0-9_-]+\.js(?:\.br|\.gz)?|version\.json)\Z"
 )
 CHUNK_REF = re.compile(rb"chunk-[A-Za-z0-9_-]+\.js")
 KEEP_BUNDLES = 2
@@ -145,8 +146,3 @@ def _remove(path: Path) -> list[str]:
             variant.unlink()
             removed.append(variant.name)
     return removed
-
-
-def remove_served(served: Path) -> None:
-    """Delete the served folder (the integration removed). Run in the executor."""
-    shutil.rmtree(served, ignore_errors=True)

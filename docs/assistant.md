@@ -26,9 +26,10 @@ their rooms.
 | `set_house_theme` | yes | The house theme, for the dashboards and Home Assistant's own pages, for anyone without one of their own |
 | `add_wall_panel` | yes | A tablet end to end: its dashboard, and its device registered for its status light and wake on the doorbell |
 
-The assistant is told to ask you before anything that changes Home Assistant. Only an administrator can use
-the tools: they read the registries, and the ones that change things go through Home Assistant's own
-commands or the integration's own settings, as you, with the checks its own UI makes.
+The assistant is told to ask you before anything that changes Home Assistant. Only an active administrator can
+use the tools: they read the registries. Labels and dashboards change through Home Assistant's own commands, as
+you, with the checks its own UI makes; the house theme and a wall panel's registration change the integration's
+own settings, as its options do.
 
 A tablet still needs signing in as the user the panels share, and its kiosk browser pointed at its
 dashboard: that's done on the tablet ([Wall panels](wall-panels.md)).

@@ -8,6 +8,7 @@ it changed.
 
 from __future__ import annotations
 
+import asyncio
 from http import HTTPStatus
 import logging
 from pathlib import Path
@@ -42,6 +43,8 @@ class BundleServer:
         self.url: str | None = None
         self.users = 0
         self._static = False
+        # Uploads install one at a time
+        self.installing = asyncio.Lock()
 
     async def async_start(self) -> None:
         """Serve the newest build: the packaged release's when it's newer than what's
@@ -121,14 +124,26 @@ class BundleUploadView(HomeAssistantView):
             while (part := await reader.next()) is not None:
                 if not isinstance(part, BodyPartReader) or not part.filename:
                     continue
-                content = await part.read(decode=False)
-                size += len(content)
-                if size > MAX_UPLOAD_BYTES:
-                    return self.json_message(
-                        "Too big", HTTPStatus.REQUEST_ENTITY_TOO_LARGE
-                    )
+                # Chunk by chunk, so one without a length is capped as it comes
+                content = bytearray()
+                while chunk := await part.read_chunk():
+                    size += len(chunk)
+                    if size > MAX_UPLOAD_BYTES:
+                        return self.json_message(
+                            "Too big", HTTPStatus.REQUEST_ENTITY_TOO_LARGE
+                        )
+                    content += chunk
                 files[part.filename] = bytes(content)
-            file = await hass.async_add_executor_job(install, files, served_dir(hass))
+            # One install at a time: two at once could prune each other's chunks
+            async with server(hass).installing:
+                file = await hass.async_add_executor_job(
+                    install, files, served_dir(hass)
+                )
+        except OSError as error:
+            _LOGGER.warning("Couldn't install the uploaded build: %s", error)
+            return self.json_message(
+                "Couldn't save the build", HTTPStatus.INTERNAL_SERVER_ERROR
+            )
         except (BundleError, ValueError, AssertionError) as error:
             return self.json_message(
                 str(error) or "Not a build", HTTPStatus.BAD_REQUEST

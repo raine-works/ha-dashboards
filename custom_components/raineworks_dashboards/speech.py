@@ -44,6 +44,7 @@ from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 from .const import DOMAIN
+from .files import move_whole
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -217,11 +218,7 @@ async def join(
             _LOGGER.warning("ffmpeg couldn't join the speech: %s", log[-500:])
             raise HomeAssistantError("ffmpeg couldn't join the speech")
 
-        def keep() -> None:
-            out.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(partial, out)
-
-        await asyncio.to_thread(keep)
+        await asyncio.to_thread(move_whole, partial, out)
         return duration_of(log)
     finally:
         await asyncio.to_thread(shutil.rmtree, folder, True)

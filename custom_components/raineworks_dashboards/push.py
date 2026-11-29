@@ -13,6 +13,7 @@ they follow the person to every phone they have.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import asdict, dataclass
 import logging
 from typing import Any
@@ -73,10 +74,19 @@ class PushPreferences:
         self._store: Store[dict[str, Any]] = Store(hass, 1, STORAGE_KEY)
         self._off: dict[str, list[str]] = {}
         self._loaded = False
+        # Two first calls at once (a page's preferences and a change) load once:
+        # a second load finishing later would undo a change made in between
+        self._loading = asyncio.Lock()
 
     async def async_load(self) -> None:
         if self._loaded:
             return
+        async with self._loading:
+            if self._loaded:
+                return
+            await self._load()
+
+    async def _load(self) -> None:
         data = await self._store.async_load() or {}
         off = data.get("off") if isinstance(data, dict) else None
         self._off = {

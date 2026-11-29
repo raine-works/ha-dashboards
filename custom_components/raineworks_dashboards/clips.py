@@ -24,6 +24,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
 
 from .const import DOMAIN
+from .files import write_whole
 
 CLIPS_URL = f"/api/{DOMAIN}/clips"
 # A minute of 16 kHz 16-bit mono is ~1.9 MB; room for a long message at 48 kHz
@@ -66,8 +67,7 @@ def sweep(folder: Path, max_age: timedelta, now: float | None = None) -> int:
 
 
 def _write(folder: Path, name: str, data: bytes) -> None:
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / name).write_bytes(data)
+    write_whole(folder / name, data)
 
 
 class ClipUploadView(HomeAssistantView):

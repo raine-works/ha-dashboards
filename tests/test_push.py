@@ -1,5 +1,6 @@
 """Each household member's push categories: notify_people skips what they turned off."""
 
+import asyncio
 from datetime import timedelta
 
 from homeassistant.core import HomeAssistant
@@ -176,3 +177,23 @@ async def test_the_choices_are_kept(
     assert hass_storage["raineworks_dashboards.push"]["data"] == {
         "off": {"person.alex": ["daily"]}
     }
+
+
+async def test_preferences_load_once_when_asked_at_once(hass: HomeAssistant) -> None:
+    """Two first calls at once (a page's preferences and a change) load once: a
+    second load finishing later can't undo a change made in between."""
+    from custom_components.raineworks_dashboards import push as push_module
+
+    loads = 0
+
+    async def slow_load(self):
+        nonlocal loads
+        loads += 1
+        await asyncio.sleep(0.05)
+        return {"off": {}}
+
+    preferences = push_module.PushPreferences(hass)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(type(preferences._store), "async_load", slow_load)
+        await asyncio.gather(preferences.async_load(), preferences.async_load())
+    assert loads == 1

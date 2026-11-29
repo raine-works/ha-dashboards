@@ -61,6 +61,7 @@ from .clips import CLIP_NAME, CLIPS_URL, SIGNED_FOR, clips_dir
 from .const import CONF_BEDTIME_ENTITY, CONF_BEDTIME_ROOMS, CONF_HOUSE, DOMAIN
 from .holidays import HOLIDAY_SOUNDS, active_holiday
 from .sounds import SOUNDS, chime_wav
+from .switch import home_bedtime_entity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -285,7 +286,7 @@ class Announcer:
     def bedtime(self) -> bool:
         options = self.options
         entity = options.get(CONF_BEDTIME_ENTITY) or (
-            "switch.home_bedtime" if options.get(CONF_BEDTIME_ROOMS) else None
+            home_bedtime_entity(self.hass) if options.get(CONF_BEDTIME_ROOMS) else None
         )
         return bool(entity and (s := self.hass.states.get(entity)) and s.state == "on")
 
