@@ -67,6 +67,10 @@ export interface HouseConfig {
 	tts: HouseTts;
 	/** The birthdays calendar; else the one named "Birthdays". */
 	birthdayCalendar?: string;
+	/** The speakers the Messages dialog offers; none = every speaker that plays announcements. */
+	messageSpeakers?: string[];
+	/** The TVs the Messages dialog offers; none = every Raineworks TV. */
+	messageTvs?: string[];
 	/**
 	 * Each room's bedtime extras, by toggle: what its routine does beyond what it turns off by label
 	 * (a fan turned on, a speaker in the next room), and the zone its confirm names. The confirm lists
@@ -87,6 +91,11 @@ const entityOf = (value: unknown, domain?: string) => {
 	return !domain || id.startsWith(`${domain}.`) ? id : undefined;
 };
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+/** A list of a domain's entity ids, each once (none = undefined). */
+const entities = (value: unknown, domain: string): string[] | undefined => {
+	const found = [...new Set(list(value).flatMap((v) => entityOf(v, domain) ?? []))];
+	return found.length ? found : undefined;
+};
 
 function appliance(value: unknown, name: string): ApplianceEntities | undefined {
 	if (!isObject(value)) return undefined;
@@ -153,6 +162,8 @@ export function parseHouseConfig(raw: unknown): HouseConfig {
 			fallback: entityOf(tts.fallback, 'tts'),
 		},
 		birthdayCalendar: entityOf(config.birthday_calendar, 'calendar'),
+		messageSpeakers: entities(config.message_speakers, 'media_player'),
+		messageTvs: entities(config.message_tvs, 'media_player'),
 		bedtimeRoutines: routines,
 		modules: isObject(config.modules)
 			? Object.fromEntries(

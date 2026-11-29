@@ -8,6 +8,7 @@ import type { HassEntity, HomeAssistant } from '../types/homeassistant';
 import { INTEGRATION } from './household';
 import { entityArea } from './lights';
 import { isSpeaker, isTvAudio } from './music';
+import { callForResponse } from './service-calls';
 import { speakWithFallback } from './tts';
 import { isUnavailable } from './values';
 import { encodeWav } from './wav';
@@ -52,31 +53,49 @@ export const RECORDING_MAX_AGE_MS = 10 * 60 * 1000;
 const isTvPlayer = (s: HassEntity, hass?: Pick<HomeAssistant, 'entities' | 'devices'> | null) =>
 	s.attributes.device_class === 'tv' || hass?.entities?.[s.entity_id]?.platform === 'googletv';
 
+/** `MediaPlayerEntityFeature.MEDIA_ANNOUNCE`: the player plays an announcement over its music itself. */
+const MEDIA_ANNOUNCE = 1048576;
+
+/** Whether a player plays announcements: the only kind an announcement goes to. */
+export const playsAnnouncements = (s: HassEntity): boolean =>
+	(Number(s.attributes.supported_features) & MEDIA_ANNOUNCE) !== 0;
+
 /**
- * The speakers an announcement can go to: any `media_player` that isn't a TV. Where Music Assistant
- * is in use, its players only: it wraps each speaker in a player of its own, so the speaker's own
- * entity would list it twice.
- * Browser players and hidden ones are left out (`isSpeaker`).
+ * The speakers an announcement can go to. The ones the house picked (`chosen`, the integration's
+ * Messages speakers), in that order; else every `media_player` that plays announcements and isn't a
+ * TV, by name. Where Music Assistant is in use, its players only: it wraps each speaker in one of its
+ * own, so the speaker's own entity would list it twice. Browser players and hidden ones are left out
+ * (`isSpeaker`).
  */
 export function discoverIntercomSpeakers(
 	states: Record<string, HassEntity>,
 	hass?: Pick<HomeAssistant, 'entities' | 'devices'> | null,
+	chosen?: readonly string[],
 ): IntercomSpeaker[] {
+	const toSpeaker = (s: HassEntity): IntercomSpeaker => ({
+		entityId: s.entity_id,
+		name: s.attributes.friendly_name || s.entity_id.replace('media_player.', '').replace(/_/g, ' '),
+		available: !isUnavailable(s.state),
+		isPlaying: s.state === 'playing',
+		tvAudio: isTvAudio(s.attributes),
+	});
+	if (chosen?.length) {
+		return chosen.flatMap((id) => {
+			const state = states[id];
+			return state && playsAnnouncements(state) ? [toSpeaker(state)] : [];
+		});
+	}
 	const players = Object.values(states).filter(
-		(s) => s.entity_id.startsWith('media_player.') && isSpeaker(s.entity_id, hass),
+		(s) =>
+			s.entity_id.startsWith('media_player.') &&
+			playsAnnouncements(s) &&
+			!isTvPlayer(s, hass) &&
+			isSpeaker(s.entity_id, hass),
 	);
 	const music = players.filter(
 		(s) => s.attributes.mass_player_type !== undefined || s.attributes.app_id === 'music_assistant',
 	);
-	return (music.length > 0 ? music : players.filter((s) => !isTvPlayer(s, hass)))
-		.map((s) => ({
-			entityId: s.entity_id,
-			name: s.attributes.friendly_name || s.entity_id.replace('media_player.', '').replace(/_/g, ' '),
-			available: !isUnavailable(s.state),
-			isPlaying: s.state === 'playing',
-			tvAudio: isTvAudio(s.attributes),
-		}))
-		.sort((a, b) => a.name.localeCompare(b.name));
+	return (music.length > 0 ? music : players).map(toSpeaker).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 const RECORDING_NAME = /^intercom_(\d+)\.wav$/;
@@ -203,6 +222,26 @@ const announceSyncs = (hass: Pick<HomeAssistant, 'services'>) => {
 	return !!announce?.fields?.sync;
 };
 
+/** Why the integration's announce played nowhere, as the dialog says it. */
+const SKIPPED: Record<string, string> = {
+	no_speakers: 'none of them can play it right now',
+	quiet_hours: "it's quiet hours",
+	no_speech: "the voice couldn't say it",
+};
+
+/**
+ * The integration's announce, waiting for its answer: rejects when it played nowhere (it answers
+ * `skipped` rather than failing), so a message that went nowhere is never reported sent.
+ */
+async function integrationAnnounce(hass: HomeAssistant, data: Record<string, unknown>): Promise<void> {
+	if (!hass.callWS) {
+		await hass.callService(INTEGRATION, 'announce', data);
+		return;
+	}
+	const answer = await callForResponse<{ skipped?: string }>(hass, INTEGRATION, 'announce', data);
+	if (answer?.skipped) throw new Error(`Not announced: ${SKIPPED[answer.skipped] ?? answer.skipped}`);
+}
+
 /** Whether the TVs take a card (Raineworks TV's googletv.notify). */
 const tvsShowCards = (hass: Pick<HomeAssistant, 'services'>) => !!hass.services?.googletv?.notify;
 
@@ -249,16 +288,17 @@ export async function broadcastRecording(
 	sampleRate: number,
 	{ speakers, tvs = [], volume, chime }: BroadcastOptions,
 ): Promise<void> {
-	// 200ms head lets speaker DACs un-mute; 500ms tail avoids cutting off the last word
-	const wav = new Blob([encodeWav(samples, sampleRate, 0.2, 0.5)], { type: 'audio/wav' });
-	const url = await stageRecording(hass, wav);
-
 	// A TV in a picked speaker's room leaves the clip to the speaker
 	const { speak } = tvRouting(hass, tvs, speakers);
 	if (speakers.length === 0 && speak.length === 0) return;
 
+	// 200ms head lets speaker DACs un-mute; 500ms tail avoids cutting off the last word
+	const wav = new Blob([encodeWav(samples, sampleRate, 0.2, 0.5)], { type: 'audio/wav' });
+	const url = await stageRecording(hass, wav);
+
 	if (announceSyncs(hass)) {
-		await hass.callService(INTEGRATION, 'announce', {
+		// The integration joins the chime (the holiday's, the house's or its own) to the clip
+		await integrationAnnounce(hass, {
 			url,
 			speakers,
 			volume,
@@ -363,18 +403,20 @@ async function announceText(
 ): Promise<void> {
 	// The integration's announce (the house's voice, a holiday's chime), a person's own: no quiet hours
 	if (hass.services?.[INTEGRATION]?.announce) {
+		const data = {
+			message,
+			speakers,
+			volume,
+			chime,
+			quiet_hours: false,
+			// Only the TVs picked in the intercom, never every TV that's on (the kitchen timer)
+			tvs: tvs.length > 0 ? tvs : false,
+		};
+		// One that syncs is the way: its failure is the message's (another way could play it twice,
+		// on speakers that already heard part of it)
+		if (announceSyncs(hass)) return integrationAnnounce(hass, { ...data, sync: true });
 		try {
-			await hass.callService(INTEGRATION, 'announce', {
-				message,
-				speakers,
-				volume,
-				chime,
-				quiet_hours: false,
-				// Only the TVs picked in the intercom, never every TV that's on (the kitchen timer)
-				tvs: tvs.length > 0 ? tvs : false,
-				// The idle speakers in sync, where the integration can
-				...(announceSyncs(hass) && { sync: true }),
-			});
+			await hass.callService(INTEGRATION, 'announce', data);
 			return;
 		} catch (err) {
 			console.warn('[Intercom] raineworks_dashboards.announce failed:', err);

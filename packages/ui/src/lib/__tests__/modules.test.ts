@@ -10,7 +10,12 @@ const entity = (entity_id: string, attributes: Record<string, unknown> = {}, sta
 /** A house with a few things: Music Assistant, a camera, a thermostat, Alarmo. */
 function ctx(extra: Partial<ModuleContext['hass']> = {}, house: unknown = {}): ModuleContext {
 	const states = {
-		'media_player.kitchen': entity('media_player.kitchen', { mass_player_type: 'player' }, 'idle'),
+		// A speaker that plays announcements (MEDIA_ANNOUNCE)
+		'media_player.kitchen': entity(
+			'media_player.kitchen',
+			{ mass_player_type: 'player', supported_features: 1048576 },
+			'idle',
+		),
 		'camera.porch': entity('camera.porch'),
 		'climate.hall': entity('climate.hall', {}, 'heat'),
 		'alarm_control_panel.house': entity('alarm_control_panel.house', {}, 'disarmed'),
@@ -29,6 +34,20 @@ function ctx(extra: Partial<ModuleContext['hass']> = {}, house: unknown = {}): M
 }
 
 describe('dashboard modules', () => {
+	it('has Messages only for a speaker that plays announcements', () => {
+		const messages = (states: Record<string, HassEntity>) =>
+			moduleState('messages', { hass: { states, services: {} }, house: parseHouseConfig({}) });
+		const speaker = (features: number) => ({
+			'media_player.den': entity('media_player.den', { supported_features: features }, 'idle'),
+		});
+		expect(messages(speaker(1048576))).toBe('on');
+		expect(messages(speaker(512))).toBe('missing');
+		// A TV is no speaker, whatever it plays
+		expect(
+			messages({ 'media_player.tv': entity('media_player.tv', { supported_features: 1048576, device_class: 'tv' }) }),
+		).toBe('missing');
+	});
+
 	it('have unique ids, and say what they need', () => {
 		expect(new Set(MODULES.map((m) => m.id)).size).toBe(MODULES.length);
 		for (const m of MODULES) expect(m.needs.length, m.id).toBeGreaterThan(5);

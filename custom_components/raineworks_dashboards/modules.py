@@ -75,6 +75,16 @@ def _entity_of(value: Any, domain: str | None = None) -> str | None:
     return entity_id if not domain or entity_id.startswith(f"{domain}.") else None
 
 
+def _entities(value: Any, domain: str) -> list[str] | None:
+    """A list of a domain's entity ids, each once (none = None)."""
+    found: list[str] = []
+    for item in _list(value):
+        entity_id = _entity_of(item, domain)
+        if entity_id and entity_id not in found:
+            found.append(entity_id)
+    return found or None
+
+
 def _mapping(value: Any) -> Mapping[str, Any]:
     return value if isinstance(value, Mapping) else {}
 
@@ -185,6 +195,10 @@ def parse_house_config(raw: Any) -> dict[str, Any]:
                 }
             ),
             "birthdayCalendar": _entity_of(config.get("birthday_calendar"), "calendar"),
+            "messageSpeakers": _entities(
+                config.get("message_speakers"), "media_player"
+            ),
+            "messageTvs": _entities(config.get("message_tvs"), "media_player"),
             "bedtimeRoutines": routines,
             "modules": modules,
         }
@@ -224,6 +238,11 @@ def check_house_settings(raw: Any) -> dict[str, list[str]]:
         and count(raw.get("live_inputs")) > 0,
         "tts": "engine" in tts or "voice" in tts,
         "birthday_calendar": "birthdayCalendar" in house,
+        "message_speakers": len(house.get("messageSpeakers", []))
+        == count(raw.get("message_speakers"))
+        and count(raw.get("message_speakers")) > 0,
+        "message_tvs": len(house.get("messageTvs", [])) == count(raw.get("message_tvs"))
+        and count(raw.get("message_tvs")) > 0,
         "bedtime_routines": len(house["bedtimeRoutines"])
         == count(raw.get("bedtime_routines")),
         "modules": len(house["modules"]) == count(raw.get("modules")),
@@ -378,12 +397,24 @@ def _music(hass: Snapshot) -> bool:
     )
 
 
+# MediaPlayerEntityFeature.MEDIA_ANNOUNCE
+MEDIA_ANNOUNCE = 1048576
+
+
+def _int(value: Any) -> int:
+    try:
+        return int(value or 0)
+    except TypeError, ValueError:
+        return 0
+
+
 def _speaker(hass: Snapshot) -> bool:
-    """A media player that isn't a TV (its device class, or Raineworks TV's) and
-    isn't hidden: a speaker to announce on."""
+    """A media player that plays announcements (MEDIA_ANNOUNCE), isn't a TV (its
+    device class, or Raineworks TV's) and isn't hidden: a speaker to announce on."""
     registry = _registry(hass)
     return any(
         entity_id.startswith("media_player.")
+        and _int(_attrs(state).get("supported_features")) & MEDIA_ANNOUNCE
         and _attrs(state).get("device_class") != "tv"
         and registry.get(entity_id, {}).get("platform") != TV_PLATFORM
         and not registry.get(entity_id, {}).get("hidden")

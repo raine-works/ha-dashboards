@@ -22,10 +22,13 @@ import { useFixtureHouse } from './house-fixture';
 
 useFixtureHouse();
 
+/** MediaPlayerEntityFeature.MEDIA_ANNOUNCE: discovery lists only players that announce. */
+const ANNOUNCE = 1048576;
+
 const player = (entity_id: string, state: string, attributes: HassEntity['attributes']): HassEntity => ({
 	entity_id,
 	state,
-	attributes,
+	attributes: { supported_features: ANNOUNCE, ...attributes },
 	last_changed: '',
 	last_updated: '',
 });
@@ -80,6 +83,35 @@ describe('discoverIntercomSpeakers', () => {
 			'media_player.den',
 			'media_player.porch',
 		]);
+	});
+
+	it('lists only players that play announcements', () => {
+		const states = Object.fromEntries(
+			[
+				player('media_player.porch', 'idle', { friendly_name: 'Porch' }),
+				player('media_player.doorbell', 'idle', { friendly_name: 'Doorbell', supported_features: 512 }),
+			].map((e) => [e.entity_id, e]),
+		);
+		expect(discoverIntercomSpeakers(states).map((s) => s.entityId)).toEqual(['media_player.porch']);
+	});
+
+	it("lists the house's picks, in their order, when it has some", () => {
+		const states = Object.fromEntries(
+			[
+				player('media_player.kitchen', 'idle', { friendly_name: 'Kitchen', mass_player_type: 'player' }),
+				player('media_player.den', 'idle', { friendly_name: 'Den' }),
+				player('media_player.doorbell', 'idle', { friendly_name: 'Doorbell', supported_features: 512 }),
+			].map((e) => [e.entity_id, e]),
+		);
+		// A pick Music Assistant doesn't wrap is listed too; one gone or that can't announce isn't
+		expect(
+			discoverIntercomSpeakers(states, null, [
+				'media_player.den',
+				'media_player.kitchen',
+				'media_player.gone',
+				'media_player.doorbell',
+			]).map((s) => s.entityId),
+		).toEqual(['media_player.den', 'media_player.kitchen']);
 	});
 
 	it("leaves out Music Assistant's browser players", () => {
@@ -517,7 +549,11 @@ describe('broadcastRecording through a syncing integration', () => {
 			config: { external_url: 'https://ha.example.com', components: ['raineworks_dashboards'] },
 			services: { raineworks_dashboards: { announce: { fields: { sync: {} } } }, googletv: { notify: {} } },
 			fetchWithAuth: async () => Response.json({ url: '/api/raineworks_dashboards/clips/a.wav?authSig=x' }),
-			callWS: async () => ({}),
+			// The integration's announce is called for its answer (call_service with return_response)
+			callWS: async (msg: { domain: string; service: string; service_data: Record<string, unknown> }) => {
+				calls.push({ service: `${msg.domain}.${msg.service}`, data: msg.service_data });
+				return { response: { speakers: ['media_player.den_speaker'] } };
+			},
 			callService: async (domain: string, service: string, data?: Record<string, unknown>) => {
 				calls.push({ service: `${domain}.${service}`, data });
 			},
@@ -542,6 +578,29 @@ describe('broadcastRecording through a syncing integration', () => {
 				},
 			},
 		]);
+	});
+
+	it("says so when the integration played it nowhere, and doesn't try another way", async () => {
+		(globalThis as { window?: unknown }).window = { location: { origin: 'https://panel.test' } };
+		const calls: string[] = [];
+		const hass = {
+			states: {},
+			...rooms,
+			config: { external_url: 'https://ha.example.com', components: ['raineworks_dashboards'] },
+			services: { raineworks_dashboards: { announce: { fields: { sync: {} } } }, script: { play_announcement: {} } },
+			fetchWithAuth: async () => Response.json({ url: '/api/raineworks_dashboards/clips/a.wav?authSig=x' }),
+			callWS: async () => ({ response: { skipped: 'no_speakers', unsupported: ['media_player.den_speaker'] } }),
+			callService: async (domain: string, service: string) => {
+				calls.push(`${domain}.${service}`);
+			},
+		} as unknown as HomeAssistant;
+		const options = { speakers: ['media_player.den_speaker'], volume: 40, chime: true };
+		await expect(broadcastRecording(hass, new Float32Array(1600), 16000, options)).rejects.toThrow(
+			'none of them can play it right now',
+		);
+		await expect(broadcastText(hass, 'Dinner', options)).rejects.toThrow('none of them can play it right now');
+		// No other way tried: it could play twice where part of it already played
+		expect(calls).toEqual([]);
 	});
 });
 

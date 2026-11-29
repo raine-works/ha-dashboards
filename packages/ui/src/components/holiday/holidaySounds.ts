@@ -55,33 +55,3 @@ export function playAlertHolidaySound(): void {
 	const active = activeHolidayNow();
 	if (active) void playHolidaySound(active.holiday.id);
 }
-
-/** The quiet between the holiday's sound and a recording spliced after it (seconds). */
-const CHIME_GAP_S = 0.3;
-
-/**
- * A voice recording with the holiday's sound in front of it, in place of the usual chime
- * (the intercom's recordings skip script.play_announcement, which does the same for text): the
- * clip decoded at the recording's sample rate, a short gap, then the recording. The recording
- * alone when no holiday is near or the clip can't be decoded.
- */
-export async function withHolidayChime(samples: Float32Array, sampleRate: number): Promise<Float32Array | null> {
-	const active = activeHolidayNow();
-	if (!active || typeof OfflineAudioContext === 'undefined') return null;
-	try {
-		const { default: clips } = await SOUNDS[active.holiday.id]();
-		const clip = clips[Math.floor(Math.random() * clips.length)];
-		if (!clip) return null;
-		const bytes = await (await fetch(clip)).arrayBuffer();
-		// An offline context at the recording's rate decodes and resamples in one step
-		const decoded = await new OfflineAudioContext(1, 1, sampleRate).decodeAudioData(bytes);
-		const chime = decoded.getChannelData(0);
-		const gap = Math.round(CHIME_GAP_S * sampleRate);
-		const joined = new Float32Array(chime.length + gap + samples.length);
-		joined.set(chime, 0);
-		joined.set(samples, chime.length + gap);
-		return joined;
-	} catch {
-		return null;
-	}
-}
