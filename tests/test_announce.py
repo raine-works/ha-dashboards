@@ -786,6 +786,23 @@ async def test_a_clip_is_only_fetched_from_a_public_host(
     assert aioclient_mock.call_count == 0
 
 
+async def test_only_home_assistants_own_address_skips_the_check(
+    hass: HomeAssistant, joining, setup, aioclient_mock
+) -> None:
+    """Home Assistant's own URL is fetched although it's on this network; another
+    port on the same machine (an add-on, a router's page) isn't."""
+    await hass.config.async_update(internal_url="http://192.168.1.5:8123")
+    await setup(HOUSE)
+    aioclient_mock.get("http://192.168.1.5:8123/local/hello.wav", content=b"RIFF")
+    announcer = module.Announcer(hass)
+    ext, data = await announcer._clip_audio("http://192.168.1.5:8123/local/hello.wav")
+    assert ext == "wav" and data == b"RIFF"
+    for url in ("http://192.168.1.5:9000/a.wav", "https://192.168.1.5:8123/a.wav"):
+        with pytest.raises(module.HomeAssistantError):
+            await announcer._clip_audio(url)
+    assert aioclient_mock.call_count == 1
+
+
 async def test_a_fetched_clip_is_read_whole_and_capped(
     hass: HomeAssistant, joining, setup, aioclient_mock, monkeypatch
 ) -> None:

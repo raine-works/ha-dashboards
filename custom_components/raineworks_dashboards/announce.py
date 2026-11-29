@@ -192,6 +192,21 @@ def tvs_on(hass: HomeAssistant, only: list[str] | None = None) -> list[str]:
     )
 
 
+def _origin(url: str) -> tuple[str, str, int] | None:
+    """A URL's origin (scheme, host, port: the scheme's own when it names none),
+    for http and https only."""
+    try:
+        parsed = urlparse(url)
+        port = parsed.port
+    except ValueError:
+        return None
+    scheme = parsed.scheme.lower()
+    host = (parsed.hostname or "").lower()
+    if scheme not in ("http", "https") or not host:
+        return None
+    return scheme, host, port or (443 if scheme == "https" else 80)
+
+
 def tv_entities(hass: HomeAssistant) -> list[str]:
     """Raineworks TV's TVs (on or not)."""
     return [
@@ -345,17 +360,19 @@ class Announcer:
         async with asyncio.timeout(speech.SEGMENT_TIMEOUT):
             return await tts.async_get_media_source_audio(self.hass, media_id)
 
-    def _own_hosts(self) -> set[str]:
-        """Home Assistant's own hosts (its internal and external URLs)."""
-        hosts: set[str] = set()
+    def _own_origins(self) -> set[tuple[str, str, int]]:
+        """Home Assistant's own origins (scheme, host, port), from its internal
+        and external URLs: only those exact ones skip the public-host check,
+        never another port on the same machine (an add-on, a router's page)."""
+        origins: set[tuple[str, str, int]] = set()
         for prefer_external in (False, True):
             try:
                 base = get_url(self.hass, prefer_external=prefer_external)
             except NoURLAvailableError:
                 continue
-            if host := urlparse(base).hostname:
-                hosts.add(host.lower())
-        return hosts
+            if origin := _origin(base):
+                origins.add(origin)
+        return origins
 
     async def _public(self, host: str) -> bool:
         """Whether every address `host` names is a public one: a clip is never
@@ -392,10 +409,10 @@ class Announcer:
             return ext, await self.hass.async_add_executor_job(
                 (folder / name).read_bytes
             )
-        host = (parsed.hostname or "").lower()
-        if parsed.scheme not in ("http", "https") or not host:
+        origin = _origin(url)
+        if origin is None:
             raise HomeAssistantError("A clip's URL must be http or https")
-        if host not in self._own_hosts() and not await self._public(host):
+        if origin not in self._own_origins() and not await self._public(origin[1]):
             raise HomeAssistantError("A clip is only fetched from a public host")
         session = async_get_clientsession(self.hass)
         chunks: list[bytes] = []
