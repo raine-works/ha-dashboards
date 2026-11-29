@@ -227,8 +227,8 @@ function showOnTvs(hass: HomeAssistant, tvs: string[], message: string): Promise
 /**
  * Upload a voice clip (the integration's clip upload, else HA local media) and announce it on the
  * selected Music Assistant players and TVs: through the integration's announce when it syncs (the
- * idle speakers in sync; a TV in a picked speaker's room left out, the speaker plays it), else on
- * each speaker and every TV picked.
+ * idle speakers in sync), else on each speaker. Either way the TVs are `tvRouting`'s: when they take a
+ * card, a TV in a picked speaker's room is left out (the speaker plays it); else every TV picked plays it.
  * @param samples Mono samples in -1…1, encoded to a WAV with a short silence at each end.
  * @throws When the connection isn't ready, the upload fails (local media needs an admin), or a
  *   service call fails.
