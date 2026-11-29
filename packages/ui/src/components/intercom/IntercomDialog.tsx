@@ -13,6 +13,7 @@ import { useHouseConfig } from '../../context/HouseConfig';
 import { withHolidayCategory } from '../../lib/holidayMessages';
 import {
 	ANNOUNCEMENT_PRESETS,
+	AnnouncementSkipped,
 	type BroadcastOptions,
 	broadcastRecording,
 	broadcastText,
@@ -189,7 +190,10 @@ export const IntercomDialog: React.FC<IntercomDialogProps> = ({ isOpen, onClose 
 			.then(() => setStatus({ text: `Announcement sent to ${targetLabel}` }))
 			.catch((err) => {
 				console.error('Failed to broadcast announcement:', err);
-				setStatus({ text: `Couldn't play the announcement on ${targetLabel}`, isError: true });
+				// Skipped (quiet hours, nothing that can play it): why; else that it failed
+				const text =
+					err instanceof AnnouncementSkipped ? err.message : `Couldn't play the announcement on ${targetLabel}`;
+				setStatus({ text, isError: true });
 				// Put a failed message back to try again, unless something new was typed meanwhile
 				if (typed) setMessage((current) => current || trimmed);
 			})

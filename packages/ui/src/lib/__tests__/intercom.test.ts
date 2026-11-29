@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'bun:test';
 import type { HassEntity, HomeAssistant } from '../../types/homeassistant';
 import {
 	ANNOUNCEMENT_PRESETS,
+	AnnouncementSkipped,
 	announceTargets,
 	broadcastRecording,
 	broadcastText,
@@ -598,7 +599,7 @@ describe('broadcastRecording through a syncing integration', () => {
 		await expect(broadcastRecording(hass, new Float32Array(1600), 16000, options)).rejects.toThrow(
 			'none of them can play it right now',
 		);
-		await expect(broadcastText(hass, 'Dinner', options)).rejects.toThrow('none of them can play it right now');
+		await expect(broadcastText(hass, 'Dinner', options)).rejects.toBeInstanceOf(AnnouncementSkipped);
 		// No other way tried: it could play twice where part of it already played
 		expect(calls).toEqual([]);
 	});

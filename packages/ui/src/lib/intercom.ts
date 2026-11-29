@@ -229,9 +229,18 @@ const SKIPPED: Record<string, string> = {
 	no_speech: "the voice couldn't say it",
 };
 
+/** An announcement the integration played nowhere; its message says why, as the dialog shows it. */
+export class AnnouncementSkipped extends Error {
+	constructor(readonly reason: string) {
+		super(`Not announced: ${SKIPPED[reason] ?? reason}`);
+		this.name = 'AnnouncementSkipped';
+	}
+}
+
 /**
- * The integration's announce, waiting for its answer: rejects when it played nowhere (it answers
- * `skipped` rather than failing), so a message that went nowhere is never reported sent.
+ * The integration's announce, waiting for its answer: rejects with `AnnouncementSkipped` when it
+ * played nowhere (it answers `skipped` rather than failing), so a message that went nowhere is
+ * never reported sent.
  */
 async function integrationAnnounce(hass: HomeAssistant, data: Record<string, unknown>): Promise<void> {
 	if (!hass.callWS) {
@@ -239,7 +248,7 @@ async function integrationAnnounce(hass: HomeAssistant, data: Record<string, unk
 		return;
 	}
 	const answer = await callForResponse<{ skipped?: string }>(hass, INTEGRATION, 'announce', data);
-	if (answer?.skipped) throw new Error(`Not announced: ${SKIPPED[answer.skipped] ?? answer.skipped}`);
+	if (answer?.skipped) throw new AnnouncementSkipped(answer.skipped);
 }
 
 /** Whether the TVs take a card (Raineworks TV's googletv.notify). */
