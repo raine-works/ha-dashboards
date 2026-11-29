@@ -282,7 +282,28 @@ export const IntercomDialog: React.FC<IntercomDialogProps> = ({ isOpen, onClose 
 									))}
 								</SectionGroup>
 								{tvs.length > 0 && (
-									<SectionGroup label="TVs" surface>
+									<SectionGroup
+										label="TVs"
+										surface
+										actions={
+											// All is every TV that's on: one asleep can't be picked
+											tvs.length > 1 && (
+												<>
+													<Button
+														variant="ghost"
+														size="sm"
+														onClick={() => update({ tvs: tvsOn })}
+														disabled={tvsOn.length === 0}
+													>
+														All
+													</Button>
+													<Button variant="ghost" size="sm" onClick={() => update({ tvs: [] })}>
+														None
+													</Button>
+												</>
+											)
+										}
+									>
 										{tvs.map((tv) => (
 											<CheckRow
 												key={tv.entityId}
