@@ -29,7 +29,6 @@ from .printer import async_register_printer
 from .push import async_register_push
 from .sensor import AFFIRMATIONS
 from .serve import BundleUploadView, server
-from .sounds import async_register_sound_view
 from .speech import async_register_record_speech
 from .themes import (
     CONF_THEME,
@@ -94,7 +93,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     # Voice clips any signed-in user can upload for announcements
     async_register_clip_views(hass)
     # The announcements' chimes, which the speakers and TVs fetch by signed URL
-    async_register_sound_view(hass)
     hass.http.register_view(BundleUploadView())
     async_register_notify(hass)
     async_register_push(hass)

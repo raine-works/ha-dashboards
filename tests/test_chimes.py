@@ -66,7 +66,7 @@ async def test_only_an_uploaded_chimes_own_file(hass: HomeAssistant) -> None:
 def uploads(monkeypatch, tmp_path) -> dict:
     """Home Assistant's file upload stubbed: `add(path)` gives a file in tmp_path
     an upload id; ffmpeg is the one on the PATH."""
-    monkeypatch.setattr(speech, "_ffmpeg", lambda hass: "ffmpeg")
+    monkeypatch.setattr(speech, "ffmpeg_binary", lambda hass: "ffmpeg")
     files: dict[str, Path] = {}
 
     def add(path: Path) -> str:
@@ -256,7 +256,7 @@ async def test_replacing_a_chime_by_its_name_keeps_the_new_file(
 async def test_no_ffmpeg_says_so(
     hass: HomeAssistant, setup, uploads, monkeypatch
 ) -> None:
-    monkeypatch.setattr(speech, "_ffmpeg", lambda hass: "/no/such/ffmpeg")
+    monkeypatch.setattr(speech, "ffmpeg_binary", lambda hass: "/no/such/ffmpeg")
     entry = await setup()
     clip = uploads["folder"] / "ding.wav"
     clip.write_bytes(b"RIFF")

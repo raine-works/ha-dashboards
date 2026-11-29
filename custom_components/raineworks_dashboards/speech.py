@@ -115,7 +115,9 @@ def _clean(tag: str | None) -> str:
     return "".join(c for c in tag or "" if c.isprintable()).strip()
 
 
-def _ffmpeg(hass: HomeAssistant) -> str:
+def ffmpeg_binary(hass: HomeAssistant) -> str:
+    """The ffmpeg Home Assistant uses (its ffmpeg integration's), else the one on
+    the PATH."""
     # Loaded only to record (Home Assistant's ffmpeg integration names its binary)
     from homeassistant.components.ffmpeg import get_ffmpeg_manager  # noqa: PLC0415
 
@@ -159,6 +161,26 @@ def duration_of(stderr: str) -> float | None:
     return round(int(hours) * 3600 + int(minutes) * 60 + float(seconds), 2)
 
 
+async def run_ffmpeg(args: list[str], timeout: float) -> tuple[int | None, str]:
+    """Run ffmpeg: its exit code (None when it took longer than `timeout`) and
+    its log. Never left running: killed and reaped when it times out or the
+    caller is cancelled (Home Assistant stopping). Raises OSError when there's
+    no ffmpeg."""
+    process = await asyncio.create_subprocess_exec(
+        *args, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE
+    )
+    try:
+        async with asyncio.timeout(timeout):
+            _, stderr = await process.communicate()
+    except TimeoutError:
+        return None, ""
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+    return process.returncode, stderr.decode(errors="replace")
+
+
 async def join(
     binary: str, audio: list[tuple[str, bytes]], out: Path, title: str, artist: str
 ) -> float | None:
@@ -174,21 +196,12 @@ async def join(
                 path.write_bytes(data)
 
         await asyncio.to_thread(write)
-        process = await asyncio.create_subprocess_exec(
-            *join_command(binary, inputs, partial, title, artist),
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.PIPE,
+        code, log = await run_ffmpeg(
+            join_command(binary, inputs, partial, title, artist), JOIN_TIMEOUT
         )
-        try:
-            async with asyncio.timeout(JOIN_TIMEOUT):
-                _, stderr = await process.communicate()
-        except TimeoutError:
-            process.kill()
-            raise HomeAssistantError(
-                "ffmpeg took too long to join the speech"
-            ) from None
-        log = stderr.decode(errors="replace")
-        if process.returncode != 0:
+        if code is None:
+            raise HomeAssistantError("ffmpeg took too long to join the speech")
+        if code != 0:
             _LOGGER.warning("ffmpeg couldn't join the speech: %s", log[-500:])
             raise HomeAssistantError("ffmpeg couldn't join the speech")
 
@@ -204,25 +217,12 @@ async def join(
 
 async def measure(binary: str, path: Path) -> float | None:
     """A recording's length (ffmpeg decodes it); None when ffmpeg can't tell."""
-    process = await asyncio.create_subprocess_exec(
-        binary,
-        "-hide_banner",
-        "-nostdin",
-        "-i",
-        str(path),
-        "-f",
-        "null",
-        "-",
-        stdout=asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.PIPE,
-    )
+    args = [binary, "-hide_banner", "-nostdin", "-i", str(path), "-f", "null", "-"]
     try:
-        async with asyncio.timeout(JOIN_TIMEOUT):
-            _, stderr = await process.communicate()
-    except TimeoutError:
-        process.kill()
+        code, log = await run_ffmpeg(args, JOIN_TIMEOUT)
+    except OSError:
         return None
-    return duration_of(stderr.decode(errors="replace"))
+    return duration_of(log) if code is not None else None
 
 
 class Recorder:
@@ -286,7 +286,7 @@ class Recorder:
         out = folder / file
         async with self.lock:
             cached = not data["force"] and await asyncio.to_thread(out.is_file)
-            binary = _ffmpeg(self.hass)
+            binary = ffmpeg_binary(self.hass)
             if cached:
                 duration = await measure(binary, out)
             else:

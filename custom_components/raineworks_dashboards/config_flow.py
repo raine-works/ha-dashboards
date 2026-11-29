@@ -349,7 +349,7 @@ class DashboardsOptionsFlow(OptionsFlow):
             chime = chimes.chime_id(label, taken)
             await chimes.save_chime(
                 self.hass,
-                speech._ffmpeg(self.hass),  # noqa: SLF001
+                speech.ffmpeg_binary(self.hass),
                 source,
                 chimes.chimes_dir(self.hass) / f"{chime}.mp3",
             )

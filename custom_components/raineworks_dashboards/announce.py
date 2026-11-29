@@ -8,11 +8,12 @@ gets it its own best way:
 
 - Idle speakers on their own, that can group, hear it in sync: grouped for a
   moment, it plays as ordinary group playback (`sync_plan`, `play_synced`).
-- A player that announces (`MEDIA_ANNOUNCE`: Music Assistant, Sonos, Cast,
-  ESPHome, Raineworks TV) gets Home Assistant's `play_media` with `announce`:
-  its music lowers and comes back by itself.
-- Any other player gets ours (`play_over`): its volume and what it was
-  playing noted, the message played, then both put back.
+- Every other speaker gets Home Assistant's `play_media` with `announce`: its
+  music lowers and comes back by itself.
+
+Only players that announce (`MEDIA_ANNOUNCE`: Music Assistant, Sonos, Cast,
+ESPHome, Raineworks TV) are spoken on; any other is left out and named in the
+answer (`unsupported`).
 
 Quiet hours (the House options' quiet start and end, and while bedtime is on)
 keep automated ones silent; a person's own (the intercom, the wall panel
@@ -24,7 +25,10 @@ integration's (sounds.py).
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import datetime, time
+import ipaddress
 import logging
 from pathlib import Path
 import random
@@ -66,20 +70,26 @@ DEFAULT_QUIET_END = time(7, 0)
 NOT_THERE = ("unavailable", "unknown")
 # How long the speakers get to report a group, to start, and to finish a synced message
 SYNC_JOIN_TIMEOUT = 8.0
-SYNC_START_TIMEOUT = 10.0
+SYNC_START_TIMEOUT = 20.0
 SYNC_PLAY_TIMEOUT = 120.0
+# The most a message of unknown length may play (its file couldn't be measured)
+UNKNOWN_LENGTH_LIMIT = 900.0
 # How long the leader must stay stopped to count as done (not between two items)
 SYNC_SETTLE = 1.5
 # Past the message's length, how long a speaker may take to finish it
 PLAY_MARGIN = 15.0
 # A clip fetched from elsewhere to join to the chime, at most
-MAX_CLIP_BYTES = 20 * 1024 * 1024
+MAX_FETCH_BYTES = 20 * 1024 * 1024
 FETCH_TIMEOUT = 20.0
+# What a clip's extension may tell ffmpeg it is: audio only, never a playlist
+AUDIO_EXTENSIONS = frozenset({"mp3", "wav", "m4a", "aac", "ogg", "oga", "opus", "flac"})
 
 ANNOUNCE_SCHEMA = vol.Schema(
     {
         # What to say, or a clip to play (a recorded voice message)
-        vol.Exclusive("message", "what"): cv.string,
+        vol.Exclusive("message", "what"): vol.All(
+            cv.string, str.strip, vol.Length(min=1, msg="Nothing to say")
+        ),
         vol.Exclusive("url", "what"): vol.Url(),
         vol.Optional("speakers", default=[]): vol.Any(
             vol.All(cv.ensure_list, [cv.string]), None
@@ -182,6 +192,15 @@ def tvs_on(hass: HomeAssistant, only: list[str] | None = None) -> list[str]:
     )
 
 
+def tv_entities(hass: HomeAssistant) -> list[str]:
+    """Raineworks TV's TVs (on or not)."""
+    return [
+        entry.entity_id
+        for entry in er.async_get(hass).entities.values()
+        if entry.platform == "googletv" and entry.domain == "media_player"
+    ]
+
+
 def _members(state: State | None) -> list[str]:
     members = state.attributes.get("group_members") if state else None
     return [str(m) for m in members] if isinstance(members, list) else []
@@ -202,19 +221,6 @@ def announces(state: State | None) -> bool:
     """Whether the player plays an announcement over its music itself
     (`play_media` with `announce`), lowering it and bringing it back."""
     return bool(_features(state) & MediaPlayerEntityFeature.MEDIA_ANNOUNCE)
-
-
-def _position(state: State) -> float | None:
-    """Where a playing track is now: its position, plus the time since it was told."""
-    position = state.attributes.get("media_position")
-    if not isinstance(position, (int, float)):
-        return None
-    told = state.attributes.get("media_position_updated_at")
-    if isinstance(told, str):
-        told = dt_util.parse_datetime(told)
-    if isinstance(told, datetime) and state.state == "playing":
-        position += max(0.0, (dt_util.utcnow() - told).total_seconds())
-    return float(position)
 
 
 def sync_plan(hass: HomeAssistant, speakers: list[str]) -> tuple[str, list[str]] | None:
@@ -289,17 +295,22 @@ class Announcer:
 
     async def speech_url(self, message: str, cache: bool) -> str | None:
         """An absolute URL the speakers can fetch: the message in the house's
-        voice (Home Assistant's own text-to-speech)."""
+        voice (Home Assistant's own text-to-speech). None when there's no voice
+        or it can't be made."""
         engine, options = self.voice()
         if engine is None:
             return None
         # Loaded only to speak (Home Assistant's own text-to-speech)
         from homeassistant.components import media_source, tts  # noqa: PLC0415
 
-        media_id = tts.generate_media_source_id(
-            self.hass, message, engine=engine, options=options or None, cache=cache
-        )
-        resolved = await media_source.async_resolve_media(self.hass, media_id, None)
+        try:
+            media_id = tts.generate_media_source_id(
+                self.hass, message, engine=engine, options=options or None, cache=cache
+            )
+            resolved = await media_source.async_resolve_media(self.hass, media_id, None)
+        except HomeAssistantError as err:
+            _LOGGER.warning("The message's speech failed: %s", err)
+            return None
         if resolved.url.startswith("http"):
             return resolved.url
         try:
@@ -334,11 +345,41 @@ class Announcer:
         async with asyncio.timeout(speech.SEGMENT_TIMEOUT):
             return await tts.async_get_media_source_audio(self.hass, media_id)
 
+    def _own_hosts(self) -> set[str]:
+        """Home Assistant's own hosts (its internal and external URLs)."""
+        hosts: set[str] = set()
+        for prefer_external in (False, True):
+            try:
+                base = get_url(self.hass, prefer_external=prefer_external)
+            except NoURLAvailableError:
+                continue
+            if host := urlparse(base).hostname:
+                hosts.add(host.lower())
+        return hosts
+
+    async def _public(self, host: str) -> bool:
+        """Whether every address `host` names is a public one: a clip is never
+        fetched from this network (a device, a router, Home Assistant's
+        neighbours) unless it's Home Assistant itself."""
+        try:
+            infos = await self.hass.loop.getaddrinfo(host, None)
+        except OSError:
+            return False
+        addresses = {info[4][0] for info in infos}
+        return bool(addresses) and all(
+            ipaddress.ip_address(a.split("%", 1)[0]).is_global for a in addresses
+        )
+
     async def _clip_audio(self, url: str) -> tuple[str, bytes]:
         """A clip's audio (extension, bytes): one of ours read from its folder,
-        anyone else's fetched."""
-        path = urlparse(url).path
-        ext = Path(path).suffix.lstrip(".").lower() or "mp3"
+        anyone else's fetched (http or https, from a public host or Home
+        Assistant's own, no redirects, MAX_FETCH_BYTES at most). Raises
+        HomeAssistantError for anything else."""
+        parsed = urlparse(url)
+        path = parsed.path
+        ext = Path(path).suffix.lstrip(".").lower()
+        # Only audio: the extension is what ffmpeg is told the input is
+        ext = ext if ext in AUDIO_EXTENSIONS else "mp3"
         name = path.rsplit("/", 1)[-1]
         folder = (
             clips_dir(self.hass)
@@ -351,21 +392,41 @@ class Announcer:
             return ext, await self.hass.async_add_executor_job(
                 (folder / name).read_bytes
             )
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme not in ("http", "https") or not host:
+            raise HomeAssistantError("A clip's URL must be http or https")
+        if host not in self._own_hosts() and not await self._public(host):
+            raise HomeAssistantError("A clip is only fetched from a public host")
         session = async_get_clientsession(self.hass)
-        async with asyncio.timeout(FETCH_TIMEOUT), session.get(url) as response:
+        chunks: list[bytes] = []
+        size = 0
+        async with (
+            asyncio.timeout(FETCH_TIMEOUT),
+            session.get(url, allow_redirects=False) as response,
+        ):
             response.raise_for_status()
-            data = await response.content.read(MAX_CLIP_BYTES + 1)
-        if len(data) > MAX_CLIP_BYTES:
-            raise HomeAssistantError("The clip is too long to join to the chime")
-        return ext, data
+            if response.status != 200:
+                raise HomeAssistantError(f"The clip answered {response.status}")
+            declared = response.headers.get("Content-Length", "")
+            if declared.isdigit() and int(declared) > MAX_FETCH_BYTES:
+                raise HomeAssistantError("The clip is too long to join to the chime")
+            # The whole body, chunk by chunk: read(n) returns only what has arrived
+            async for chunk in response.content.iter_chunked(64 * 1024):
+                size += len(chunk)
+                if size > MAX_FETCH_BYTES:
+                    raise HomeAssistantError(
+                        "The clip is too long to join to the chime"
+                    )
+                chunks.append(chunk)
+        return ext, b"".join(chunks)
 
     async def message_audio(
         self, data: dict[str, Any], sound: Path | None
     ) -> tuple[str, float | None] | None:
         """The chime (`sound`'s file, else the integration's own) and the
-        message as one file in the clips folder: its absolute signed URL and
-        length. None when it can't be made (no ffmpeg, the speech failed); the
-        caller plays the message alone."""
+        message as one file in the clips folder: its name and length. None when
+        it can't be made (no ffmpeg, the speech failed, a clip that can't be
+        fetched); the caller plays the message alone."""
         try:
             said = (
                 await self._clip_audio(data["url"])
@@ -385,7 +446,7 @@ class Announcer:
                 )
             name = f"{uuid.uuid4().hex}.mp3"
             duration = await speech.join(
-                speech._ffmpeg(self.hass),  # noqa: SLF001
+                speech.ffmpeg_binary(self.hass),
                 parts,
                 clips_dir(self.hass) / name,
                 "Announcement",
@@ -397,9 +458,14 @@ class Announcer:
         except Exception:  # aiohttp's errors, ffmpeg's absence
             _LOGGER.warning("Couldn't join the chime and the message", exc_info=True)
             return None
+        return name, duration
+
+    def clip_link(self, name: str) -> str | None:
+        """A joined message's absolute URL, signed now: each use gets a fresh
+        signature, so one that waited its turn hasn't expired."""
         path = auth.async_sign_path(self.hass, f"{CLIPS_URL}/{name}", SIGNED_FOR)
         try:
-            return get_url(self.hass, prefer_external=True) + path, duration
+            return get_url(self.hass, prefer_external=True) + path
         except NoURLAvailableError:
             return None
 
@@ -428,38 +494,27 @@ class Announcer:
         self,
         leader: str,
         followers: list[str],
-        url: str,
+        link: Callable[[], str | None],
         volume: int,
         limit: float = SYNC_PLAY_TIMEOUT,
     ) -> bool:
-        """Group the speakers, play `url` (the chime and the message, one file)
-        on the group at `volume`, then put each speaker's volume back and split
-        the group. False when the group never formed (the caller announces on
-        them one by one instead)."""
+        """Group the speakers, play the message (`link()`: the chime and the
+        message, one file) on the group at `volume`, then put each speaker's
+        volume back and split the group. False when the group never formed or
+        never started (the caller announces on them one by one instead)."""
         hass = self.hass
         group = [leader, *followers]
-        volumes = {
-            speaker: state.attributes.get("volume_level")
-            for speaker in group
-            if (state := hass.states.get(speaker))
-        }
-        # The group plays the leader's queue: with repeat on, the chime and the
-        # message would loop until someone stops the speaker
-        lead = hass.states.get(leader)
-        repeat = lead.attributes.get("repeat") if lead else None
-        if not (
-            lead
-            and int(lead.attributes.get("supported_features") or 0)
-            & MediaPlayerEntityFeature.REPEAT_SET
-            and isinstance(repeat, str)
-            and repeat != "off"
-        ):
-            repeat = None
 
         async def call(service: str, entity: str | list[str], **data: Any) -> None:
             await hass.services.async_call(
                 "media_player", service, {"entity_id": entity, **data}, blocking=True
             )
+
+        async def set_volume(speaker: str) -> None:
+            try:
+                await call("volume_set", speaker, volume_level=volume / 100)
+            except Exception:  # A speaker at its own volume still plays in sync
+                _LOGGER.warning("%s kept its own volume", speaker, exc_info=True)
 
         def grouped() -> bool:
             return all(set(group) <= set(_members(hass.states.get(s))) for s in group)
@@ -469,6 +524,24 @@ class Announcer:
             return state.state if state else None
 
         async with self.sync_lock:
+            # Noted once it's this message's turn: one before it has put them back
+            volumes = {
+                speaker: state.attributes.get("volume_level")
+                for speaker in group
+                if (state := hass.states.get(speaker))
+                and _features(state) & MediaPlayerEntityFeature.VOLUME_SET
+            }
+            # The group plays the leader's queue: with repeat on, the chime and the
+            # message would loop until someone stops the speaker
+            lead = hass.states.get(leader)
+            repeat = lead.attributes.get("repeat") if lead else None
+            if not (
+                lead
+                and _features(lead) & MediaPlayerEntityFeature.REPEAT_SET
+                and isinstance(repeat, str)
+                and repeat != "off"
+            ):
+                repeat = None
             try:
                 await call("join", leader, group_members=followers)
                 if not await self.until(group, grouped, SYNC_JOIN_TIMEOUT):
@@ -476,9 +549,10 @@ class Announcer:
                     return False
                 if repeat:
                     await call("repeat_set", leader, repeat="off")
-                await asyncio.gather(
-                    *(call("volume_set", s, volume_level=volume / 100) for s in group)
-                )
+                await asyncio.gather(*(set_volume(s) for s in volumes))
+                url = link()
+                if url is None:
+                    return False
                 # The leader's queue is empty (sync_plan): the message replaces it
                 await call(
                     "play_media",
@@ -486,10 +560,12 @@ class Announcer:
                     media_content_id=url,
                     media_content_type="music",
                 )
-                if await self.until(
+                if not await self.until(
                     [leader], lambda: state_of() == "playing", SYNC_START_TIMEOUT
                 ):
-                    await self.finished(leader, state_of, limit)
+                    _LOGGER.warning("%s never started the message; not synced", leader)
+                    return False
+                await self.finished(leader, state_of, limit)
                 return True
             finally:
                 await self.restore(leader, followers, volumes, repeat)
@@ -498,106 +574,20 @@ class Announcer:
         self, leader: str, state_of: Any, limit: float = SYNC_PLAY_TIMEOUT
     ) -> None:
         """Wait until the player stops and stays stopped (a moment's stop while
-        it loads isn't the end), `limit` seconds at most."""
+        it loads, or buffering, isn't the end), `limit` seconds at most."""
+
+        def stopped() -> bool:
+            return state_of() not in ("playing", "buffering")
+
         try:
             async with asyncio.timeout(limit):
                 while True:
-                    await self.until([leader], lambda: state_of() != "playing", limit)
+                    await self.until([leader], stopped, limit)
                     await asyncio.sleep(SYNC_SETTLE)
-                    if state_of() != "playing":
+                    if stopped():
                         return
         except TimeoutError:
             _LOGGER.warning("%s was still playing the message; stopped", leader)
-
-    async def play_over(
-        self, speaker: str, url: str, volume: int, limit: float = SYNC_PLAY_TIMEOUT
-    ) -> None:
-        """Our own announcement, for a player that can't announce: its volume
-        and what it was playing noted, the message played at `volume`, then
-        both put back (the track at the same spot, where it can seek)."""
-        hass = self.hass
-        state = hass.states.get(speaker)
-        if state is None:
-            return
-        features = _features(state)
-        before = state.attributes.get("volume_level")
-        resume = None
-        if state.state == "playing" and state.attributes.get("media_content_id"):
-            resume = (
-                str(state.attributes["media_content_id"]),
-                str(state.attributes.get("media_content_type") or "music"),
-                _position(state),
-            )
-
-        async def call(service: str, **data: Any) -> None:
-            await hass.services.async_call(
-                "media_player", service, {"entity_id": speaker, **data}, blocking=True
-            )
-
-        def state_of() -> str | None:
-            current = hass.states.get(speaker)
-            return current.state if current else None
-
-        settable = bool(features & MediaPlayerEntityFeature.VOLUME_SET)
-        try:
-            if settable:
-                await call("volume_set", volume_level=volume / 100)
-            await call("play_media", media_content_id=url, media_content_type="music")
-            if await self.until(
-                [speaker], lambda: state_of() == "playing", SYNC_START_TIMEOUT
-            ):
-                await self.finished(speaker, state_of, limit)
-        finally:
-            await self.put_back(speaker, before if settable else None, resume)
-
-    async def put_back(
-        self,
-        speaker: str,
-        volume: Any,
-        resume: tuple[str, str, float | None] | None,
-    ) -> None:
-        """After our own announcement: stopped if it's still going, the volume
-        back, then what was playing, at its spot. Each step on its own."""
-        hass = self.hass
-        state = hass.states.get(speaker)
-
-        async def step(service: str, **data: Any) -> bool:
-            try:
-                await hass.services.async_call(
-                    "media_player",
-                    service,
-                    {"entity_id": speaker, **data},
-                    blocking=True,
-                )
-            except Exception:  # The rest still runs
-                _LOGGER.warning("media_player.%s failed", service, exc_info=True)
-                return False
-            return True
-
-        if state is not None and state.state == "playing":
-            await step("media_stop")
-        if isinstance(volume, (int, float)):
-            await step("volume_set", volume_level=volume)
-        if resume is None:
-            return
-        content_id, content_type, position = resume
-        if not await step(
-            "play_media", media_content_id=content_id, media_content_type=content_type
-        ):
-            return
-        if (
-            position
-            and position > 1
-            and _features(state) & MediaPlayerEntityFeature.SEEK
-            and await self.until(
-                [speaker],
-                lambda: (
-                    (s := hass.states.get(speaker)) is not None and s.state == "playing"
-                ),
-                SYNC_START_TIMEOUT,
-            )
-        ):
-            await step("media_seek", seek_position=position)
 
     async def restore(
         self,
@@ -634,14 +624,9 @@ class Announcer:
             except Exception:  # The rest still runs
                 _LOGGER.warning("media_player.%s failed", service, exc_info=True)
 
-    async def _over(self, speaker: str, url: str, volume: int, limit: float) -> None:
-        try:
-            await self.play_over(speaker, url, volume, limit)
-        except Exception:  # One speaker failing never stops the rest
-            _LOGGER.warning("The message on %s failed", speaker, exc_info=True)
-
-    async def announce(self, data: dict[str, Any]) -> dict[str, Any]:
-        now = dt_util.now()
+    def plan(self, data: dict[str, Any], now: datetime) -> Delivery | dict[str, Any]:
+        """Who hears it: a Delivery, or why nobody does ({"skipped": …}). Quick
+        and without waiting, so a caller that doesn't wait still learns it."""
         if data["quiet_hours"] and self.quiet(now):
             return {"skipped": "quiet_hours"}
         wanted = data["tvs"]
@@ -649,29 +634,65 @@ class Announcer:
         given = data["speakers"] or (
             [] if isinstance(wanted, list) else self.default_speakers()
         )
-        speakers = available_speakers(self.hass, resolve_speakers(self.hass, given))
+        asked = available_speakers(self.hass, resolve_speakers(self.hass, given))
+        # A TV named as a speaker is one of the TVs (it would hear it twice)
+        named_tvs = [s for s in asked if s in set(tv_entities(self.hass))]
+        speakers = [s for s in asked if s not in named_tvs]
+        unsupported = [s for s in speakers if not announces(self.hass.states.get(s))]
+        speakers = [s for s in speakers if s not in unsupported]
         tvs = (
-            tvs_on(self.hass, wanted)
+            tvs_on(self.hass, [*wanted, *named_tvs])
             if isinstance(wanted, list)
             else tvs_on(self.hass)
             if wanted
+            else tvs_on(self.hass, named_tvs)
+            if named_tvs
             else []
         )
+        if unsupported:
+            _LOGGER.warning(
+                "Can't announce on %s: they don't play announcements",
+                ", ".join(unsupported),
+            )
         if not speakers and not tvs:
-            return {"skipped": "no_speakers"}
+            return {"skipped": "no_speakers", "unsupported": unsupported}
+        return Delivery(speakers=speakers, tvs=tvs, unsupported=unsupported)
+
+    async def announce(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Plan it, then play it; the answer names who heard it."""
+        now = dt_util.now()
+        planned = self.plan(data, now)
+        if isinstance(planned, dict):
+            return planned
+        return await self.deliver(data, planned, now)
+
+    async def deliver(
+        self, data: dict[str, Any], planned: Delivery, now: datetime
+    ) -> dict[str, Any]:
+        """Play the message as planned: synced on the idle speakers that group,
+        as an announcement on the rest and on the TVs."""
+        speakers, tvs = planned.speakers, planned.tvs
         sound = self.chime(data, now)
         # The chime and the message, one file; the message alone if that fails
         made = await self.message_audio(data, sound)
         if made is not None:
-            url, length = made
+            name, length = made
+
+            def link() -> str | None:
+                return self.clip_link(name)
+
         else:
             length = None
-            url = data.get("url") or await self.speech_url(
+            fallback = data.get("url") or await self.speech_url(
                 data["message"], data["cache"]
             )
-            if url is None:
-                return {"skipped": "no_speech"}
-        limit = length + PLAY_MARGIN if length else SYNC_PLAY_TIMEOUT
+            if fallback is None:
+                return {"skipped": "no_speech", "unsupported": planned.unsupported}
+
+            def link() -> str | None:
+                return fallback
+
+        limit = length + PLAY_MARGIN if length else UNKNOWN_LENGTH_LIMIT
         volume = data["volume"]
         plan = sync_plan(self.hass, speakers) if data["sync"] else None
         synced = [plan[0], *plan[1]] if plan else []
@@ -686,32 +707,32 @@ class Announcer:
                 _LOGGER.warning("%s.%s failed", domain, service, exc_info=True)
 
         async def announce_on(entity_ids: list[str]) -> None:
-            native = [s for s in entity_ids if announces(self.hass.states.get(s))]
-            others = [s for s in entity_ids if s not in native]
+            url = link()
+            if url is None:
+                return
             # The message's volume (Music Assistant's field, then Sonos's), and no
             # chime of Music Assistant's own: ours is in the file
-            extra = {
-                "announce_volume": volume,
-                "volume": volume,
-                "use_pre_announce": False,
-            }
-            payload = {
-                "entity_id": native,
-                "media_content_id": url,
-                "media_content_type": "music",
-                "announce": True,
-                "extra": extra,
-            }
-            await asyncio.gather(
-                *([call("media_player", "play_media", payload)] if native else []),
-                *(self._over(s, url, volume, limit) for s in others),
+            await call(
+                "media_player",
+                "play_media",
+                {
+                    "entity_id": entity_ids,
+                    "media_content_id": url,
+                    "media_content_type": "music",
+                    "announce": True,
+                    "extra": {
+                        "announce_volume": volume,
+                        "volume": volume,
+                        "use_pre_announce": False,
+                    },
+                },
             )
 
         async def sync() -> None:
             if plan is None:
                 return
             try:
-                played = await self.play_synced(*plan, url, volume, limit)
+                played = await self.play_synced(*plan, link, volume, limit)
             except Exception:
                 _LOGGER.warning("Synced message failed", exc_info=True)
                 played = False
@@ -720,6 +741,9 @@ class Announcer:
                 await announce_on([plan[0], *plan[1]])
 
         async def on_tvs() -> None:
+            url = link()
+            if url is None:
+                return
             # Over what's on, at the TV's own volume (never louder than it's set)
             await call(
                 "media_player",
@@ -741,8 +765,19 @@ class Announcer:
             "speakers": speakers,
             "synced": synced,
             "tvs": tvs,
+            "unsupported": planned.unsupported,
             "chime": sound.stem if sound else None,
         }
+
+
+@dataclass
+class Delivery:
+    """Who hears a message: the speakers that announce, the TVs that are on,
+    and the speakers asked for that can't announce (left out)."""
+
+    speakers: list[str]
+    tvs: list[str]
+    unsupported: list[str] = field(default_factory=list)
 
 
 @callback
@@ -752,13 +787,23 @@ def async_register_announce(hass: HomeAssistant) -> None:
 
     async def announce(call: ServiceCall) -> dict[str, Any]:
         data = dict(call.data)
-        if not data["wait"]:
-            # In the background: a voice assistant answers while the speakers talk
-            hass.async_create_background_task(
-                announcer.announce(data), "raineworks_dashboards announce"
-            )
-            return {"started": True}
-        return await announcer.announce(data)
+        if data["wait"]:
+            return await announcer.announce(data)
+        # Who hears it, now; the playing in the background, so a voice assistant
+        # answers while the speakers talk
+        now = dt_util.now()
+        planned = announcer.plan(data, now)
+        if isinstance(planned, dict):
+            return planned
+        hass.async_create_background_task(
+            announcer.deliver(data, planned, now), "raineworks_dashboards announce"
+        )
+        return {
+            "started": True,
+            "speakers": planned.speakers,
+            "tvs": planned.tvs,
+            "unsupported": planned.unsupported,
+        }
 
     hass.services.async_register(
         DOMAIN,

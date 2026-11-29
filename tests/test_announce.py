@@ -57,13 +57,14 @@ def stub_audio(monkeypatch, joined: bool = True) -> dict:
         made["asked"].append(
             {"message": data.get("message"), "url": data.get("url"), "sound": sound}
         )
-        return (MESSAGE, 3.0) if joined else None
+        return ("joined.mp3", 3.0) if joined else None
 
     async def speech_url(self, message: str, cache: bool) -> str:
         made["spoken"].append(message)
         return SPEECH
 
     monkeypatch.setattr(module.Announcer, "message_audio", message_audio)
+    monkeypatch.setattr(module.Announcer, "clip_link", lambda self, name: MESSAGE)
     monkeypatch.setattr(module.Announcer, "speech_url", speech_url)
     return made
 
@@ -157,6 +158,7 @@ async def test_every_speaker_and_the_tvs(
         # The Kitchen is in a group, and the Ensuite can't group: nothing to sync
         "synced": [],
         "tvs": ["media_player.den_tv"],
+        "unsupported": [],
         "chime": None,
     }
     # One file: the usual chime, then the message
@@ -271,7 +273,13 @@ async def test_in_the_background(
 ) -> None:
     freezer.move_to(at(12))
     await setup(HOUSE)
-    assert await say(hass, wait=False) == {"started": True}
+    # Who hears it now; the playing after
+    assert await say(hass, wait=False) == {
+        "started": True,
+        "speakers": ["media_player.kitchen", "media_player.ensuite"],
+        "tvs": ["media_player.den_tv"],
+        "unsupported": [],
+    }
     # A background task: Home Assistant doesn't wait for it to be done
     await hass.async_block_till_done(wait_background_tasks=True)
     assert len(house["play"]) == 2
@@ -410,8 +418,8 @@ def made(calls, service: str) -> list[dict]:
 @pytest.fixture
 def idle_trio(hass: HomeAssistant, players) -> dict:
     """The Hall, Den and Patio, idle and on their own (the Den has a track
-    loaded), and the Porch playing; all of them can group."""
-    base = {"supported_features": GROUPING | PLAY_MEDIA | VOLUME_SET}
+    loaded), and the Porch playing; all of them announce and can group."""
+    base = {"supported_features": GROUPING | PLAY_MEDIA | VOLUME_SET | ANNOUNCE}
     hass.states.async_set("media_player.hall", "idle", {**base, "volume_level": 0.2})
     hass.states.async_set(
         "media_player.den",
@@ -422,7 +430,7 @@ def idle_trio(hass: HomeAssistant, players) -> dict:
     hass.states.async_set(
         "media_player.porch",
         "playing",
-        {**base, "supported_features": base["supported_features"] | ANNOUNCE},
+        base,
     )
     return players
 
@@ -502,7 +510,7 @@ async def test_a_leader_set_to_repeat_plays_the_message_once(
         {
             **hall.attributes,
             "repeat": "all",
-            "supported_features": GROUPING | REPEAT_SET | PLAY_MEDIA,
+            "supported_features": GROUPING | REPEAT_SET | PLAY_MEDIA | ANNOUNCE,
         },
     )
     await setup(HOUSE)
@@ -530,7 +538,7 @@ async def test_repeat_left_alone_when_off(
         {
             **hall.attributes,
             "repeat": "off",
-            "supported_features": GROUPING | REPEAT_SET | PLAY_MEDIA,
+            "supported_features": GROUPING | REPEAT_SET | PLAY_MEDIA | ANNOUNCE,
         },
     )
     await setup(HOUSE)
@@ -546,10 +554,10 @@ async def test_a_group_that_never_forms_gets_it_one_by_one(
     await setup(HOUSE)
     response = await say(hass, speakers=TRIO, tvs=False, quiet_hours=False)
     assert response["synced"] == []
-    # None of them announces: each gets ours, on its own
+    # Each gets an announcement of its own instead
     played = made(idle_trio["calls"], "play_media")
-    assert sorted(p["entity_id"] for p in played) == sorted(TRIO)
-    assert not any(p.get("announce") for p in played)
+    assert [p["entity_id"] for p in played] == [TRIO]
+    assert played[0]["announce"] is True
     # Still tidied up after
     assert made(idle_trio["calls"], "unjoin")
 
@@ -561,78 +569,117 @@ async def test_sync_off_gets_each_its_own(
     response = await say(hass, speakers=TRIO, tvs=False, sync=False, quiet_hours=False)
     assert response["synced"] == []
     assert made(idle_trio["calls"], "join") == []
-    assert len(made(idle_trio["calls"], "play_media")) == 3
+    played = made(idle_trio["calls"], "play_media")
+    assert [p["entity_id"] for p in played] == [TRIO]
 
 
-async def test_ours_puts_the_volume_and_the_track_back(
+async def test_a_speaker_that_cant_announce_is_left_out(
     hass: HomeAssistant, players, setup
 ) -> None:
-    """A speaker that can't announce, playing: the message at its volume, then
-    its own volume and its track back, at the same spot."""
+    """Only players that announce are spoken on: any other is named in the
+    answer, and alone it's nobody to speak to."""
     hass.states.async_set(
-        "media_player.porch",
-        "playing",
-        {
-            "supported_features": PLAY_MEDIA | VOLUME_SET | SEEK,
-            "volume_level": 0.25,
-            "media_content_id": "https://radio.example/song.mp3",
-            "media_content_type": "music",
-            "media_position": 42.0,
-            "media_position_updated_at": dt_util.utcnow().isoformat(),
-        },
+        "media_player.porch", "playing", {"supported_features": PLAY_MEDIA}
+    )
+    hass.states.async_set(
+        "media_player.hall", "playing", {"supported_features": PLAY_MEDIA | ANNOUNCE}
     )
     await setup(HOUSE)
-    await say(
-        hass, speakers=["media_player.porch"], tvs=False, volume=60, quiet_hours=False
+    response = await say(
+        hass,
+        speakers=["media_player.porch", "media_player.hall"],
+        tvs=False,
+        quiet_hours=False,
     )
-    calls = players["calls"]
-    played = [d["media_content_id"] for d in made(calls, "play_media")]
-    assert played == [MESSAGE, "https://radio.example/song.mp3"]
-    volumes = [d["volume_level"] for d in made(calls, "volume_set")]
-    assert volumes == [0.6, 0.25]
-    # Back where it was (a moment on: it played while the message was asked for)
-    seek = made(calls, "media_seek")
-    assert len(seek) == 1 and 42 <= seek[0]["seek_position"] < 45
-    # The volume back before the track: never the message's volume on the music
-    services = [s for s, _ in calls]
-    assert services == [
-        "volume_set",
-        "play_media",
-        "volume_set",
-        "play_media",
-        "media_seek",
-    ]
-    state = hass.states.get("media_player.porch")
-    assert state.state == "playing" and state.attributes["volume_level"] == 0.25
+    assert response["speakers"] == ["media_player.hall"]
+    assert response["unsupported"] == ["media_player.porch"]
+    played = made(players["calls"], "play_media")
+    assert [p["entity_id"] for p in played] == [["media_player.hall"]]
+    alone = await say(
+        hass, speakers=["media_player.porch"], tvs=False, quiet_hours=False
+    )
+    assert alone == {"skipped": "no_speakers", "unsupported": ["media_player.porch"]}
 
 
-async def test_ours_on_an_idle_speaker_puts_only_the_volume_back(
-    hass: HomeAssistant, players, setup
+async def test_a_group_that_never_starts_gets_it_one_by_one(
+    hass: HomeAssistant, idle_trio, setup, monkeypatch
 ) -> None:
+    """A slow speaker isn't stopped before it starts as if it had finished: the
+    group is split, and each gets an announcement instead."""
+    monkeypatch.setattr(module, "SYNC_START_TIMEOUT", 0.1)
+
+    async def silent(call) -> None:
+        idle_trio["calls"].append((call.service, dict(call.data)))
+
+    hass.services.async_register("media_player", "play_media", silent)
+    await setup(HOUSE)
+    response = await say(hass, speakers=TRIO, tvs=False, quiet_hours=False)
+    assert response["synced"] == []
+    played = made(idle_trio["calls"], "play_media")
+    assert played[-1]["entity_id"] == TRIO and played[-1]["announce"] is True
+    for speaker in TRIO:
+        assert hass.states.get(speaker).attributes["group_members"] == []
+
+
+async def test_a_speaker_at_its_own_volume_still_syncs(
+    hass: HomeAssistant, idle_trio, setup
+) -> None:
+    """The Patio's volume can't be set: it plays in sync at its own, and only
+    the others' volumes are set and put back."""
+    patio = hass.states.get("media_player.patio")
     hass.states.async_set(
-        "media_player.porch",
+        "media_player.patio",
         "idle",
-        {"supported_features": PLAY_MEDIA | VOLUME_SET, "volume_level": 0.25},
+        {**patio.attributes, "supported_features": GROUPING | PLAY_MEDIA | ANNOUNCE},
     )
     await setup(HOUSE)
-    await say(hass, speakers=["media_player.porch"], tvs=False, quiet_hours=False)
-    calls = players["calls"]
-    assert [d["media_content_id"] for d in made(calls, "play_media")] == [MESSAGE]
-    assert made(calls, "media_seek") == []
-    assert hass.states.get("media_player.porch").attributes["volume_level"] == 0.25
+    response = await say(hass, speakers=TRIO, tvs=False, quiet_hours=False)
+    assert response["synced"] == TRIO
+    volumes = {d["entity_id"] for d in made(idle_trio["calls"], "volume_set")}
+    assert volumes == {"media_player.hall", "media_player.den"}
 
 
-async def test_ours_without_a_volume_leaves_it(
-    hass: HomeAssistant, players, setup
+async def test_a_tv_named_as_a_speaker_hears_it_once(
+    hass: HomeAssistant, house, setup, freezer: FrozenDateTimeFactory
 ) -> None:
-    """A speaker whose volume can't be set plays it at its own."""
-    hass.states.async_set(
-        "media_player.porch", "idle", {"supported_features": PLAY_MEDIA}
-    )
+    freezer.move_to(at(12))
     await setup(HOUSE)
-    await say(hass, speakers=["media_player.porch"], tvs=False, quiet_hours=False)
-    assert made(players["calls"], "volume_set") == []
-    assert len(made(players["calls"], "play_media")) == 1
+    response = await say(
+        hass, speakers=["media_player.ensuite", "media_player.den_tv"], tvs=False
+    )
+    assert response["speakers"] == ["media_player.ensuite"]
+    assert response["tvs"] == ["media_player.den_tv"]
+    assert len(on(house["play"], "media_player.den_tv")) == 1
+
+
+async def test_an_empty_message_is_refused(hass: HomeAssistant, house, setup) -> None:
+    await setup(HOUSE)
+    for message in ("", "   "):
+        with pytest.raises(vol.Invalid):
+            await say(hass, message=message)
+
+
+async def test_speech_that_fails_is_skipped(
+    hass: HomeAssistant, house, setup, monkeypatch, freezer: FrozenDateTimeFactory
+) -> None:
+    """Neither the joined file nor the speech alone: skipped, never an error."""
+    freezer.move_to(at(12))
+    stub_audio(monkeypatch, joined=False)
+
+    async def no_speech(self, message, cache):
+        return None
+
+    monkeypatch.setattr(module.Announcer, "speech_url", no_speech)
+    await setup(HOUSE)
+    assert (await say(hass, tvs=False))["skipped"] == "no_speech"
+
+
+async def test_not_waiting_still_says_who_hears_it(
+    hass: HomeAssistant, house, setup, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(at(23))
+    await setup(HOUSE)
+    assert await say(hass, wait=False) == {"skipped": "quiet_hours"}
 
 
 @pytest.fixture
@@ -641,7 +688,7 @@ def joining(hass: HomeAssistant, monkeypatch, tmp_path) -> dict:
     monkeypatch.setattr(module, "SOUNDS", SOUNDS)
     monkeypatch.setattr(module, "clips_dir", lambda hass: tmp_path)
     # Home Assistant's own ffmpeg integration isn't installed here
-    monkeypatch.setattr(module.speech, "_ffmpeg", lambda hass: "ffmpeg")
+    monkeypatch.setattr(module.speech, "ffmpeg_binary", lambda hass: "ffmpeg")
     hass.states.async_set("tts.house", "unknown")
     said: list[str] = []
 
@@ -663,13 +710,11 @@ async def test_the_chime_and_the_message_are_one_file(
 ) -> None:
     await setup(HOUSE)
     announcer = module.Announcer(hass)
-    url, length = await announcer.message_audio(data(), None)
-    path = url.split("?")[0]
-    assert (
-        path.startswith("http") and f"{clips.CLIPS_URL}/" in path and "authSig=" in url
-    )
-    name = path.rsplit("/", 1)[-1]
+    name, length = await announcer.message_audio(data(), None)
     assert clips.CLIP_NAME.match(name) and name.endswith(".mp3")
+    # Signed when it's used, each time
+    url = announcer.clip_link(name)
+    assert url.startswith("http") and f"{clips.CLIPS_URL}/{name}?authSig=" in url
     assert (joining["folder"] / name).stat().st_size > 1000
     # The chime (about 1.5s), a pause, then the message (stubbed: the chime again)
     assert length and length > 2.5
@@ -697,12 +742,17 @@ async def test_one_of_our_clips_is_read_from_its_folder(
 
 @pytest.mark.skipif(not HAS_FFMPEG, reason="needs ffmpeg")
 async def test_a_clip_from_elsewhere_is_fetched(
-    hass: HomeAssistant, joining, setup, aioclient_mock
+    hass: HomeAssistant, joining, setup, aioclient_mock, monkeypatch
 ) -> None:
     await setup(HOUSE)
     aioclient_mock.get("https://files.example/hello.wav", content=sounds.chime_wav())
     aioclient_mock.get("https://files.example/missing.wav", status=404)
     announcer = module.Announcer(hass)
+
+    async def public(self, host):
+        return host == "files.example"
+
+    monkeypatch.setattr(module.Announcer, "_public", public)
     made_url = await announcer.message_audio(
         data(message=None, url="https://files.example/hello.wav"), None
     )
@@ -716,6 +766,58 @@ async def test_a_clip_from_elsewhere_is_fetched(
     )
 
 
+async def test_a_clip_is_only_fetched_from_a_public_host(
+    hass: HomeAssistant, joining, setup, aioclient_mock
+) -> None:
+    """Never this network's devices (or a cloud's metadata), never another
+    scheme, and never through a redirect."""
+    await setup(HOUSE)
+    announcer = module.Announcer(hass)
+    for url in (
+        "http://127.0.0.1/a.wav",
+        "http://192.168.1.10/a.wav",
+        "http://169.254.169.254/latest/meta-data",
+        "http://[::1]/a.wav",
+        "ftp://files.example/a.wav",
+        "file:///config/secrets.yaml",
+    ):
+        with pytest.raises(module.HomeAssistantError):
+            await announcer._clip_audio(url)
+    assert aioclient_mock.call_count == 0
+
+
+async def test_a_fetched_clip_is_read_whole_and_capped(
+    hass: HomeAssistant, joining, setup, aioclient_mock, monkeypatch
+) -> None:
+    """All of the body, not the first chunk that arrived; too big refused,
+    whether it says so or not; a redirect isn't followed."""
+
+    async def public(self, host):
+        return True
+
+    monkeypatch.setattr(module.Announcer, "_public", public)
+    monkeypatch.setattr(module, "MAX_FETCH_BYTES", 300 * 1024)
+    await setup(HOUSE)
+    body = bytes(range(256)) * 1024  # 256 KiB: several chunks
+    aioclient_mock.get("https://files.example/long.wav", content=body)
+    aioclient_mock.get("https://files.example/huge.wav", content=b"x" * 400 * 1024)
+    aioclient_mock.get(
+        "https://files.example/moved.wav",
+        status=302,
+        headers={"Location": "http://127.0.0.1/a.wav"},
+    )
+    announcer = module.Announcer(hass)
+    ext, data = await announcer._clip_audio("https://files.example/long.wav")
+    assert ext == "wav" and data == body
+    for url in ("https://files.example/huge.wav", "https://files.example/moved.wav"):
+        with pytest.raises(module.HomeAssistantError):
+            await announcer._clip_audio(url)
+    # What the extension tells ffmpeg: audio, never a playlist
+    aioclient_mock.get("https://files.example/list.m3u8", content=b"x")
+    ext, _ = await announcer._clip_audio("https://files.example/list.m3u8")
+    assert ext == "mp3"
+
+
 async def test_a_join_that_fails_says_none(
     hass: HomeAssistant, joining, setup, monkeypatch
 ) -> None:
@@ -723,7 +825,7 @@ async def test_a_join_that_fails_says_none(
         raise module.HomeAssistantError("ffmpeg couldn't join the speech")
 
     monkeypatch.setattr(module.speech, "join", broken)
-    monkeypatch.setattr(module.speech, "_ffmpeg", lambda hass: "ffmpeg")
+    monkeypatch.setattr(module.speech, "ffmpeg_binary", lambda hass: "ffmpeg")
     await setup(HOUSE)
     assert await module.Announcer(hass).message_audio(data(), None) is None
     assert list(joining["folder"].iterdir()) == []
@@ -752,23 +854,3 @@ def test_the_plain_chime_is_a_short_wav() -> None:
     with wave.open(io.BytesIO(data)) as wav:
         seconds = wav.getnframes() / wav.getframerate()
     assert 1 < seconds < 2
-
-
-async def test_the_chimes_are_served_by_signed_url_only(
-    hass: HomeAssistant, house, setup, hass_client_no_auth, hass_client, tmp_path
-) -> None:
-    await setup(HOUSE)
-    anyone = await hass_client_no_auth()
-    # No token, no signature: nothing
-    assert (await anyone.get(f"{sounds.SOUNDS_URL}/{sounds.CHIME}")).status == 401
-    signed = await hass_client()
-    response = await signed.get(f"{sounds.SOUNDS_URL}/{sounds.CHIME}")
-    assert response.status == 200 and response.content_type == "audio/wav"
-    assert (await response.read()) == sounds.chime_wav()
-    response = await signed.get(f"{sounds.SOUNDS_URL}/halloween-owl.mp3")
-    assert response.status == 200 and response.content_type == "audio/mpeg"
-    # Only the sounds' own names: no other file in or out of the folder
-    # (Home Assistant's own filter turns a path that climbs out away first: 400)
-    for name in ("..%2Fmanifest.json", "nope.mp3", "chime.mp3x"):
-        status = (await signed.get(f"{sounds.SOUNDS_URL}/{name}")).status
-        assert status in (400, 404)

@@ -94,3 +94,23 @@ async def test_a_whole_recording_is_kept(
     url = (await response.json())["url"]
     fetched = await (await hass_client_no_auth()).get(url)
     assert len(await fetched.read()) == len(recording)
+
+
+def test_a_clip_gone_mid_sweep_doesnt_stop_it(tmp_path: Path, monkeypatch) -> None:
+    """One deleted while the sweep runs (a stat that finds nothing) is passed
+    over; the rest are still swept."""
+    gone = tmp_path / f"{'a' * 32}.wav"
+    old = tmp_path / f"{'b' * 32}.mp3"
+    for clip in (gone, old):
+        clip.write_bytes(b"x")
+    os.utime(old, (0, 0))
+    real = Path.stat
+
+    def stat(self, *args, **kwargs):
+        if self == gone:
+            raise FileNotFoundError(self)
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", stat)
+    assert clips.sweep(tmp_path, clips.CLIP_MAX_AGE, now=time.time()) == 1
+    assert not old.exists()
