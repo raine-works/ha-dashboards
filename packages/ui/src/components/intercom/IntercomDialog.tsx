@@ -9,9 +9,11 @@ import { Bell, Printer, Smartphone, Speaker, Tv, Volume2 } from 'lucide-react';
 import type React from 'preact/compat';
 import { useEffect, useState } from 'preact/compat';
 import { useHassApi, useHassReady, useHassSelector } from '../../context/HassContext';
+import { useHouseConfig } from '../../context/HouseConfig';
 import { withHolidayCategory } from '../../lib/holidayMessages';
 import {
 	ANNOUNCEMENT_PRESETS,
+	AnnouncementSkipped,
 	type BroadcastOptions,
 	broadcastRecording,
 	broadcastText,
@@ -23,7 +25,6 @@ import {
 import { readStoredJson, writeStored } from '../../lib/storage';
 import { discoverTvs, TVS_WATCH } from '../../lib/tv';
 import { MessageComposer } from '../audio/MessageComposer';
-import { withHolidayChime } from '../holiday/holidaySounds';
 import { useHoliday } from '../holiday/useHoliday';
 import { SectionGroup } from '../layout/Section';
 import { usePrinter } from '../printer/usePrinter';
@@ -119,16 +120,26 @@ export const IntercomDialog: React.FC<IntercomDialogProps> = ({ isOpen, onClose 
 	const printer = usePrinter();
 	const mode = settings.mode === 'notes' && !printer ? 'speakers' : settings.mode;
 
-	const speakers = useHassSelector((hass) => (isOpen && hass ? discoverIntercomSpeakers(hass.states, hass) : []), {
-		watch: ['media_player'],
-	});
+	// The speakers and TVs the house picked in the integration's settings (none = every one)
+	const { messageSpeakers, messageTvs } = useHouseConfig();
+	const speakers = useHassSelector(
+		(hass) => (isOpen && hass ? discoverIntercomSpeakers(hass.states, hass, messageSpeakers) : []),
+		{ watch: ['media_player'] },
+	);
 	// A speaker playing its TV's sound sits announcements out: one would cut into whatever's on
 	const availableIds = speakers.filter((s) => s.available && !s.tvAudio).map((s) => s.entityId);
-	// Ignore remembered speakers that have since gone away, offline or over to the TV
+	// Sent to: the remembered speakers that are there now. The remembered list itself keeps one
+	// that's offline for a moment, so it's picked again when it's back
 	const selected = settings.speakers.filter((id) => availableIds.includes(id));
 
 	// The TVs (Raineworks TV): only one that's on can be picked, since a TV asleep would wake to say it
-	const tvs = useHassSelector((hass) => (isOpen && hass ? discoverTvs(hass.states, hass) : []), { watch: TVS_WATCH });
+	const tvs = useHassSelector(
+		(hass) =>
+			isOpen && hass
+				? discoverTvs(hass.states, hass).filter((tv) => !messageTvs?.length || messageTvs.includes(tv.entityId))
+				: [],
+		{ watch: TVS_WATCH },
+	);
 	const tvsOn = tvs.filter((tv) => tv.state === 'on').map((tv) => tv.entityId);
 	const selectedTvs = settings.tvs.filter((id) => tvsOn.includes(id));
 	// The picked TVs that only show it ("Text only"): a picked speaker in their room says it
@@ -136,23 +147,22 @@ export const IntercomDialog: React.FC<IntercomDialogProps> = ({ isOpen, onClose 
 	const textOnlyTvs = useHassSelector((hass) => (isOpen && hass ? tvRouting(hass, selectedTvs, selected).show : []), {
 		watch: TVS_WATCH,
 	});
-	// TVs keep their own volume (a message never louder than what's on): the slider is the speakers'
+	// TVs keep their own volume (a message never louder than what's on): the slider is the speakers'.
+	// Only TVs that speak it: one that just shows the text has no volume to keep
+	const speakingTvs = selectedTvs.filter((id) => !textOnlyTvs.includes(id));
 	const volumeNote =
-		selectedTvs.length === 0
+		speakingTvs.length === 0
 			? undefined
 			: selected.length === 0
 				? 'TVs speak at their own volume'
 				: 'Speakers only: TVs keep their own volume';
 
 	const update = (patch: Partial<IntercomSettings>) => setSettings((prev) => ({ ...prev, ...patch }));
-	const toggleTv = (entityId: string) =>
-		update({
-			tvs: selectedTvs.includes(entityId) ? selectedTvs.filter((id) => id !== entityId) : [...selectedTvs, entityId],
-		});
-	const toggleSpeaker = (entityId: string) =>
-		update({
-			speakers: selected.includes(entityId) ? selected.filter((id) => id !== entityId) : [...selected, entityId],
-		});
+	// Toggled in the remembered lists, so a speaker or TV away for a moment stays picked
+	const toggle = (list: string[], entityId: string) =>
+		list.includes(entityId) ? list.filter((id) => id !== entityId) : [...list, entityId];
+	const toggleTv = (entityId: string) => update({ tvs: toggle(settings.tvs, entityId) });
+	const toggleSpeaker = (entityId: string) => update({ speakers: toggle(settings.speakers, entityId) });
 
 	const nameOf = (id: string) =>
 		speakers.find((s) => s.entityId === id)?.name ?? tvs.find((tv) => tv.entityId === id)?.name ?? id;
@@ -180,7 +190,10 @@ export const IntercomDialog: React.FC<IntercomDialogProps> = ({ isOpen, onClose 
 			.then(() => setStatus({ text: `Announcement sent to ${targetLabel}` }))
 			.catch((err) => {
 				console.error('Failed to broadcast announcement:', err);
-				setStatus({ text: `Couldn't play the announcement on ${targetLabel}`, isError: true });
+				// Skipped (quiet hours, nothing that can play it): why; else that it failed
+				const text =
+					err instanceof AnnouncementSkipped ? err.message : `Couldn't play the announcement on ${targetLabel}`;
+				setStatus({ text, isError: true });
 				// Put a failed message back to try again, unless something new was typed meanwhile
 				if (typed) setMessage((current) => current || trimmed);
 			})
@@ -199,7 +212,7 @@ export const IntercomDialog: React.FC<IntercomDialogProps> = ({ isOpen, onClose 
 							? 'Send a message to household phones'
 							: mode === 'notes' && printer
 								? `Print a note on the ${printer.printer.name}`
-								: selected.length > 0
+								: !blockedReason
 									? `Broadcasting to ${targetLabel}`
 									: 'Choose which speakers and TVs to broadcast to'}
 					</DialogDescription>
@@ -249,10 +262,20 @@ export const IntercomDialog: React.FC<IntercomDialogProps> = ({ isOpen, onClose 
 									actions={
 										speakers.length > 1 && (
 											<>
-												<Button variant="ghost" size="sm" onClick={() => update({ speakers: availableIds })}>
+												<Button
+													variant="ghost"
+													size="sm"
+													aria-label="All speakers"
+													onClick={() => update({ speakers: availableIds })}
+												>
 													All
 												</Button>
-												<Button variant="ghost" size="sm" onClick={() => update({ speakers: [] })}>
+												<Button
+													variant="ghost"
+													size="sm"
+													aria-label="No speakers"
+													onClick={() => update({ speakers: [] })}
+												>
 													None
 												</Button>
 											</>
@@ -292,12 +315,13 @@ export const IntercomDialog: React.FC<IntercomDialogProps> = ({ isOpen, onClose 
 													<Button
 														variant="ghost"
 														size="sm"
+														aria-label="All TVs"
 														onClick={() => update({ tvs: tvsOn })}
 														disabled={tvsOn.length === 0}
 													>
 														All
 													</Button>
-													<Button variant="ghost" size="sm" onClick={() => update({ tvs: [] })}>
+													<Button variant="ghost" size="sm" aria-label="No TVs" onClick={() => update({ tvs: [] })}>
 														None
 													</Button>
 												</>
@@ -402,16 +426,7 @@ export const IntercomDialog: React.FC<IntercomDialogProps> = ({ isOpen, onClose 
 									onSendRecording={async (recording) => {
 										const hass = getHass();
 										if (!hass) throw new Error('Home Assistant connection not ready');
-										// In a holiday's days its sound is the chime, spliced in front of the recording
-										const chimed = options.chime
-											? await withHolidayChime(recording.samples, recording.sampleRate)
-											: null;
-										await broadcastRecording(
-											hass,
-											chimed ?? recording.samples,
-											recording.sampleRate,
-											chimed ? { ...options, chime: false } : options,
-										);
+										await broadcastRecording(hass, recording.samples, recording.sampleRate, options);
 									}}
 								/>
 							</div>

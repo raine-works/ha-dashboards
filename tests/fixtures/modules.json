@@ -374,7 +374,7 @@
 				"pets": "missing",
 				"music": "on",
 				"tvs": "missing",
-				"messages": "on",
+				"messages": "missing",
 				"printer": "missing",
 				"laundry": "missing",
 				"energy": "on",
@@ -629,6 +629,8 @@
 					"fallback": "tts.google"
 				},
 				"birthday_calendar": "calendar.birthdays",
+				"message_speakers": ["media_player.kitchen", " media_player.den "],
+				"message_tvs": ["media_player.den_tv"],
 				"bedtime_routines": {
 					"switch.den_bedtime": {
 						"zone": "Den",
@@ -680,6 +682,8 @@
 					"fallback": "tts.google"
 				},
 				"birthdayCalendar": "calendar.birthdays",
+				"messageSpeakers": ["media_player.kitchen", "media_player.den"],
+				"messageTvs": ["media_player.den_tv"],
 				"bedtimeRoutines": {
 					"switch.den_bedtime": {
 						"zone": "Den",
@@ -703,7 +707,9 @@
 					"laundry",
 					"guest_wifi_qr",
 					"tts",
-					"birthday_calendar"
+					"birthday_calendar",
+					"message_speakers",
+					"message_tvs"
 				],
 				"ignored": ["thermostats", "live_inputs", "bedtime_routines", "modules"]
 			}
@@ -720,6 +726,8 @@
 				"tts": { "streaming": "yes", "engine": "tts." },
 				"bedtime_routines": ["switch.den_bedtime"],
 				"modules": ["holidays"],
+				"message_speakers": ["media_player.kitchen", "light.kitchen"],
+				"message_tvs": "media_player.den_tv",
 				"unknown_setting": true,
 				"nothing": null
 			},
@@ -728,6 +736,7 @@
 				"laundry": {},
 				"liveInputs": [],
 				"tts": { "streaming": false },
+				"messageSpeakers": ["media_player.kitchen"],
 				"bedtimeRoutines": {},
 				"modules": {}
 			},
@@ -743,6 +752,8 @@
 					"tts",
 					"bedtime_routines",
 					"modules",
+					"message_speakers",
+					"message_tvs",
 					"unknown_setting"
 				]
 			}

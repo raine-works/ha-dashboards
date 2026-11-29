@@ -95,14 +95,18 @@ const states = (hass: ModuleHass) => hass.states as Record<string, HassEntity>;
 const registries = (hass: ModuleHass) => ({ entities: hass.entities, devices: hass.devices, areas: hass.areas });
 
 /**
- * Whether there's a speaker to announce on: a `media_player` that isn't a TV (its device class, or
- * Raineworks TV's) and isn't hidden.
+ * Whether there's a speaker to announce on: a `media_player` that plays announcements
+ * (`MEDIA_ANNOUNCE`), isn't a TV (its device class, or Raineworks TV's) and isn't hidden.
  */
+/** `MediaPlayerEntityFeature.MEDIA_ANNOUNCE`. */
+const MEDIA_ANNOUNCE = 1048576;
+
 function hasSpeaker(hass: ModuleContext['hass']): boolean {
 	return Object.values(hass.states).some(
 		(s) =>
 			!!s &&
 			s.entity_id.startsWith('media_player.') &&
+			(Number(s.attributes?.supported_features) & MEDIA_ANNOUNCE) !== 0 &&
 			s.attributes?.device_class !== 'tv' &&
 			hass.entities?.[s.entity_id]?.platform !== 'googletv' &&
 			!hass.entities?.[s.entity_id]?.hidden,
@@ -260,7 +264,7 @@ export const MODULES: readonly DashboardModule[] = [
 		id: 'messages',
 		name: 'Messages',
 		description: 'Announce on the speakers (typed or recorded), message phones, print notes',
-		needs: 'A speaker (any media player but a TV), or script.notify_people for phones, or a receipt printer',
+		needs: 'A speaker that plays announcements, or script.notify_people for phones, or a receipt printer',
 		watch: ['media_player'],
 		detect: (ctx) =>
 			hasSpeaker(ctx.hass) ||

@@ -55,6 +55,8 @@
 					"guest_wifi_qr": "Guest Wi-Fi QR code",
 					"birthday_calendar": "Birthdays calendar",
 					"announce_speakers": "Announcement speakers",
+					"message_speakers": "Messages speakers",
+					"message_tvs": "Messages TVs",
 					"quiet_start": "Quiet from",
 					"quiet_end": "Quiet until",
 					"home_path": "Home dashboard"
@@ -72,7 +74,9 @@
 					"announce_speakers": "Where an announcement plays when none are named; else the announcing speaker.",
 					"quiet_start": "Automated announcements stay silent from this time (10 PM if empty), and while bedtime is on.",
 					"quiet_end": "…until this time (7 AM if empty). A person's own announcements (the intercom, the timer) always play.",
-					"home_path": "The Home dashboard's path (/dashboard-home/home): to-do pushes open their item there."
+					"home_path": "The Home dashboard's path (/dashboard-home/home): to-do pushes open their item there.",
+					"message_speakers": "The speakers the Messages dialog offers. Only speakers that play announcements can be picked. Empty offers every one.",
+					"message_tvs": "The TVs the Messages dialog offers. Empty offers every Raineworks TV."
 				}
 			},
 			"chimes": {

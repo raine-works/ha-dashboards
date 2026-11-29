@@ -32,6 +32,8 @@ What the dashboards can't find on their own. A dashboard card's own `house` opti
 | Guest Wi-Fi QR code | `guest_wifi_qr` | An image with the guest network's QR code (UniFi's), shown on the wall panels. |
 | Birthdays calendar | `birthday_calendar` | Else the calendar named Birthdays. |
 | Announcement speakers | `announce_speakers` | Where an announcement plays when none are named; else the announcing speaker. |
+| Messages speakers | `message_speakers` | The speakers the Messages dialog offers. Only speakers that play announcements can be picked. Empty offers every one. |
+| Messages TVs | `message_tvs` | The TVs the Messages dialog offers. Empty offers every Raineworks TV. |
 | Quiet from | `quiet_start` | Automated announcements stay silent from this time (10 PM if empty), and while bedtime is on. |
 | Quiet until | `quiet_end` | …until this time (7 AM if empty). A person's own announcements (the intercom, the timer) always play. |
 | Home dashboard | `home_path` | The Home dashboard's path (/dashboard-home/home): to-do pushes open their item there. |

@@ -184,6 +184,8 @@ const SETTINGS: unknown[] = [
 		],
 		tts: { engine: 'tts.grok', voice: ' eve ', streaming: true, fallback: 'tts.google' },
 		birthday_calendar: 'calendar.birthdays',
+		message_speakers: ['media_player.kitchen', ' media_player.den '],
+		message_tvs: ['media_player.den_tv'],
 		bedtime_routines: {
 			'switch.den_bedtime': {
 				zone: 'Den',
@@ -210,6 +212,8 @@ const SETTINGS: unknown[] = [
 		tts: { streaming: 'yes', engine: 'tts.' },
 		bedtime_routines: ['switch.den_bedtime'],
 		modules: ['holidays'],
+		message_speakers: ['media_player.kitchen', 'light.kitchen'],
+		message_tvs: 'media_player.den_tv',
 		unknown_setting: true,
 		nothing: null,
 	},

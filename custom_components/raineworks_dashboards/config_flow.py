@@ -211,6 +211,8 @@ class DashboardsOptionsFlow(OptionsFlow):
             )
             house["thermostats"] = user_input.get("thermostats") or None
             house["announce_speakers"] = user_input.get("announce_speakers") or None
+            for key in ("message_speakers", "message_tvs"):
+                house[key] = user_input.get(key) or None
             house["home_path"] = (user_input.get("home_path") or "").strip() or None
             for key in ("quiet_start", "quiet_end"):
                 house[key] = user_input.get(key) or None
@@ -245,6 +247,30 @@ class DashboardsOptionsFlow(OptionsFlow):
                 "media_player",
                 house.get("announce_speakers"),
                 multiple=True,
+            ),
+            # Which the Messages dialog offers: only players that announce, and
+            # Raineworks TV's TVs (none = every one)
+            vol.Optional(
+                "message_speakers",
+                description=_suggested(house.get("message_speakers")),
+            ): EntitySelector(
+                EntitySelectorConfig(
+                    filter={
+                        "domain": "media_player",
+                        "supported_features": [
+                            "media_player.MediaPlayerEntityFeature.MEDIA_ANNOUNCE"
+                        ],
+                    },
+                    multiple=True,
+                )
+            ),
+            vol.Optional(
+                "message_tvs", description=_suggested(house.get("message_tvs"))
+            ): EntitySelector(
+                EntitySelectorConfig(
+                    filter={"domain": "media_player", "integration": "googletv"},
+                    multiple=True,
+                )
             ),
             vol.Optional(
                 "quiet_start", description=_suggested(house.get("quiet_start"))
