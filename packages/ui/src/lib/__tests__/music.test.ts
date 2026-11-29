@@ -531,6 +531,12 @@ describe('media kinds and podcasts', () => {
 		expect(
 			mediaKindOf('builtin://track/https://ha.example.com/local/daily_brief/daily-brief-2026-10-20-a470b64daa6c.mp3'),
 		).toBe('brief');
+		// Recorded by the integration's record_speech (served by it, not /local)
+		expect(
+			mediaKindOf(
+				'builtin://track/https://ha.example.com/api/raineworks_dashboards/speech/daily-brief-2026-11-29-c2c20add0ea5.mp3',
+			),
+		).toBe('brief');
 	});
 
 	it('knows what a speaker plays, for its placeholder', () => {

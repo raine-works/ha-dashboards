@@ -433,15 +433,16 @@ export type MediaKind = 'music' | 'radio' | 'podcast' | 'brief';
 
 /**
  * Where the daily brief's recording (`script.daily_brief_audio`) and the scripture's
- * (`script.daily_scripture_audio`) are served from; Music Assistant plays them as
- * `builtin://track/<url>`.
+ * (`script.daily_scripture_audio`) are served from: the integration's `record_speech` recordings,
+ * else their old folder (`/local/daily_brief/`, where one still queued in Music Assistant plays
+ * from). Music Assistant plays them as `builtin://track/<url>`.
  */
-export const DAILY_BRIEF_AUDIO_PATH = '/local/daily_brief/';
+export const DAILY_BRIEF_AUDIO_PATHS = ['/api/raineworks_dashboards/speech/', '/local/daily_brief/'] as const;
 
 /** The kind of a media type or URI (`library://radio/1`, `spotify--x://podcast_episode/…`). */
 export function mediaKindOf(typeOrUri: string | undefined): MediaKind {
 	if (!typeOrUri) return 'music';
-	if (typeOrUri.includes(DAILY_BRIEF_AUDIO_PATH)) return 'brief';
+	if (DAILY_BRIEF_AUDIO_PATHS.some((path) => typeOrUri.includes(path))) return 'brief';
 	if (typeOrUri === 'radio' || typeOrUri.includes('://radio/')) return 'radio';
 	if (typeOrUri === 'podcast' || typeOrUri === 'podcast_episode' || typeOrUri.includes('://podcast')) return 'podcast';
 	return 'music';
