@@ -23,7 +23,7 @@ Speaks a message in the house's voice, or plays a voice clip, on Music Assistant
 | Field | Required | Default | What it is |
 | :--- | :--- | :--- | :--- |
 | `message` |  |  | What to say (this or a URL). |
-| `url` |  |  | A clip to play instead of a message (a recorded voice message), after Music Assistant's chime when Chime is on. |
+| `url` |  |  | A clip to play instead of a message (a recorded voice message), after the chime when Chime is on. |
 | `speakers` |  |  | Speakers by entity id or name; the House options' announcement speakers when empty (none when TVs are named). |
 | `volume` |  | `75` | The announcement's volume. |
 | `chime` |  | `true` | Play a chime before it. |

@@ -152,7 +152,7 @@
 				},
 				"url": {
 					"name": "URL",
-					"description": "A clip to play instead of a message (a recorded voice message), after Music Assistant's chime when Chime is on."
+					"description": "A clip to play instead of a message (a recorded voice message), after the chime when Chime is on."
 				},
 				"speakers": {
 					"name": "Speakers",

@@ -131,9 +131,10 @@ async def test_every_speaker_and_the_tvs(
     }
     assert house["spoken"] == ["Dinner is ready"]
     played = house["announce"][0].data
-    assert played["url"] == SPEECH and "pre_announce_url" not in played
-    # Music Assistant's own chime on the speakers
+    assert played["url"] == SPEECH
+    # The integration's chime on the speakers too, in place of Music Assistant's
     assert played["use_pre_announce"] is True and played["announce_volume"] == 75
+    assert played["pre_announce_url"] == "https://ha.example/sounds/chime.wav"
     # The TV plays the integration's chime, then the message, as announcements
     assert [c.data["media_content_id"] for c in house["tv"]] == [
         "https://ha.example/sounds/chime.wav",
