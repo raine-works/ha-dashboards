@@ -3,6 +3,7 @@
 	"name": "Raineworks Dashboards",
 	"after_dependencies": [
 		"escpos_printer",
+		"ffmpeg",
 		"media_source",
 		"music_assistant",
 		"person",

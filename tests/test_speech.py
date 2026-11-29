@@ -1,0 +1,147 @@
+"""Speech recorded to one file: its segments, the join, the older files removed."""
+
+from pathlib import Path
+import shutil
+
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+import pytest
+import voluptuous as vol
+
+from custom_components.raineworks_dashboards import sounds, speech
+from custom_components.raineworks_dashboards.speech import segments
+
+HOUSE = {"house": {"tts": {"engine": "tts.house", "voice": "eve"}}}
+HAS_FFMPEG = shutil.which("ffmpeg") is not None
+
+
+def test_segments_keep_whole_sentences_under_the_limit() -> None:
+    text = "One. Two is longer!\n\nThree; four?\nFive"
+    # A sentence too long for one segment splits between words, then fills up
+    assert segments(text, limit=12) == [
+        "One. Two is",
+        "longer!",
+        "Three; four?",
+        "Five",
+    ]
+    # A paragraph each where it fits
+    assert segments(text) == ["One. Two is longer!", "Three; four?", "Five"]
+    assert segments("   \n  ") == []
+    long = "word " * 200
+    assert all(len(part) <= 450 for part in segments(long))
+    assert " ".join(segments(long)) == long.strip()
+
+
+def test_join_command_pads_all_but_the_last_and_tags() -> None:
+    args = speech.join_command(
+        "ffmpeg",
+        [Path("a.mp3"), Path("b.wav")],
+        Path("out.mp3"),
+        "Daily Brief",
+        "Monday",
+    )
+    graph = args[args.index("-filter_complex") + 1]
+    assert graph.count("apad") == 1 and "concat=n=2" in graph
+    assert args[-5:-3] == ["-metadata", "title=Daily Brief"]
+    assert args[-1] == "out.mp3"
+
+
+def test_duration_from_ffmpegs_last_progress_line() -> None:
+    log = "size= 1kB time=00:00:01.00 bitrate=\nsize= 9kB time=00:01:02.50 bitrate="
+    assert speech.duration_of(log) == 62.5
+    assert speech.duration_of("no progress") is None
+
+
+@pytest.fixture
+def recorded(hass: HomeAssistant, monkeypatch, tmp_path) -> list[str]:
+    """The speech stubbed (a short WAV per segment), the folder in tmp_path."""
+    said: list[str] = []
+    hass.states.async_set("tts.house", "unknown")
+
+    async def speak(self, text, engine, options):
+        assert engine == "tts.house" and options == {"voice": "eve"}
+        said.append(text)
+        return "wav", sounds.chime_wav()
+
+    monkeypatch.setattr(speech.Recorder, "speak", speak)
+    monkeypatch.setattr(speech, "speech_dir", lambda hass: tmp_path)
+    monkeypatch.setattr(speech, "_ffmpeg", lambda hass: "ffmpeg")
+    return said
+
+
+async def record(hass: HomeAssistant, **data):
+    return await hass.services.async_call(
+        "raineworks_dashboards",
+        "record_speech",
+        {"message": "Good morning. It's sunny.", "name": "daily-brief", **data},
+        blocking=True,
+        return_response=True,
+    )
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="needs ffmpeg")
+async def test_records_one_file_and_answers_it_again(
+    hass: HomeAssistant, recorded, setup, tmp_path
+) -> None:
+    await setup(HOUSE)
+    first = await record(hass, title="Daily Brief", artist="Monday")
+    assert first["cached"] is False and first["segments"] == 1
+    assert speech.file_pattern("daily-brief").match(first["file"])
+    assert first["url"].endswith(f"/local/raineworks_dashboards/speech/{first['file']}")
+    assert (tmp_path / first["file"]).stat().st_size > 1000
+    assert first["duration"] and first["duration"] > 1
+    # The same text again: the same file, measured, not spoken again
+    again = await record(hass, title="Daily Brief", artist="Monday")
+    assert again["cached"] is True and again["file"] == first["file"]
+    assert again["duration"] == pytest.approx(first["duration"], abs=0.2)
+    assert len(recorded) == 1
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="needs ffmpeg")
+async def test_joins_segments_and_keeps_only_the_latest(
+    hass: HomeAssistant, recorded, setup, tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(speech, "SEGMENT_MAX", 10)
+    (tmp_path / "daily-brief-2026-01-01-0123456789ab.mp3").write_bytes(b"old")
+    (tmp_path / "daily-scripture-2026-01-01-0123456789ab.mp3").write_bytes(b"other")
+    (tmp_path / "notes.txt").write_bytes(b"not ours")
+    await setup(HOUSE)
+    monkeypatch.setattr(
+        speech, "segments", lambda text, limit=10: ["Good morning.", "It's sunny."]
+    )
+    response = await record(hass)
+    assert recorded == ["Good morning.", "It's sunny."]
+    # Two chimes and a pause: longer than one
+    assert response["duration"] > 2.5
+    names = sorted(p.name for p in tmp_path.iterdir())
+    assert names == sorted(
+        [response["file"], "daily-scripture-2026-01-01-0123456789ab.mp3", "notes.txt"]
+    )
+
+
+async def test_a_failed_segment_says_so_and_keeps_nothing(
+    hass: HomeAssistant, recorded, setup, tmp_path, monkeypatch
+) -> None:
+    async def speak(self, text, engine, options):
+        raise HomeAssistantError("the engine is down")
+
+    monkeypatch.setattr(speech.Recorder, "speak", speak)
+    await setup(HOUSE)
+    with pytest.raises(HomeAssistantError, match="engine is down"):
+        await record(hass)
+    assert list(tmp_path.iterdir()) == []
+
+
+async def test_a_name_that_could_leave_the_folder_is_refused(
+    hass: HomeAssistant, recorded, setup
+) -> None:
+    await setup(HOUSE)
+    for name in ("../config", "Daily", "a/b", ""):
+        with pytest.raises(vol.Invalid):
+            await record(hass, name=name)
+
+
+async def test_nothing_to_say(hass: HomeAssistant, recorded, setup) -> None:
+    await setup(HOUSE)
+    with pytest.raises(HomeAssistantError, match="Nothing to say"):
+        await record(hass, message="   ")

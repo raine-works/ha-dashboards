@@ -196,6 +196,36 @@
 				}
 			}
 		},
+		"record_speech": {
+			"name": "Record speech",
+			"description": "Speaks a long text in the house's voice into one MP3 (in segments of whole sentences, joined with a short pause between, tagged with a title and artist) in /config/www/raineworks_dashboards/speech, and answers its URL and duration. The same text asked for again the same day answers the file it made.",
+			"fields": {
+				"message": {
+					"name": "Message",
+					"description": "What to say; any length."
+				},
+				"name": {
+					"name": "Name",
+					"description": "The recording's name (lowercase letters, digits and dashes), the start of its file name: <name>-<date>-<hash>.mp3."
+				},
+				"title": {
+					"name": "Title",
+					"description": "Its title tag, which the music player shows."
+				},
+				"artist": {
+					"name": "Artist",
+					"description": "Its artist tag (a date, say), which the music player shows under the title."
+				},
+				"keep_latest": {
+					"name": "Keep only the latest",
+					"description": "Remove this name's older recordings."
+				},
+				"force": {
+					"name": "Record again",
+					"description": "Record it even when today's recording of the same text is there."
+				}
+			}
+		},
 		"reload_panels": {
 			"name": "Reload wall panels",
 			"description": "Presses every wall panel's reload, so each loads its dashboard again (a new version, after a deploy)."
