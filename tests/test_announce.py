@@ -102,13 +102,12 @@ def test_the_holidays_chime(monkeypatch) -> None:
     assert chime_path("no-such-sound", False, at(12), SOUNDS) is None
 
 
-async def test_one_per_group_and_the_tvs(
+async def test_every_speaker_and_the_tvs(
     hass: HomeAssistant, house, setup, freezer: FrozenDateTimeFactory
 ) -> None:
     freezer.move_to(at(12))
     await setup(HOUSE)
     response = await say(hass)
-    # The Library follows the Kitchen: the Kitchen leads, and says it once for both
     assert response == {
         "speakers": ["media_player.kitchen", "media_player.ensuite"],
         "tvs": ["media_player.den_tv"],
@@ -120,6 +119,25 @@ async def test_one_per_group_and_the_tvs(
     assert played["url"] == "https://ha.example/chime/abc.mp3"
     assert played["use_pre_announce"] is True and played["announce_volume"] == 75
     assert house["tv"][0].data["announce"] is True
+
+
+async def test_a_groups_member_gets_it_too(
+    hass: HomeAssistant, house, setup, freezer: FrozenDateTimeFactory
+) -> None:
+    """The Library follows the Kitchen: sent only to the Kitchen, a Sonos played it
+    there alone (a native announcement is that speaker's), so the Library is sent it."""
+    freezer.move_to(at(12))
+    await setup(HOUSE)
+    response = await say(
+        hass,
+        speakers=["media_player.library", "media_player.kitchen", "Library"],
+        tvs=False,
+    )
+    assert response["speakers"] == ["media_player.library", "media_player.kitchen"]
+    assert house["announce"][0].data["entity_id"] == [
+        "media_player.library",
+        "media_player.kitchen",
+    ]
 
 
 async def test_speakers_by_name_and_without_the_tvs(

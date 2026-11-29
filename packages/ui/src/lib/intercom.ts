@@ -28,7 +28,7 @@ export interface IntercomSpeaker {
 
 /** Where an announcement goes and how it sounds. */
 export interface BroadcastOptions {
-	/** The speakers' `media_player` entity ids (a group's members collapse to its leader). */
+	/** The speakers' `media_player` entity ids, each sent the announcement (grouped or not). */
 	speakers: string[];
 	/**
 	 * TVs to say it on too (Raineworks TV's `media_player`s): spoken over whatever's on, the show
@@ -130,18 +130,13 @@ async function stageRecording(hass: HomeAssistant, wav: Blob): Promise<string> {
 }
 
 /**
- * The speakers an announcement goes to, one per Music Assistant group (its leader, first of
- * `group_members`): an announcement sent to a group's member plays on the whole group, so each
- * member picked played it again. Speakers not in a group stay as they are.
+ * The speakers an announcement goes to: every one picked, once each, grouped or not. Music
+ * Assistant plays an announcement on the player it's sent to, and a native one (a Sonos audio
+ * clip) on that speaker alone, so sending it to a group's leader only left the rest of the group
+ * silent. Members of one group play it one after another (Music Assistant locks the group).
  */
-export function announceTargets(states: Record<string, HassEntity | undefined>, speakers: string[]): string[] {
-	const targets: string[] = [];
-	for (const speaker of speakers) {
-		const members = states[speaker]?.attributes.group_members;
-		const leader = Array.isArray(members) && members.length > 1 ? String(members[0]) : speaker;
-		if (!targets.includes(leader)) targets.push(leader);
-	}
-	return targets;
+export function announceTargets(_states: Record<string, HassEntity | undefined>, speakers: string[]): string[] {
+	return [...new Set(speakers)];
 }
 
 /**

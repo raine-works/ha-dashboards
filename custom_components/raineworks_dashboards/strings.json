@@ -144,7 +144,7 @@
 	"services": {
 		"announce": {
 			"name": "Announce",
-			"description": "Speaks a message in the house's voice on Music Assistant speakers (each group once, through its leader) and on every TV that's on, after a chime (in a holiday's days, the holiday's sound). Skipped during quiet hours and bedtime unless told otherwise.",
+			"description": "Speaks a message in the house's voice on Music Assistant speakers (every one asked for, grouped or not) and on every TV that's on, after a chime (in a holiday's days, the holiday's sound). Skipped during quiet hours and bedtime unless told otherwise.",
 			"fields": {
 				"message": {
 					"name": "Message",

@@ -18,7 +18,7 @@ Adds an item to a to-do list, for a household member (an 'Assigned to' line in i
 
 ## `raineworks_dashboards.announce`
 
-Speaks a message in the house's voice on Music Assistant speakers (each group once, through its leader) and on every TV that's on, after a chime (in a holiday's days, the holiday's sound). Skipped during quiet hours and bedtime unless told otherwise.
+Speaks a message in the house's voice on Music Assistant speakers (every one asked for, grouped or not) and on every TV that's on, after a chime (in a holiday's days, the holiday's sound). Skipped during quiet hours and bedtime unless told otherwise.
 
 | Field | Required | Default | What it is |
 | :--- | :--- | :--- | :--- |
