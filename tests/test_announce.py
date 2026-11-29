@@ -263,7 +263,7 @@ async def test_the_holidays_sound_is_the_chime(
     await setup(HOUSE)
     response = await say(hass, tvs=False)
     assert response["chime"] == "halloween-owl"
-    assert house["audio"]["asked"][0]["sound"] == "halloween-owl.mp3"
+    assert house["audio"]["asked"][0]["sound"] == SOUNDS / "halloween-owl.mp3"
 
 
 async def test_in_the_background(
@@ -676,7 +676,7 @@ async def test_the_chime_and_the_message_are_one_file(
     alone, short = await announcer.message_audio(data(chime=False), None)
     assert short and short < length
     # A holiday's sound in place of the chime
-    _, owl = await announcer.message_audio(data(), "halloween-owl.mp3")
+    _, owl = await announcer.message_audio(data(), SOUNDS / "halloween-owl.mp3")
     assert owl and owl != length
     assert joining["said"] == ["Hello"] * 3
 

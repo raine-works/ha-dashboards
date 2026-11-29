@@ -52,6 +52,7 @@ from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 from . import speech
+from .chimes import chime_path, house_chime
 from .clips import CLIP_NAME, CLIPS_URL, SIGNED_FOR, clips_dir
 from .const import CONF_BEDTIME_ENTITY, CONF_BEDTIME_ROOMS, CONF_HOUSE, DOMAIN
 from .holidays import HOLIDAY_SOUNDS, active_holiday
@@ -306,6 +307,20 @@ class Announcer:
         except NoURLAvailableError:
             return None
 
+    def chime(self, data: dict[str, Any], now: datetime) -> Path | None:
+        """The chime's file: the one asked for (an uploaded chime or one of the
+        integration's sounds), else the holiday's, else the house's uploaded
+        chime; None for the integration's own (or no chime at all)."""
+        if not data["chime"]:
+            return None
+        asked = chime_path(self.hass, data.get("chime_sound"))
+        if asked:
+            return asked
+        sound = chime_sound(data.get("chime_sound"), data["holiday_chime"], now)
+        if sound:
+            return SOUNDS / sound
+        return house_chime(self.hass, self.options)
+
     async def _speech_audio(self, message: str, cache: bool) -> tuple[str, bytes]:
         """The message in the house's voice (extension, bytes)."""
         engine, options = self.voice()
@@ -345,11 +360,12 @@ class Announcer:
         return ext, data
 
     async def message_audio(
-        self, data: dict[str, Any], sound: str | None
+        self, data: dict[str, Any], sound: Path | None
     ) -> tuple[str, float | None] | None:
-        """The chime and the message as one file in the clips folder: its
-        absolute signed URL and length. None when it can't be made (no
-        ffmpeg, the speech failed); the caller plays the message alone."""
+        """The chime (`sound`'s file, else the integration's own) and the
+        message as one file in the clips folder: its absolute signed URL and
+        length. None when it can't be made (no ffmpeg, the speech failed); the
+        caller plays the message alone."""
         try:
             said = (
                 await self._clip_audio(data["url"])
@@ -358,17 +374,15 @@ class Announcer:
             )
             parts = [said]
             if data["chime"]:
-                chime = (
+                parts.insert(
+                    0,
                     (
-                        "mp3",
-                        await self.hass.async_add_executor_job(
-                            (SOUNDS / sound).read_bytes
-                        ),
+                        sound.suffix.lstrip(".") or "mp3",
+                        await self.hass.async_add_executor_job(sound.read_bytes),
                     )
                     if sound
-                    else ("wav", chime_wav())
+                    else ("wav", chime_wav()),
                 )
-                parts.insert(0, chime)
             name = f"{uuid.uuid4().hex}.mp3"
             duration = await speech.join(
                 speech._ffmpeg(self.hass),  # noqa: SLF001
@@ -645,12 +659,7 @@ class Announcer:
         )
         if not speakers and not tvs:
             return {"skipped": "no_speakers"}
-        # The chime: the holiday's sound (or the one asked for), else the usual
-        sound = (
-            chime_sound(data.get("chime_sound"), data["holiday_chime"], now)
-            if data["chime"]
-            else None
-        )
+        sound = self.chime(data, now)
         # The chime and the message, one file; the message alone if that fails
         made = await self.message_audio(data, sound)
         if made is not None:
@@ -732,7 +741,7 @@ class Announcer:
             "speakers": speakers,
             "synced": synced,
             "tvs": tvs,
-            "chime": Path(sound).stem if sound else None,
+            "chime": sound.stem if sound else None,
         }
 
 

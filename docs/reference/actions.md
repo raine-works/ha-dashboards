@@ -28,7 +28,7 @@ Speaks a message in the house's voice, or plays a voice clip, on the speakers (e
 | `volume` |  | `75` | The announcement's volume. |
 | `chime` |  | `true` | Play a chime before it. |
 | `holiday_chime` |  | `true` | In a holiday's days, its sound as the chime. |
-| `chime_sound` |  |  | One of the integration's sounds by name (birthday), instead of the usual chime. |
+| `chime_sound` |  |  | One of the integration's sounds (birthday) or an uploaded chime (its name in lowercase, dashes for spaces: doorbell-ding), instead of the house's chime. |
 | `quiet_hours` |  | `true` | Skip it during the House options' quiet hours and while bedtime is on (off for announcements a person starts). |
 | `tvs` |  | `true` | Also play it on the TVs: true for every TV that's on, false for none, or a list of TVs (those that are on). A TV keeps its own volume. |
 | `sync` |  | `true` | Play it in sync on the speakers that are idle and not grouped: they're grouped for the message (the chime and the message, as ordinary playback, with the group's repeat off) and split after, with each speaker's volume and repeat put back. Speakers playing something hear it on their own. |

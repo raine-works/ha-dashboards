@@ -17,6 +17,7 @@
 				"menu_options": {
 					"general": "General",
 					"house": "House",
+					"chimes": "Chimes",
 					"bedtime": "Bedtime",
 					"laundry": "Laundry"
 				}
@@ -74,6 +75,22 @@
 					"home_path": "The Home dashboard's path (/dashboard-home/home): to-do pushes open their item there."
 				}
 			},
+			"chimes": {
+				"title": "Chimes",
+				"description": "The sound before every message. Upload your own (any audio file; the first 10 seconds are kept) and it becomes the house's chime. In a holiday's days, the holiday's sound plays instead.",
+				"data": {
+					"chime": "House chime",
+					"upload": "Upload a chime",
+					"name": "Name",
+					"remove": "Remove"
+				},
+				"data_description": {
+					"chime": "Plays before every message, unless one asks for another.",
+					"upload": "An MP3, WAV, M4A or any audio file. It's converted to a short MP3.",
+					"name": "What it's called here (the file's name when empty).",
+					"remove": "Chimes to delete. A message that asks for one gets the house's chime instead."
+				}
+			},
 			"laundry": {
 				"title": "Laundry",
 				"description": "The washer's and dryer's sensors (SmartThings names them so). A machine with all three shows in the header while it runs.",
@@ -98,6 +115,11 @@
 					"bedtime_ends": "Every room's bedtime turns off then (and so Home Bedtime)."
 				}
 			}
+		},
+		"error": {
+			"not_audio": "That file isn't audio, or it couldn't be read.",
+			"too_big": "That file is too big for a chime (20 MB at most).",
+			"no_ffmpeg": "Chimes need ffmpeg, and Home Assistant has none."
 		}
 	},
 	"config_subentries": {
@@ -172,7 +194,7 @@
 				},
 				"chime_sound": {
 					"name": "Chime sound",
-					"description": "One of the integration's sounds by name (birthday), instead of the usual chime."
+					"description": "One of the integration's sounds (birthday) or an uploaded chime (its name in lowercase, dashes for spaces: doorbell-ding), instead of the house's chime."
 				},
 				"quiet_hours": {
 					"name": "Respect quiet hours",
