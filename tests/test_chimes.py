@@ -281,7 +281,15 @@ async def test_the_form_offers_ours_as_a_real_choice(
     assert field.default() == chimes.OURS
 
 
-async def test_an_upload_called_raineworks_gets_its_own_id(
-    hass: HomeAssistant,
-) -> None:
-    assert chimes.chime_id("Raineworks", {chimes.OURS}) == "raineworks-2"
+async def test_ours_is_never_an_uploads_id(hass: HomeAssistant, setup) -> None:
+    """A house that uploaded a chime called Raineworks (id raineworks) still has
+    two choices: picking the integration's saves no chime, theirs saves theirs."""
+    assert not chimes.CHIME_ID.match(chimes.OURS)
+    entry = await setup({chimes.CONF_CHIMES: {"raineworks": "Raineworks"}})
+    folder = chimes.chimes_dir(hass)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "raineworks.mp3").write_bytes(b"ID3")
+    await _chimes(hass, entry, {chimes.CONF_CHIME: "raineworks"})
+    assert entry.options[chimes.CONF_CHIME] == "raineworks"
+    await _chimes(hass, entry, {chimes.CONF_CHIME: chimes.OURS})
+    assert entry.options[chimes.CONF_CHIME] is None

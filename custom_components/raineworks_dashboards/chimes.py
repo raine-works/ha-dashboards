@@ -25,8 +25,9 @@ from .const import DOMAIN
 
 CONF_CHIMES = "chimes"
 CONF_CHIME = "chime"
-# The options form's value for the integration's own chime (never an upload's id)
-OURS = "raineworks"
+# The options form's value for the integration's own chime: the colon is outside
+# CHIME_ID, so no upload's id (even one called Raineworks) can ever be it
+OURS = ":raineworks"
 # A chime is a moment before the message, never a song
 CHIME_MAX_SECONDS = 10
 # What ffmpeg is handed at most (a long file is cut, never refused, under this)

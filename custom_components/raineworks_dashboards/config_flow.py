@@ -291,7 +291,7 @@ class DashboardsOptionsFlow(OptionsFlow):
                     added = await self._add_chime(
                         upload,
                         (user_input.get("name") or "").strip(),
-                        set(names) | set(removed) | {chimes.OURS},
+                        set(names) | set(removed),
                     )
                 except chimes.ChimeError as err:
                     errors["upload"] = err.reason
