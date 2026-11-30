@@ -31,6 +31,8 @@ Name the category when you call
     message: The washer is done
 ```
 
-People who turned that kind off are skipped (the action's response lists them as `skipped`). A push
+People who turned that kind off are skipped (the action's response lists them as `skipped`). A
+person's phones are their Home Assistant app's trackers only (a router's tracker named like their
+phone never gets it); someone with none is listed as `no_phone`. A push
 in `security`, without a category, or with one the integration doesn't know reaches everyone it
 names, as before, so an automation that doesn't name one keeps working.

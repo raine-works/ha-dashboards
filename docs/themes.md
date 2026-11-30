@@ -50,7 +50,8 @@ General → **Theme**) set the house theme: Home Assistant's default theme for a
 picked their own, and the wall panels'. It stays the default when Home Assistant reloads its
 themes (which otherwise puts a default no YAML defines back to its own), unless someone has made
 another theme the default. **Leave Home Assistant's theme** keeps whatever Home
-Assistant uses, and the dashboards then draw with Raineworks.
+Assistant uses, and the dashboards then draw with Raineworks. Deleting the house theme puts the
+house back on Raineworks.
 
 ## For one dashboard
 
