@@ -7,7 +7,9 @@ import {
 	broadcastRecording,
 	broadcastText,
 	discoverIntercomSpeakers,
+	type IntercomSpeaker,
 	intercomTargetLabel,
+	intercomTargets,
 	PHONE_MESSAGE_MAX,
 	PHONE_PRESETS,
 	phoneMessage,
@@ -34,6 +36,39 @@ const player = (entity_id: string, state: string, attributes: HassEntity['attrib
 	last_updated: '',
 });
 
+describe('intercomTargets', () => {
+	const speaker = (entityId: string, name: string, groupMembers: string[] = []): IntercomSpeaker => ({
+		entityId,
+		name,
+		available: true,
+		isPlaying: false,
+		tvAudio: false,
+		groupMembers,
+	});
+	const GROUP = ['media_player.kitchen', 'media_player.library'];
+
+	it('makes a group one row, its leader first, where its first member was listed', () => {
+		const rows = intercomTargets([
+			speaker('media_player.den', 'Den'),
+			speaker('media_player.library', 'Library', GROUP),
+			speaker('media_player.kitchen', 'Kitchen', GROUP),
+		]);
+		expect(rows.map((r) => [r.id, r.name, r.members.map((m) => m.entityId)])).toEqual([
+			['media_player.den', 'Den', ['media_player.den']],
+			['media_player.kitchen', 'Kitchen + Library', GROUP],
+		]);
+	});
+
+	it("leaves out a group's member the house didn't list", () => {
+		const rows = intercomTargets([
+			speaker('media_player.kitchen', 'Kitchen', [...GROUP, 'media_player.garage']),
+			speaker('media_player.library', 'Library', [...GROUP, 'media_player.garage']),
+		]);
+		expect(rows).toHaveLength(1);
+		expect(rows[0].members.map((m) => m.entityId)).toEqual(GROUP);
+	});
+});
+
 describe('discoverIntercomSpeakers', () => {
 	it("lists only Music Assistant's players where it's in use (it wraps each speaker), sorted by name", () => {
 		const states = Object.fromEntries(
@@ -55,10 +90,38 @@ describe('discoverIntercomSpeakers', () => {
 		);
 
 		expect(discoverIntercomSpeakers(states)).toEqual([
-			{ entityId: 'media_player.athena', name: 'Athena', available: false, isPlaying: false, tvAudio: false },
-			{ entityId: 'media_player.basement', name: 'Basement', available: true, isPlaying: true, tvAudio: false },
-			{ entityId: 'media_player.home_theater', name: 'Home Theater', available: true, isPlaying: true, tvAudio: true },
-			{ entityId: 'media_player.kitchen_kitchen', name: 'Kitchen', available: true, isPlaying: false, tvAudio: false },
+			{
+				entityId: 'media_player.athena',
+				name: 'Athena',
+				available: false,
+				isPlaying: false,
+				tvAudio: false,
+				groupMembers: [],
+			},
+			{
+				entityId: 'media_player.basement',
+				name: 'Basement',
+				available: true,
+				isPlaying: true,
+				tvAudio: false,
+				groupMembers: [],
+			},
+			{
+				entityId: 'media_player.home_theater',
+				name: 'Home Theater',
+				available: true,
+				isPlaying: true,
+				tvAudio: true,
+				groupMembers: [],
+			},
+			{
+				entityId: 'media_player.kitchen_kitchen',
+				name: 'Kitchen',
+				available: true,
+				isPlaying: false,
+				tvAudio: false,
+				groupMembers: [],
+			},
 		]);
 	});
 

@@ -25,6 +25,50 @@ export interface IntercomSpeaker {
 	isPlaying: boolean;
 	/** Playing its TV's sound (a soundbar on its TV input): left out of announcements. */
 	tvAudio: boolean;
+	/** Its group, leader first (`group_members`); empty when it's on its own. */
+	groupMembers: string[];
+}
+
+/**
+ * One row of the Messages dialog's speakers: a speaker on its own, or a whole group (Music
+ * Assistant's or Sonos's), which hears a message as one: the integration plays it on all of it.
+ */
+export interface IntercomTarget {
+	/** The row's key: the speaker's, or the group leader's entity id. */
+	id: string;
+	/** The speaker's name, or the group's members' names ("Kitchen + Library"). */
+	name: string;
+	/** The speakers it is: one, or the group's, leader first. */
+	members: IntercomSpeaker[];
+}
+
+/**
+ * The speakers as the dialog's rows: each group once (where its first listed member was), its
+ * members in the group's order; a speaker on its own as itself. Only listed speakers count: one
+ * of a group the house didn't pick isn't added.
+ */
+export function intercomTargets(speakers: IntercomSpeaker[]): IntercomTarget[] {
+	const byId = new Map(speakers.map((s) => [s.entityId, s]));
+	const placed = new Set<string>();
+	const targets: IntercomTarget[] = [];
+	for (const speaker of speakers) {
+		if (placed.has(speaker.entityId)) continue;
+		const group =
+			speaker.groupMembers.length > 1
+				? speaker.groupMembers.flatMap((id) => {
+						const member = byId.get(id);
+						return member && !placed.has(id) ? [member] : [];
+					})
+				: [];
+		const members = group.length > 1 ? group : [speaker];
+		for (const member of members) placed.add(member.entityId);
+		targets.push({
+			id: members[0].entityId,
+			name: members.map((m) => m.name).join(' + '),
+			members,
+		});
+	}
+	return targets;
 }
 
 /** Where an announcement goes and how it sounds. */
@@ -78,6 +122,7 @@ export function discoverIntercomSpeakers(
 		available: !isUnavailable(s.state),
 		isPlaying: s.state === 'playing',
 		tvAudio: isTvAudio(s.attributes),
+		groupMembers: Array.isArray(s.attributes.group_members) ? s.attributes.group_members.map(String) : [],
 	});
 	if (chosen?.length) {
 		return chosen.flatMap((id) => {
