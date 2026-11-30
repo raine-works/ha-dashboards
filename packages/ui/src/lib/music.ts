@@ -129,7 +129,10 @@ export const SENDSPIN_SOURCE_URI = 'sendspin_source://audio_source/';
  * A live input's setting with its URI: from its client ID entity's state (`stateOf` reads it), else
  * its fixed URI. The URI is empty while the client ID entity has no value.
  */
-export function resolveLiveInput(setting: LiveInputSetting, stateOf: (entityId: string) => string | undefined): LiveInput {
+export function resolveLiveInput(
+	setting: LiveInputSetting,
+	stateOf: (entityId: string) => string | undefined,
+): LiveInput {
 	let uri = setting.uri ?? '';
 	if (setting.clientId) {
 		const id = stateOf(setting.clientId)?.trim();
@@ -158,7 +161,10 @@ export function liveInputFor(
 ): LiveInput | undefined {
 	if (!contentId?.includes(AUDIO_SOURCE_URI)) return undefined;
 	return (
-		inputs.find((input) => input.uri !== '' && input.uri === contentId) ?? { name: title ?? 'Live input', uri: contentId }
+		inputs.find((input) => input.uri !== '' && input.uri === contentId) ?? {
+			name: title ?? 'Live input',
+			uri: contentId,
+		}
 	);
 }
 
