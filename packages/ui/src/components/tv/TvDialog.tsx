@@ -632,7 +632,7 @@ const TvPanel: React.FC<{ tv: Tv; controls: TvControls; remote: boolean }> = ({ 
 					>
 						<SkipForward />
 					</Button>
-					<span className="flex min-w-80 flex-1 items-center gap-2">
+					<span className="flex min-w-[min(20rem,100%)] flex-1 items-center gap-2">
 						<Button
 							variant="outline"
 							size="icon-xl"
