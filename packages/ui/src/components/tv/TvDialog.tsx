@@ -18,9 +18,11 @@ import {
 	House,
 	Laptop,
 	Loader2,
+	Minus,
 	Monitor,
 	Pause,
 	Play,
+	Plus,
 	Power,
 	SkipBack,
 	SkipForward,
@@ -128,6 +130,8 @@ function useTvControls() {
 				await waitFor((hass) => hass.states[tv.entityId]?.attributes.input === input.id);
 			}),
 		setVolume: (tv: Tv, percent: number) => call(tv, 'volume_set', { volume_level: percent / 100 }),
+		/** One step down or up, as the remote's volume key does. */
+		stepVolume: (tv: Tv, up: boolean) => call(tv, up ? 'volume_up' : 'volume_down'),
 		mute: (tv: Tv) => call(tv, 'volume_mute', { is_volume_muted: !tv.muted }),
 		// What the button shows, never a toggle the TV decides from a state a second old
 		playPause: (tv: Tv) => call(tv, tv.nowPlaying?.state === 'playing' ? 'media_pause' : 'media_play'),
@@ -510,6 +514,7 @@ const TvPanel: React.FC<{ tv: Tv; controls: TvControls; remote: boolean }> = ({ 
 	const canLaunch = !unavailable && tvSupports(tv, TV_FEATURE.PLAY_MEDIA);
 	const canPower = !unavailable && tvSupports(tv, on ? TV_FEATURE.TURN_OFF : TV_FEATURE.TURN_ON);
 	const canSetVolume = on && tvSupports(tv, TV_FEATURE.VOLUME_SET);
+	const canStepVolume = on && tvSupports(tv, TV_FEATURE.VOLUME_STEP);
 	const playing = on ? tv.nowPlaying : undefined;
 	const [tab, setTab] = useState<'apps' | 'remote'>('apps');
 	const apps = (
@@ -627,7 +632,7 @@ const TvPanel: React.FC<{ tv: Tv; controls: TvControls; remote: boolean }> = ({ 
 					>
 						<SkipForward />
 					</Button>
-					<span className="flex min-w-48 flex-1 items-center gap-2">
+					<span className="flex min-w-[min(20rem,100%)] flex-1 items-center gap-2">
 						<Button
 							variant="outline"
 							size="icon-xl"
@@ -637,6 +642,16 @@ const TvPanel: React.FC<{ tv: Tv; controls: TvControls; remote: boolean }> = ({ 
 						>
 							{tv.muted ? <VolumeX /> : <Volume2 />}
 						</Button>
+						{/* A step either way, as the remote's keys: the fine control a slider's drag isn't */}
+						<Button
+							variant="outline"
+							size="icon-xl"
+							onClick={() => controls.stepVolume(tv, false)}
+							disabled={!canStepVolume}
+							aria-label={`${tv.name} volume down`}
+						>
+							<Minus />
+						</Button>
 						<VolumeSlider
 							value={tv.volume ?? 0}
 							onCommit={(value) => controls.setVolume(tv, value)}
@@ -644,6 +659,15 @@ const TvPanel: React.FC<{ tv: Tv; controls: TvControls; remote: boolean }> = ({ 
 							disabled={!canSetVolume}
 							className="flex-1"
 						/>
+						<Button
+							variant="outline"
+							size="icon-xl"
+							onClick={() => controls.stepVolume(tv, true)}
+							disabled={!canStepVolume}
+							aria-label={`${tv.name} volume up`}
+						>
+							<Plus />
+						</Button>
 					</span>
 				</div>
 			</div>
