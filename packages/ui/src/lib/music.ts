@@ -165,10 +165,15 @@ export function isSpeaker(entityId: string, hass: Registries): boolean {
 	return device?.model !== BROWSER_PLAYER_MODEL;
 }
 
-/** A Music Assistant player (MA tags its entities with `mass_player_type`) that is a speaker. */
+/**
+ * A Music Assistant player that is a speaker: MA tags its entities with `mass_player_type`, which an
+ * unavailable one loses (Home Assistant keeps no attributes for it), so its registry platform counts
+ * too: a speaker that's offline is still listed, as offline.
+ */
 export const isMusicPlayer = (entity: HassEntity, hass?: Registries): boolean =>
 	entity.entity_id.startsWith('media_player.') &&
-	entity.attributes.mass_player_type !== undefined &&
+	(entity.attributes.mass_player_type !== undefined ||
+		hass?.entities?.[entity.entity_id]?.platform === 'music_assistant') &&
 	isSpeaker(entity.entity_id, hass);
 
 /** Music Assistant's speakers, sorted by name. */
@@ -312,10 +317,12 @@ export const formatTrackTime = (seconds: number | undefined) => formatClock(seco
  */
 export function defaultPlayer(players: MusicPlayer[], preferred?: string): string | undefined {
 	const leaderOf = (p: MusicPlayer) => p.leader ?? p.entityId;
-	if (preferred && players.some((p) => p.entityId === preferred)) return preferred;
-	const music = players.filter((p) => !p.tvAudio);
+	// Never one that's offline: it can't be picked
+	const online = players.filter((p) => p.state !== 'unavailable');
+	if (preferred && online.some((p) => p.entityId === preferred)) return preferred;
+	const music = online.filter((p) => !p.tvAudio);
 	const active = music.find((p) => p.state === 'playing') ?? music.find((p) => hasMedia(p));
-	return active ? leaderOf(active) : players[0]?.entityId;
+	return active ? leaderOf(active) : online[0]?.entityId;
 }
 
 /** A group's volume: the average of its speakers' (0–100). */

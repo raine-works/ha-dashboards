@@ -36,7 +36,7 @@ const LeaderBadge: React.FC = () => (
 /** "Playing", "Paused", "Idle", "Off", or "Following Kitchen" for a group follower. */
 function playerStatus(player: Player, players: Player[], state: Player['state'], starting = false): string {
 	if (player.leader) return `Following ${players.find((p) => p.entityId === player.leader)?.name ?? 'the group'}`;
-	if (state === 'unavailable') return 'Unavailable';
+	if (state === 'unavailable') return 'Offline';
 	if (state === 'playing') return player.title ?? 'Playing';
 	if (starting) return 'Starting…';
 	// A pause shows as idle on these speakers; the track stays loaded
@@ -69,14 +69,17 @@ export const SpeakerList: React.FC<{
 	) => {
 		const state = controls.stateOf(player);
 		const source = players.find((p) => p.entityId === player.leader) ?? player;
+		// Offline: listed, so it isn't missing, but it can't be picked
+		const offline = player.state === 'unavailable';
 		return (
 			<button
 				key={player.entityId}
 				type="button"
 				aria-pressed={player.entityId === selected}
 				onClick={() => onSelect(player.entityId)}
+				disabled={offline}
 				className={cn(
-					'flex min-w-0 shrink-0 items-center gap-3 rounded-lg border p-2 text-left transition-colors hover:bg-accent aria-pressed:border-primary aria-pressed:bg-accent max-md:w-48',
+					'flex min-w-0 shrink-0 items-center gap-3 rounded-lg border p-2 text-left transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent aria-pressed:border-primary aria-pressed:bg-accent max-md:w-48',
 					(leads > 0 || follows) && 'bg-background',
 					follows && 'md:ml-4',
 				)}
@@ -294,6 +297,9 @@ export const SpeakersPanel: React.FC<{ leader: Player; players: Player[]; contro
 					// Music Assistant takes a moment to (un)group: say so until the speaker reports it
 					const grouping = !isLeader && controls.isGrouping(player.entityId);
 					if (grouping) status = on ? 'Joining…' : 'Leaving…';
+					// Offline: shown, but it can't join (its switch is off and disabled)
+					const offline = player.state === 'unavailable';
+					if (offline && !on) status = 'Offline';
 					const info = (
 						<>
 							<Speaker className={cn('size-5 shrink-0', on ? 'text-foreground' : 'text-muted-foreground')} />
@@ -316,6 +322,7 @@ export const SpeakersPanel: React.FC<{ leader: Player; players: Player[]; contro
 								// The whole row toggles playing along (the volume slider below stays separate)
 								<SwitchRow
 									checked={on}
+									disabled={offline && !on}
 									onCheckedChange={(checked) => {
 										setPending((prev) => ({ ...prev, [player.entityId]: checked }));
 										(checked ? controls.join(leader, player.entityId) : controls.unjoin(player.entityId)).then(() =>

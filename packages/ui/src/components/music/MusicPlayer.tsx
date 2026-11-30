@@ -56,8 +56,9 @@ export const MusicPlayer: React.FC<MusicPlayerProps> = ({
 	const [tab, setTab] = useState<MusicTab>(initialTab);
 	const [browsePage, setBrowsePage] = useState<BrowsePage>(SEARCH_PAGE);
 
+	// One that's gone offline since it was picked isn't shown: the default instead
 	const selected =
-		players.find((p) => p.entityId === selectedId) ??
+		players.find((p) => p.entityId === selectedId && p.state !== 'unavailable') ??
 		players.find((p) => p.entityId === defaultPlayer(players, stored));
 
 	if (!selected) {
