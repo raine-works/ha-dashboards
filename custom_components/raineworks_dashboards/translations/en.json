@@ -19,7 +19,8 @@
 					"house": "House",
 					"chimes": "Chimes",
 					"bedtime": "Bedtime",
-					"laundry": "Laundry"
+					"laundry": "Laundry",
+					"live_input": "Live input"
 				}
 			},
 			"general": {
@@ -117,6 +118,20 @@
 				"data_description": {
 					"bedtime_rooms": "Each gets a Bedtime switch, in its area, labeled Bedtime.",
 					"bedtime_ends": "Every room's bedtime turns off then (and so Home Bedtime)."
+				}
+			},
+			"live_input": {
+				"title": "Live input",
+				"description": "A live input music can play on any speaker, such as a turntable on a Sendspin source. Pick the sensor with its device's Sendspin client ID (the A1S firmware's \"Sendspin Client ID\"): the dashboards play `sendspin_source://audio_source/` followed by that ID, and follow the device if its ID changes. Or give a fixed Music Assistant URI instead. Clear both to remove the input.",
+				"data": {
+					"name": "Name",
+					"client_id": "Sendspin client ID sensor",
+					"uri": "Music Assistant URI",
+					"signal": "Signal"
+				},
+				"data_description": {
+					"client_id": "Wins over the URI.",
+					"signal": "On while audio reaches the input (the record is playing); its button is off while this is unavailable."
 				}
 			}
 		},

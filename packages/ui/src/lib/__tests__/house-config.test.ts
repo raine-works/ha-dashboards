@@ -77,6 +77,36 @@ describe('parseHouseConfig', () => {
 	});
 });
 
+describe('parseHouseConfig live inputs', () => {
+	it('reads an input by its client ID sensor, which wins over a URI', () => {
+		const { liveInputs } = parseHouseConfig({
+			live_inputs: [
+				{
+					name: 'Turntable',
+					client_id: 'sensor.turntable_client_id',
+					uri: 'sendspin_source://audio_source/old',
+					signal: 'binary_sensor.turntable_signal',
+				},
+				{ name: 'Tape', uri: 'sendspin_source://audio_source/tape' },
+			],
+		});
+		expect(liveInputs).toEqual([
+			{ name: 'Turntable', clientId: 'sensor.turntable_client_id', signal: 'binary_sensor.turntable_signal' },
+			{ name: 'Tape', uri: 'sendspin_source://audio_source/tape' },
+		]);
+	});
+
+	it('ignores a client ID that is not a sensor, falling back to the URI', () => {
+		const { liveInputs } = parseHouseConfig({
+			live_inputs: [
+				{ name: 'Turntable', client_id: 'binary_sensor.nope', uri: 'sendspin_source://audio_source/abc' },
+				{ name: 'Nothing', client_id: 'light.nope' },
+			],
+		});
+		expect(liveInputs).toEqual([{ name: 'Turntable', uri: 'sendspin_source://audio_source/abc' }]);
+	});
+});
+
 describe('setHouseConfig', () => {
 	it('tells listeners only of a real change', () => {
 		let heard = 0;

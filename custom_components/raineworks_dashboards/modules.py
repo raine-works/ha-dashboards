@@ -158,11 +158,16 @@ def parse_house_config(raw: Any) -> dict[str, Any]:
     for item in _list(config.get("live_inputs")):
         if not isinstance(item, Mapping):
             continue
-        name, uri = _text(item.get("name")), _text(item.get("uri"))
-        if name and uri:
+        name = _text(item.get("name"))
+        # The client ID entity wins: it follows the device when its identity changes
+        client_id = _entity_of(item.get("client_id"), "sensor")
+        uri = None if client_id else _text(item.get("uri"))
+        if name and (client_id or uri):
             signal = _entity_of(item.get("signal"), "binary_sensor")
             live_inputs.append(
-                _without_none({"name": name, "uri": uri, "signal": signal})
+                _without_none(
+                    {"name": name, "uri": uri, "clientId": client_id, "signal": signal}
+                )
             )
     modules = {
         key: value

@@ -181,6 +181,8 @@ const SETTINGS: unknown[] = [
 			{ name: 'Turntable', uri: 'sendspin_source://audio_source/abc', signal: 'binary_sensor.signal' },
 			{ name: 'No uri' },
 			{ name: 'Tape', uri: 'x://tape', signal: 'sensor.wrong_domain' },
+			{ name: 'Radio', client_id: 'sensor.radio_client_id', uri: 'x://ignored' },
+			{ name: 'Wrong id', client_id: 'binary_sensor.nope' },
 		],
 		tts: { engine: 'tts.grok', voice: ' eve ', streaming: true, fallback: 'tts.google' },
 		birthday_calendar: 'calendar.birthdays',

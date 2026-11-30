@@ -10,7 +10,7 @@
  */
 import { BEDTIME_STEP_KINDS, type BedtimeRoutine, type BedtimeStepKind } from './bedtime';
 import { deepEqual } from './hass-store';
-import type { LiveInput } from './music';
+import type { LiveInputSetting } from './music';
 
 /** A washer's or dryer's sensors (SmartThings: machine state, job state, time remaining). */
 export interface ApplianceEntities {
@@ -61,8 +61,8 @@ export interface HouseConfig {
 	laundry: { washer?: ApplianceEntities; dryer?: ApplianceEntities };
 	/** The guest Wi-Fi's QR code image (UniFi's, per WLAN); none = no Guest Wi-Fi item. */
 	guestWifiQr?: string;
-	/** Live audio inputs Music Assistant plays (a turntable). */
-	liveInputs: LiveInput[];
+	/** Live audio inputs Music Assistant plays (a turntable), as set: `liveInputs()` resolves their URIs. */
+	liveInputs: LiveInputSetting[];
 	/** The house's voice. */
 	tts: HouseTts;
 	/** The birthdays calendar; else the one named "Birthdays". */
@@ -149,11 +149,15 @@ export function parseHouseConfig(raw: unknown): HouseConfig {
 		thermostats: thermostats.length ? thermostats : undefined,
 		laundry: { washer: appliance(laundry.washer, 'Washer'), dryer: appliance(laundry.dryer, 'Dryer') },
 		guestWifiQr: entityOf(config.guest_wifi_qr, 'image'),
-		liveInputs: list(config.live_inputs).flatMap((input) => {
+		liveInputs: list(config.live_inputs).flatMap((input): LiveInputSetting[] => {
 			if (!isObject(input)) return [];
 			const name = text(input.name);
-			const uri = text(input.uri);
-			return name && uri ? [{ name, uri, signal: entityOf(input.signal, 'binary_sensor') }] : [];
+			// The client ID entity wins: it follows the device when its identity changes
+			const clientId = entityOf(input.client_id, 'sensor');
+			const uri = clientId ? undefined : text(input.uri);
+			if (!name || (!clientId && !uri)) return [];
+			const signal = entityOf(input.signal, 'binary_sensor');
+			return [{ name, ...(uri && { uri }), ...(clientId && { clientId }), ...(signal && { signal }) }];
 		}),
 		tts: {
 			engine: entityOf(tts.engine, 'tts'),
