@@ -92,7 +92,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.services.async_register(DOMAIN, "wake_panels", wake_panels)
     # Voice clips any signed-in user can upload for announcements
     async_register_clip_views(hass)
-    # The announcements' chimes, which the speakers and TVs fetch by signed URL
+    # An administrator's upload of a new dashboards build
     hass.http.register_view(BundleUploadView())
     async_register_notify(hass)
     async_register_push(hass)

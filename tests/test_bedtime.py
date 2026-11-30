@@ -139,3 +139,40 @@ async def test_the_status_lights_follow_home_bedtime(
     controller = entry.runtime_data
     controller._track()
     assert controller._bedtime == "switch.home_bedtime"
+
+
+async def test_a_room_taken_out_takes_its_switch(
+    hass: HomeAssistant, rooms, setup
+) -> None:
+    """No switch left behind, unavailable, for a room no longer in bedtime; Home
+    Bedtime goes too once no room is left."""
+    entry = await setup({CONF_BEDTIME_ROOMS: rooms})
+    registry = er.async_get(hass)
+    assert registry.async_get("switch.sam_s_room_bedtime")
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_BEDTIME_ROOMS: rooms[:1]}
+    )
+    await hass.async_block_till_done()
+    assert registry.async_get("switch.sam_s_room_bedtime") is None
+    assert registry.async_get("switch.suite_bedtime")
+    assert registry.async_get("switch.home_bedtime")
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_BEDTIME_ROOMS: []}
+    )
+    await hass.async_block_till_done()
+    assert registry.async_get("switch.suite_bedtime") is None
+    assert registry.async_get("switch.home_bedtime") is None
+
+
+async def test_home_bedtime_is_found_after_a_rename(
+    hass: HomeAssistant, rooms, setup
+) -> None:
+    """Renamed, Home Bedtime is still what the status lights and quiet hours follow."""
+    entry = await setup({CONF_BEDTIME_ROOMS: rooms})
+    er.async_get(hass).async_update_entity(
+        "switch.home_bedtime", new_entity_id="switch.lights_out"
+    )
+    await hass.async_block_till_done()
+    controller = entry.runtime_data
+    controller._track()
+    assert controller._bedtime == "switch.lights_out"

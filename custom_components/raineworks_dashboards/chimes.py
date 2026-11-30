@@ -22,6 +22,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import slugify
 
 from .const import DOMAIN
+from .files import move_whole
 from .speech import run_ffmpeg
 
 CONF_CHIMES = "chimes"
@@ -129,11 +130,7 @@ async def save_chime(hass: HomeAssistant, binary: str, source: Path, out: Path) 
         if code != 0 or not made:
             raise ChimeError("not_audio", "That file isn't audio")
 
-        def keep() -> None:
-            out.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(partial, out)
-
-        await hass.async_add_executor_job(keep)
+        await hass.async_add_executor_job(move_whole, partial, out)
     finally:
         await asyncio.to_thread(shutil.rmtree, folder, True)
 

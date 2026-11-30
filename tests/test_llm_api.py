@@ -110,6 +110,38 @@ async def test_only_administrators_may_use_them(
     assert lr.async_get(hass).async_get_label("household_light") is None
 
 
+async def test_a_deactivated_administrator_is_refused(
+    hass: HomeAssistant, entry, hass_admin_user: User
+) -> None:
+    """A stale token of an administrator since deactivated gets nothing."""
+    hass_admin_user.is_active = False
+    api = await llm.async_get_api(hass, LLM_API_ID, _context(hass_admin_user))
+    with pytest.raises(HomeAssistantError, match="for administrators"):
+        await api.async_call_tool(
+            llm.ToolInput(tool_name="integration_status", tool_args={})
+        )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "weather: 2001-13-45\n",
+        "a: " + "[" * 3000 + "]" * 3000 + "\n",
+        "x: " + "y" * (70 * 1024),
+    ],
+    ids=["bad date", "deep nesting", "too long"],
+)
+async def test_yaml_that_cant_be_read_says_so(
+    hass: HomeAssistant, entry, hass_admin_user: User, text: str
+) -> None:
+    """A bad date, deep nesting or a huge text: a clear error, never a crash."""
+    api = await llm.async_get_api(hass, LLM_API_ID, _context(hass_admin_user))
+    with pytest.raises(HomeAssistantError, match="YAML"):
+        await api.async_call_tool(
+            llm.ToolInput(tool_name="check_house_settings", tool_args={"yaml": text})
+        )
+
+
 async def test_integration_status(
     hass: HomeAssistant, setup, hass_admin_user: User, people
 ) -> None:

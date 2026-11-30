@@ -8,11 +8,13 @@ serves every registered API to an assistant (Claude, ChatGPT, any MCP client) at
 ``/api/mcp``, so the tools come with the integration and are always its version:
 nothing to install on a computer.
 
-Every tool is for administrators: they read the registries, and two of them change
-Home Assistant. A call from anyone else (a voice satellite, a non-admin's token)
-is refused. The changes go through Home Assistant's own websocket commands as the
-calling user, so its validation and permission checks apply as they would in its
-own UI.
+Every tool is for administrators: they read the registries, and five of them
+change Home Assistant. A call from anyone else (a voice satellite, a non-admin's
+or a deactivated administrator's token) is refused. Labels and dashboards change
+through Home Assistant's own websocket commands as the calling user, so its
+validation and permission checks apply as they would in its own UI; the house
+theme (this integration's option) and a wall panel's registration (its config
+subentry) go through the integration's own settings, as its options do.
 """
 
 from __future__ import annotations
@@ -64,6 +66,9 @@ _LOGGER = logging.getLogger(__name__)
 
 LLM_API_ID = f"{DOMAIN}_setup"
 LLM_API_NAME = "Raineworks Dashboards setup"
+# The most YAML a tool reads (characters): a house's settings are a few hundred
+MAX_YAML = 64 * 1024
+
 API_PROMPT = (
     "Tools to set up Raineworks Dashboards on this Home Assistant, which replace "
     "its own interface: start with integration_status, then capability_report for "
@@ -202,10 +207,13 @@ def _yaml(text: str | None) -> Any:
     """
     if not text or not text.strip():
         return None
+    if len(text) > MAX_YAML:
+        raise HomeAssistantError("That YAML is too long for the dashboards' settings")
     try:
         return yaml.load(text, Loader=yaml.SafeLoader)
-    except yaml.YAMLError as err:
-        # The parser's own message: the assistant's text, never a file's
+    except (yaml.YAMLError, ValueError, RecursionError) as err:
+        # The parser's own message: the assistant's text, never a file's. A bad
+        # date (2001-13-45) raises ValueError, and deep nesting RecursionError
         raise HomeAssistantError(f"That isn't valid YAML: {err}") from err
 
 
@@ -899,7 +907,7 @@ class SetupTool(llm.Tool):
         """
         user_id = llm_context.context.user_id if llm_context.context else None
         user = await hass.auth.async_get_user(user_id) if user_id else None
-        if user is None or not user.is_admin:
+        if user is None or not user.is_active or not user.is_admin:
             raise HomeAssistantError(
                 "The Raineworks Dashboards setup tools are for administrators"
             )

@@ -34,6 +34,7 @@ from .const import (
 )
 from .hardware import PanelHardware, device_hardware
 from .status_light import OFF, PULSE_HALF_S, StatusLight, status_light
+from .switch import home_bedtime_entity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -161,7 +162,7 @@ class PanelsController:
         self._alarm = find_alarm_panel(self.hass, options.get(CONF_ALARM_PANEL))
         # Else the integration's own Home Bedtime, when it has bedtime rooms
         self._bedtime = options.get(CONF_BEDTIME_ENTITY) or (
-            "switch.home_bedtime" if options.get(CONF_BEDTIME_ROOMS) else None
+            home_bedtime_entity(self.hass) if options.get(CONF_BEDTIME_ROOMS) else None
         )
         self._doors = exterior_doors(self.hass)
         self._doorbells = doorbells(self.hass)
