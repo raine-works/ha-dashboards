@@ -13,8 +13,8 @@ Adds an item to a to-do list, for a household member (an 'Assigned to' line in i
 | `list` | yes |  | The to-do list. |
 | `item` | yes |  | What to do. |
 | `person` |  |  | Who it's for; empty for anyone. |
-| `note` |  |  | A line under the assignee. |
-| `due_date` |  |  | When it's due. |
+| `note` |  |  | A line under the assignee (left off on a list that keeps no notes). |
+| `due_date` |  |  | When it's due (left off on a list that keeps no due dates). |
 
 ## `raineworks_dashboards.announce`
 
@@ -37,7 +37,7 @@ Speaks a message in the house's voice, or plays a voice clip, on the speakers (e
 
 ## `raineworks_dashboards.notify_people`
 
-Sends a push to household members' phones (their Companion apps). No people: the whole household.
+Sends a push to household members' phones (their Companion apps). No people: the whole household. Answers which phones it went to (`sent`), who turned the kind off (`skipped`) and who has no phone with the app (`no_phone`).
 
 | Field | Required | Default | What it is |
 | :--- | :--- | :--- | :--- |
@@ -67,7 +67,7 @@ Prints a note on the receipt printer: titled Note, who it's from and when, the m
 | Field | Required | Default | What it is |
 | :--- | :--- | :--- | :--- |
 | `message` | yes |  | The note (plain text: the printer has no emoji). |
-| `sender` |  |  | Who it's from; empty for no name. |
+| `sender` |  |  | Who it's from (40 characters at most); empty for no name. |
 | `printer` |  |  | Empty for the first receipt printer. |
 
 ## `raineworks_dashboards.print_todo_list`

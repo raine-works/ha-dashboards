@@ -100,7 +100,11 @@ async def test_a_category_turned_off_skips_that_persons_phones(
     )["enabled"]
 
     result = await _notify(hass, "laundry")
-    assert result == {"sent": ["mobile_app_sam_phone"], "skipped": ["person.alex"]}
+    assert result == {
+        "sent": ["mobile_app_sam_phone"],
+        "skipped": ["person.alex"],
+        "no_phone": [],
+    }
     assert (len(alex), len(sam)) == (0, 1)
 
     # Other categories, and pushes without one, still reach Alex

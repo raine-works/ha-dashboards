@@ -16,7 +16,7 @@ import textwrap
 from typing import Any
 
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
@@ -27,12 +27,31 @@ from .todo import due_label
 PRINT = ("escpos_printer", "print_text_utf8")
 LINE, LARGE_LINE, TITLE_MAX = 48, 24, 24
 RULE = "-" * 32
-ASSIGNED = re.compile(r"Assigned to ([^\n]+)")
+# The assignee line the to-do actions write ("Assigned to Sam"), at a line's start
+ASSIGNED = re.compile(r"^Assigned to ([^\n]+)", re.M)
+# A slip's length: so a long list (or a long name) never runs metres of paper
+MAX_ITEMS = 50
+SUMMARY_MAX = 200
+SENDER_MAX = 40
+# How long one part of a slip may take: an offline printer fails, never hangs
+PART_TIMEOUT = 15.0
+# Control characters (but a line break or tab): raw bytes to an ESC/POS printer,
+# where ESC and GS start commands
+CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def plain(text: str) -> str:
+    """Text as the printer prints it: no control characters, which it would take
+    as commands."""
+    return CONTROL.sub("", text)
+
 
 NOTE_SCHEMA = vol.Schema(
     {
         vol.Required("message"): vol.All(cv.string, vol.Length(min=1, max=1000)),
-        vol.Optional("sender"): vol.Any(None, cv.string),
+        vol.Optional("sender"): vol.Any(
+            None, vol.All(cv.string, vol.Length(max=SENDER_MAX))
+        ),
         vol.Optional("printer"): vol.Any(None, "", cv.entity_domain("notify")),
     }
 )
@@ -69,8 +88,9 @@ def checklist(items: list[dict[str, Any]], owner: str = "") -> str:
         # Wrapped to 44, continued 4 in: a line is never over 48
         return f"\n{indent}".join(textwrap.wrap(text, LINE - len(indent)))
 
-    for item in items:
-        lines.append(hanging(f"[ ] {item.get('summary', '')}"))
+    for item in items[:MAX_ITEMS]:
+        summary = plain(str(item.get("summary", "")))[:SUMMARY_MAX]
+        lines.append(hanging(f"[ ] {summary}"))
         details = []
         if due := due_label(item.get("due")):
             details.append(f"Due {due}")
@@ -79,7 +99,9 @@ def checklist(items: list[dict[str, Any]], owner: str = "") -> str:
         if assignee and assignee.lower() != owner.lower():
             details.append(f"for {assignee}")
         if details:
-            lines.append(hanging(f"{indent}{', '.join(details)}"))
+            lines.append(hanging(plain(f"{indent}{', '.join(details)}")))
+    if len(items) > MAX_ITEMS:
+        lines.append(f"... and {len(items) - MAX_ITEMS} more")
     return "\n".join(lines)
 
 
@@ -109,7 +131,9 @@ class Printer:
         self, printer: str, title: str, subtitle: str, body: str, large: bool
     ) -> None:
         """Title, subtitle, rule, body, cut. Each part ends with a line feed (the
-        integration sends text without one)."""
+        integration sends text without one). A printer that's offline or fails
+        partway raises a clear error, after a cut so the next slip starts clean."""
+        title, subtitle, body = plain(title), plain(subtitle), plain(body)
         parts: list[dict[str, Any]] = [
             {
                 "text": title[:TITLE_MAX],
@@ -137,13 +161,33 @@ class Printer:
             }
         )
         async with self._lock:
-            for part in parts:
+            for i, part in enumerate(parts):
+                try:
+                    async with asyncio.timeout(PART_TIMEOUT):
+                        await self.hass.services.async_call(
+                            *PRINT, {"entity_id": printer, **part}, blocking=True
+                        )
+                except (TimeoutError, HomeAssistantError) as err:
+                    if i:  # Part of the slip is out: cut it, so the next is clean
+                        await self._cut(printer)
+                    raise HomeAssistantError(
+                        f"The receipt printer didn't print it: {err or 'no answer'}"
+                    ) from err
+
+    async def _cut(self, printer: str) -> None:
+        """Best effort: cut what's printed (the printer may be gone)."""
+        try:
+            async with asyncio.timeout(PART_TIMEOUT):
                 await self.hass.services.async_call(
-                    *PRINT, {"entity_id": printer, **part}, blocking=True
+                    *PRINT,
+                    {"entity_id": printer, "text": "", "feed": 2, "cut": "full"},
+                    blocking=True,
                 )
+        except TimeoutError, HomeAssistantError:
+            pass
 
     async def note(self, data: dict[str, Any]) -> None:
-        who = (data.get("sender") or "").strip()
+        who = plain(data.get("sender") or "").strip()
         when = stamp(dt_util.now())
         await self.slip(
             self.find(data.get("printer")),
@@ -167,9 +211,12 @@ class Printer:
             items = [i for i in items if i.get("uid") in picked]
         if not items:
             raise ServiceValidationError("Nothing on the list to print")
-        owner = (data.get("person") or "").strip().split(" ")[0]
+        owner = plain(data.get("person") or "").strip().split(" ")[0][:SENDER_MAX]
         state = self.hass.states.get(todo_list)
-        name = (state.name if state else "To-do") + (f" - {owner}" if owner else "")
+        # The owner kept whole: a long list name is cut instead
+        suffix = f" - {owner}" if owner else ""
+        list_name = state.name if state else "To-do"
+        name = list_name[: max(1, TITLE_MAX - len(suffix))].rstrip() + suffix
         count = f"{len(items)} item{'' if len(items) == 1 else 's'}"
         await self.slip(
             self.find(data.get("printer")),
@@ -178,7 +225,7 @@ class Printer:
             checklist(items, owner),
             large=False,
         )
-        return {"printed": len(items)}
+        return {"printed": min(len(items), MAX_ITEMS)}
 
 
 @callback

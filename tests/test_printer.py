@@ -1,15 +1,17 @@
 """The receipt printer: notes and to-do lists, one slip at a time."""
 
+import asyncio
 from datetime import datetime
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant, SupportsResponse
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import async_mock_service
 
+from custom_components.raineworks_dashboards import printer as printer_module
 from custom_components.raineworks_dashboards.printer import checklist, note_body
 
 ITEMS = [
@@ -121,3 +123,57 @@ async def test_nothing_to_print_or_no_printer(
         await hass.services.async_call(
             "raineworks_dashboards", "print_note", {"message": "Hi"}, blocking=True
         )
+
+
+def test_a_long_list_and_control_characters() -> None:
+    """A slip has MAX_ITEMS at most (then how many more), and no control
+    characters: an ESC/POS printer takes ESC and GS as commands."""
+    many = [{"summary": f"Item {i}"} for i in range(printer_module.MAX_ITEMS + 5)]
+    lines = checklist(many).split("\n")
+    assert lines[-1] == "... and 5 more"
+    assert len(lines) == printer_module.MAX_ITEMS + 1
+    assert checklist([{"summary": "Milk\x1b@\x1dV\x00"}]) == "[ ] Milk@V"
+    # Only a line that starts "Assigned to" names who it's for
+    assert checklist(
+        [{"summary": "Call", "description": "Ask who's assigned to it"}]
+    ) == ("[ ] Call")
+
+
+async def test_an_offline_printer_fails_rather_than_hangs(
+    hass: HomeAssistant, printer, setup, monkeypatch
+) -> None:
+    """No answer: a clear error after PART_TIMEOUT, not a wait for ever; a slip
+    that failed partway is cut, so the next starts clean."""
+    monkeypatch.setattr(printer_module, "PART_TIMEOUT", 0.05)
+    calls: list[dict] = []
+
+    async def stuck(call) -> None:
+        calls.append(dict(call.data))
+        if call.data.get("text") and call.data["text"] != "Note":
+            await asyncio.sleep(1)
+
+    hass.services.async_register("escpos_printer", "print_text_utf8", stuck)
+    await setup()
+    with pytest.raises(HomeAssistantError, match="didn't print it"):
+        await hass.services.async_call(
+            "raineworks_dashboards", "print_note", {"message": "Hi"}, blocking=True
+        )
+    # The title printed, the next part stuck: then a cut
+    assert calls[0]["text"] == "Note" and calls[-1]["cut"] == "full"
+
+
+async def test_a_long_list_name_keeps_whose_slip_it_is(
+    hass: HomeAssistant, printer, setup
+) -> None:
+    hass.states.async_set(
+        "todo.shopping_list", "2", {"friendly_name": "The Whole Family Shopping List"}
+    )
+    await setup()
+    await hass.services.async_call(
+        "raineworks_dashboards",
+        "print_todo_list",
+        {"list": "todo.shopping_list", "person": "Sam Rivera"},
+        blocking=True,
+    )
+    title = printer[0].data["text"]
+    assert title.endswith(" - Sam") and len(title) <= 24

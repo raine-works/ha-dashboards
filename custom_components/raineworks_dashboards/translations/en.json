@@ -287,7 +287,7 @@
 		},
 		"notify_people": {
 			"name": "Notify people",
-			"description": "Sends a push to household members' phones (their Companion apps). No people: the whole household.",
+			"description": "Sends a push to household members' phones (their Companion apps). No people: the whole household. Answers which phones it went to (`sent`), who turned the kind off (`skipped`) and who has no phone with the app (`no_phone`).",
 			"fields": {
 				"people": {
 					"name": "People",
@@ -333,11 +333,11 @@
 				},
 				"note": {
 					"name": "Note",
-					"description": "A line under the assignee."
+					"description": "A line under the assignee (left off on a list that keeps no notes)."
 				},
 				"due_date": {
 					"name": "Due date",
-					"description": "When it's due."
+					"description": "When it's due (left off on a list that keeps no due dates)."
 				}
 			}
 		},
@@ -377,7 +377,7 @@
 				},
 				"sender": {
 					"name": "From",
-					"description": "Who it's from; empty for no name."
+					"description": "Who it's from (40 characters at most); empty for no name."
 				},
 				"printer": {
 					"name": "Printer",

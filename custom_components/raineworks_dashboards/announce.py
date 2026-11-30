@@ -64,7 +64,13 @@ from .sounds import SOUNDS, chime_wav
 
 _LOGGER = logging.getLogger(__name__)
 
-SOUND_NAME = r"^[a-z0-9-]+$"
+SOUND_NAME = r"^[a-z0-9-]+\Z"
+# An announcement's text (characters): the daily brief read out is a few thousand
+MAX_MESSAGE = 5000
+# An announcement's length, at most (seconds): a clip longer is cut
+MAX_ANNOUNCEMENT_SECONDS = 600
+# Messages joined at once (text-to-speech and ffmpeg each): more wait their turn
+JOINS_AT_ONCE = 2
 DEFAULT_QUIET_START = time(22, 0)
 DEFAULT_QUIET_END = time(7, 0)
 NOT_THERE = ("unavailable", "unknown")
@@ -88,7 +94,10 @@ ANNOUNCE_SCHEMA = vol.Schema(
     {
         # What to say, or a clip to play (a recorded voice message)
         vol.Exclusive("message", "what"): vol.All(
-            cv.string, str.strip, vol.Length(min=1, msg="Nothing to say")
+            cv.string,
+            str.strip,
+            vol.Length(min=1, msg="Nothing to say"),
+            vol.Length(max=MAX_MESSAGE, msg="Too long to announce"),
         ),
         vol.Exclusive("url", "what"): vol.Url(),
         vol.Optional("speakers", default=[]): vol.Any(
@@ -272,6 +281,9 @@ class Announcer:
         self.hass = hass
         # One synced message at a time: two would fight over the same temporary group
         self.sync_lock = asyncio.Lock()
+        # A few messages made at once: many (a loop in an automation) wait their
+        # turn rather than each starting text-to-speech and ffmpeg
+        self.joins = asyncio.Semaphore(JOINS_AT_ONCE)
 
     @property
     def options(self) -> dict[str, Any]:
@@ -440,6 +452,14 @@ class Announcer:
     async def message_audio(
         self, data: dict[str, Any], sound: Path | None
     ) -> tuple[str, float | None] | None:
+        """The chime and the message as one file (`_message_audio`), a few at
+        once (JOINS_AT_ONCE): more wait their turn."""
+        async with self.joins:
+            return await self._message_audio(data, sound)
+
+    async def _message_audio(
+        self, data: dict[str, Any], sound: Path | None
+    ) -> tuple[str, float | None] | None:
         """The chime (`sound`'s file, else the integration's own) and the
         message as one file in the clips folder: its name and length. None when
         it can't be made (no ffmpeg, the speech failed, a clip that can't be
@@ -468,6 +488,7 @@ class Announcer:
                 clips_dir(self.hass) / name,
                 "Announcement",
                 "",
+                MAX_ANNOUNCEMENT_SECONDS,
             )
         except (HomeAssistantError, OSError, TimeoutError, ValueError) as err:
             _LOGGER.warning("Couldn't join the chime and the message: %s", err)
@@ -541,6 +562,12 @@ class Announcer:
             return state.state if state else None
 
         async with self.sync_lock:
+            # Still a group that can take it, now that it's this message's turn:
+            # someone may have started music on one of them meanwhile, which
+            # grouping (and clearing the leader's queue) would end
+            if sync_plan(hass, group) != (leader, followers):
+                _LOGGER.info("%s's group changed while waiting; not synced", leader)
+                return False
             # Noted once it's this message's turn: one before it has put them back
             volumes = {
                 speaker: state.attributes.get("volume_level")

@@ -15,9 +15,11 @@ it; Home Assistant's own to-do page shows it). The actions:
 from __future__ import annotations
 
 from datetime import date
+import logging
 from typing import Any
 from urllib.parse import quote
 
+from homeassistant.components.todo import TodoListEntityFeature
 from homeassistant.core import (
     Event,
     HomeAssistant,
@@ -31,6 +33,8 @@ import voluptuous as vol
 
 from .const import CONF_HOUSE, DOMAIN
 from .notify import NOTIFY_ACTION
+
+_LOGGER = logging.getLogger(__name__)
 
 DONE = "TODO_DONE"
 ASSIGNED = "Assigned to"
@@ -217,14 +221,40 @@ class Todo:
             if person and self.hass.states.get(person)
             else None
         )
-        add: dict[str, Any] = {"entity_id": data["list"], "item": data["item"]}
+        todo_list = data["list"]
+        state = self.hass.states.get(todo_list)
+        features = int(state.attributes.get("supported_features") or 0) if state else 0
+        add: dict[str, Any] = {"entity_id": todo_list, "item": data["item"]}
+        # Only what the list keeps: Home Assistant refuses the whole item for a
+        # field its list can't hold (the Shopping List has no notes or due dates),
+        # and then nobody would hear of it
         if text := description(assignee, data.get("note")):
-            add["description"] = text
+            if features & TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM:
+                add["description"] = text
+            else:
+                _LOGGER.info("%s keeps no notes: added without one", todo_list)
         if due := data.get("due_date"):
-            add["due_date"] = due.isoformat() if isinstance(due, date) else str(due)
+            if features & TodoListEntityFeature.SET_DUE_DATE_ON_ITEM:
+                add["due_date"] = due.isoformat() if isinstance(due, date) else str(due)
+            else:
+                _LOGGER.info("%s keeps no due dates: added without one", todo_list)
+        # The item that's new is the one whose uid wasn't there before: another of
+        # the same name already on the list never gets its Mark done
+        before = {i.get("uid") for i in await self.open_items(todo_list)}
         await self.hass.services.async_call("todo", "add_item", add, blocking=True)
+        new = [
+            i.get("uid")
+            for i in await self.open_items(todo_list)
+            if i.get("uid") not in before and i.get("summary") == data["item"]
+        ]
         return await self.notify(
-            {"person": person, "list": data["list"], "item": data["item"]}, user_id
+            {
+                "person": person,
+                "list": todo_list,
+                "item": data["item"],
+                **({"uid": new[-1]} if new and new[-1] else {}),
+            },
+            user_id,
         )
 
     @callback
@@ -238,14 +268,21 @@ class Todo:
             return
         if not parts[1].startswith("todo."):
             return
-        self.hass.async_create_task(
-            self.hass.services.async_call(
-                "todo",
-                "update_item",
-                {"entity_id": parts[1], "item": parts[2], "status": "completed"},
-                blocking=True,
-            )
-        )
+
+        async def complete() -> None:
+            try:
+                await self.hass.services.async_call(
+                    "todo",
+                    "update_item",
+                    {"entity_id": parts[1], "item": parts[2], "status": "completed"},
+                    blocking=True,
+                )
+            except Exception:  # Done or deleted since, or a list that can't
+                _LOGGER.warning(
+                    "Couldn't mark %s done on %s", parts[2], parts[1], exc_info=True
+                )
+
+        self.hass.async_create_task(complete(), "raineworks_dashboards mark done")
 
 
 @callback
