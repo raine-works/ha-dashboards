@@ -3,13 +3,16 @@
 Speaks a message (or plays a voice clip) on the house's speakers (any media
 player) and the TVs that are on (Raineworks TV), in the house's voice. The
 chime and the message are joined into one file (`message_audio`), so every
-speaker plays one thing and no queue can run out between them. Each speaker
-gets it its own best way:
+speaker plays one thing and no queue can run out between them.
 
-- Idle speakers on their own, that can group, hear it in sync: grouped for a
-  moment, it plays as ordinary group playback (`sync_plan`, `play_synced`).
-- Every other speaker gets Home Assistant's `play_media` with `announce`: its
-  music lowers and comes back by itself.
+A speaker in a group (Music Assistant's, Sonos's) hears it with its whole
+group: each target is a unit, a group or a speaker on its own (`group_units`).
+An idle group with nothing in its leader's queue plays it as the group itself,
+in sync on its shared clock, with no grouping first (`play_group`); every other
+unit, and the TVs, get Home Assistant's `play_media` with `announce` (its music
+lowers and comes back by itself). Every unit gets ready (volumes set, repeat
+off) and then all of them start at the same moment, so separate speakers are as
+close together as separate players can be.
 
 Only players that announce (`MEDIA_ANNOUNCE`: Music Assistant, Sonos, Cast,
 ESPHome, Raineworks TV) are spoken on; any other is left out and named in the
@@ -75,10 +78,12 @@ JOINS_AT_ONCE = 2
 DEFAULT_QUIET_START = time(22, 0)
 DEFAULT_QUIET_END = time(7, 0)
 NOT_THERE = ("unavailable", "unknown")
-# How long the speakers get to report a group, to start, and to finish a synced message
-SYNC_JOIN_TIMEOUT = 8.0
+# How long a group gets to start, and to finish, the message
 SYNC_START_TIMEOUT = 20.0
 SYNC_PLAY_TIMEOUT = 120.0
+# How long a unit may take to get ready (volumes, repeat): one slower plays late
+# rather than holding up every other
+READY_TIMEOUT = 5.0
 # The most a message of unknown length may play (its file couldn't be measured)
 UNKNOWN_LENGTH_LIMIT = 900.0
 # How long the leader must stay stopped to count as done (not between two items)
@@ -248,31 +253,44 @@ def announces(state: State | None) -> bool:
     return bool(_features(state) & MediaPlayerEntityFeature.MEDIA_ANNOUNCE)
 
 
-def sync_plan(hass: HomeAssistant, speakers: list[str]) -> tuple[str, list[str]] | None:
-    """The speakers that hear a message in sync: (the group's leader, the rest).
-
-    An announcement plays on each speaker by itself (a Sonos audio clip), so
-    several drift apart; ordinary playback on a group is in sync. Only speakers
-    that can group, aren't playing, and aren't in a group already take part:
-    grouping one that's playing would stop its music. The leader has nothing
-    loaded, so the message plays from an empty queue that's cleared after, and
-    nobody's track is lost. None when fewer than two qualify, or none is empty.
-    """
-    ready: list[State] = []
+def group_units(hass: HomeAssistant, speakers: list[str]) -> list[list[str]]:
+    """The speakers as units: each one's whole group (its leader first, then
+    every member that's there), once; a speaker on its own is a unit of one. A
+    message to one speaker of a group is for the group: it plays on all of it."""
+    units: list[list[str]] = []
+    seen: set[str] = set()
     for speaker in speakers:
-        state = hass.states.get(speaker)
-        if (
-            state is None
-            or state.state in ("playing", "buffering", *NOT_THERE)
-            or len(_members(state)) > 1
-            or not _features(state) & MediaPlayerEntityFeature.GROUPING
-        ):
+        if speaker in seen:
             continue
-        ready.append(state)
-    leader = next((s for s in ready if not _loaded(s)), None)
-    if len(ready) < 2 or leader is None:
-        return None
-    return leader.entity_id, [s.entity_id for s in ready if s is not leader]
+        members = _members(hass.states.get(speaker))
+        unit = (
+            [
+                m
+                for m in members
+                if (state := hass.states.get(m)) and state.state not in NOT_THERE
+            ]
+            if len(members) > 1
+            else [speaker]
+        )
+        unit = [m for m in unit if m not in seen] or [speaker]
+        seen.update(unit)
+        units.append(unit)
+    return units
+
+
+def plays_as_group(hass: HomeAssistant, unit: list[str]) -> bool:
+    """Whether a unit plays the message as the group itself: a group that's
+    idle, with nothing in its leader's queue (playing it there would replace a
+    queue someone means to come back to). A group that's playing gets an
+    announcement on each speaker instead, its music lowered and brought back."""
+    if len(unit) < 2:
+        return False
+    lead = hass.states.get(unit[0])
+    return (
+        lead is not None
+        and lead.state not in ("playing", "buffering", *NOT_THERE)
+        and not _loaded(lead)
+    )
 
 
 class Announcer:
@@ -280,8 +298,9 @@ class Announcer:
 
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
-        # One synced message at a time: two would fight over the same temporary group
-        self.sync_lock = asyncio.Lock()
+        # One message at a time on a group (by its leader): a second waits for the
+        # first to be done, rather than both setting its volumes and queue
+        self.group_locks: dict[str, asyncio.Lock] = {}
         # A few messages made at once: many (a loop in an automation) wait their
         # turn rather than each starting text-to-speech and ffmpeg
         self.joins = asyncio.Semaphore(JOINS_AT_ONCE)
@@ -529,22 +548,47 @@ class Announcer:
         finally:
             unsubscribe()
 
-    async def play_synced(
+    async def play_group(
         self,
-        leader: str,
-        followers: list[str],
+        unit: list[str],
         link: Callable[[], str | None],
         volume: int,
-        limit: float = SYNC_PLAY_TIMEOUT,
+        limit: float,
+        start: asyncio.Barrier,
     ) -> bool:
-        """Group the speakers, play the message (`link()`: the chime and the
-        message, one file) on the group at `volume`, then put each speaker's
-        volume back and split the group. False when the group never formed or
-        never started (the caller announces on them one by one instead)."""
-        hass = self.hass
-        group = [leader, *followers]
+        """Play the message (`link()`: the chime and the message, one file) on a
+        group as it is, at `volume`: its members' volumes set and the leader's
+        repeat off, then, with every other unit (`start`), played on the
+        leader; after, each one's volume and the repeat back, the message out of
+        the leader's queue. The group stays the group. False when it never
+        started (the caller announces on its speakers instead)."""
+        leader = unit[0]
+        lock = self.group_locks.setdefault(leader, asyncio.Lock())
+        # Another message on this group already: announcements now, rather than
+        # holding up every other speaker (and the TVs) until it's done
+        if lock.locked():
+            await start.wait()
+            return False
+        async with lock:
+            # Still idle with nothing queued now that it's this message's turn:
+            # music started meanwhile would be replaced, then cleared
+            if not plays_as_group(self.hass, unit):
+                await start.wait()
+                return False
+            return await self._play_group(unit, link, volume, limit, start)
 
-        async def call(service: str, entity: str | list[str], **data: Any) -> None:
+    async def _play_group(
+        self,
+        unit: list[str],
+        link: Callable[[], str | None],
+        volume: int,
+        limit: float,
+        start: asyncio.Barrier,
+    ) -> bool:
+        hass = self.hass
+        leader = unit[0]
+
+        async def call(service: str, entity: str, **data: Any) -> None:
             await hass.services.async_call(
                 "media_player", service, {"entity_id": entity, **data}, blocking=True
             )
@@ -555,65 +599,53 @@ class Announcer:
             except Exception:  # A speaker at its own volume still plays in sync
                 _LOGGER.warning("%s kept its own volume", speaker, exc_info=True)
 
-        def grouped() -> bool:
-            return all(set(group) <= set(_members(hass.states.get(s))) for s in group)
-
         def state_of() -> str | None:
             state = hass.states.get(leader)
             return state.state if state else None
 
-        async with self.sync_lock:
-            # Still a group that can take it, now that it's this message's turn:
-            # someone may have started music on one of them meanwhile, which
-            # grouping (and clearing the leader's queue) would end
-            if sync_plan(hass, group) != (leader, followers):
-                _LOGGER.info("%s's group changed while waiting; not synced", leader)
-                return False
-            # Noted once it's this message's turn: one before it has put them back
-            volumes = {
-                speaker: state.attributes.get("volume_level")
-                for speaker in group
-                if (state := hass.states.get(speaker))
-                and _features(state) & MediaPlayerEntityFeature.VOLUME_SET
-            }
-            # The group plays the leader's queue: with repeat on, the chime and the
-            # message would loop until someone stops the speaker
-            lead = hass.states.get(leader)
-            repeat = lead.attributes.get("repeat") if lead else None
-            if not (
-                lead
-                and _features(lead) & MediaPlayerEntityFeature.REPEAT_SET
-                and isinstance(repeat, str)
-                and repeat != "off"
-            ):
-                repeat = None
+        volumes = {
+            speaker: state.attributes.get("volume_level")
+            for speaker in unit
+            if (state := hass.states.get(speaker))
+            and _features(state) & MediaPlayerEntityFeature.VOLUME_SET
+        }
+        # The group plays the leader's queue: with repeat on, the chime and the
+        # message would loop until someone stops the speaker
+        lead = hass.states.get(leader)
+        repeat = lead.attributes.get("repeat") if lead else None
+        if not (
+            lead
+            and _features(lead) & MediaPlayerEntityFeature.REPEAT_SET
+            and isinstance(repeat, str)
+            and repeat != "off"
+        ):
+            repeat = None
+        try:
             try:
-                await call("join", leader, group_members=followers)
-                if not await self.until(group, grouped, SYNC_JOIN_TIMEOUT):
-                    _LOGGER.warning("%s never reported its group; not synced", leader)
-                    return False
-                if repeat:
-                    await call("repeat_set", leader, repeat="off")
-                await asyncio.gather(*(set_volume(s) for s in volumes))
-                url = link()
-                if url is None:
-                    return False
-                # The leader's queue is empty (sync_plan): the message replaces it
-                await call(
-                    "play_media",
-                    leader,
-                    media_content_id=url,
-                    media_content_type="music",
-                )
-                if not await self.until(
-                    [leader], lambda: state_of() == "playing", SYNC_START_TIMEOUT
-                ):
-                    _LOGGER.warning("%s never started the message; not synced", leader)
-                    return False
-                await self.finished(leader, state_of, limit)
-                return True
+                async with asyncio.timeout(READY_TIMEOUT):
+                    if repeat:
+                        await call("repeat_set", leader, repeat="off")
+                    await asyncio.gather(*(set_volume(s) for s in volumes))
+            except TimeoutError:
+                _LOGGER.warning("%s's group was slow to get ready", leader)
             finally:
-                await self.restore(leader, followers, volumes, repeat)
+                await start.wait()
+            url = link()
+            if url is None:
+                return False
+            # Nothing in its queue (plays_as_group): the message replaces nothing
+            await call(
+                "play_media", leader, media_content_id=url, media_content_type="music"
+            )
+            if not await self.until(
+                [leader], lambda: state_of() == "playing", SYNC_START_TIMEOUT
+            ):
+                _LOGGER.warning("%s never started the message", leader)
+                return False
+            await self.finished(leader, state_of, limit)
+            return True
+        finally:
+            await self.restore(leader, volumes, repeat)
 
     async def finished(
         self, leader: str, state_of: Any, limit: float = SYNC_PLAY_TIMEOUT
@@ -637,14 +669,12 @@ class Announcer:
     async def restore(
         self,
         leader: str,
-        followers: list[str],
         volumes: dict[str, Any],
         repeat: str | None = None,
     ) -> None:
-        """After a synced message: the message out of the leader's queue, its
-        repeat back (if it was turned off), each speaker's own volume back, and
-        the group split. Each step on its own: one failing never leaves the
-        speakers grouped."""
+        """After a group's message: the message out of the leader's queue, its
+        repeat back (if it was turned off), each speaker's own volume back. Each
+        step on its own: one failing never stops the rest."""
         hass = self.hass
         steps: list[tuple[str, dict[str, Any]]] = [
             ("media_stop", {"entity_id": leader}),
@@ -659,7 +689,6 @@ class Announcer:
                 for s, v in volumes.items()
                 if isinstance(v, (int, float))
             ),
-            *(("unjoin", {"entity_id": s}) for s in followers),
         ]
         for service, payload in steps:
             try:
@@ -714,8 +743,8 @@ class Announcer:
     async def deliver(
         self, data: dict[str, Any], planned: Delivery, now: datetime
     ) -> dict[str, Any]:
-        """Play the message as planned: synced on the idle speakers that group,
-        as an announcement on the rest and on the TVs."""
+        """Play the message as planned: on each idle group as the group, as an
+        announcement on every other speaker and the TVs, all at once."""
         speakers, tvs = planned.speakers, planned.tvs
         sound = self.chime(data, now)
         # The chime and the message, one file; the message alone if that fails
@@ -739,9 +768,20 @@ class Announcer:
 
         limit = length + PLAY_MARGIN if length else UNKNOWN_LENGTH_LIMIT
         volume = data["volume"]
-        plan = sync_plan(self.hass, speakers) if data["sync"] else None
-        synced = [plan[0], *plan[1]] if plan else []
-        alone = [s for s in speakers if s not in synced]
+        units = group_units(self.hass, speakers)
+        # Every speaker of every unit hears it (a whole group for one of its own)
+        speakers = [s for unit in units for s in unit]
+        groups = [u for u in units if data["sync"] and plays_as_group(self.hass, u)]
+        synced = [s for u in groups for s in u]
+        # The rest, each with an announcement of its own (only those that can)
+        alone = [
+            s
+            for s in speakers
+            if s not in synced and announces(self.hass.states.get(s))
+        ]
+        # All of them start together: each group once it's ready, the
+        # announcements and the TVs at the same moment
+        start = asyncio.Barrier(len(groups) + 1)
 
         async def call(domain: str, service: str, payload: dict[str, Any]) -> None:
             try:
@@ -751,61 +791,67 @@ class Announcer:
             except Exception:  # One kind failing never stops the other
                 _LOGGER.warning("%s.%s failed", domain, service, exc_info=True)
 
-        async def announce_on(entity_ids: list[str]) -> None:
-            url = link()
-            if url is None:
-                return
+        def announcement(entity_ids: list[str], url: str) -> dict[str, Any]:
             # The message's volume (Music Assistant's field, then Sonos's), and no
             # chime of Music Assistant's own: ours is in the file
-            await call(
-                "media_player",
-                "play_media",
-                {
-                    "entity_id": entity_ids,
-                    "media_content_id": url,
-                    "media_content_type": "music",
-                    "announce": True,
-                    "extra": {
-                        "announce_volume": volume,
-                        "volume": volume,
-                        "use_pre_announce": False,
-                    },
+            return {
+                "entity_id": entity_ids,
+                "media_content_id": url,
+                "media_content_type": "music",
+                "announce": True,
+                "extra": {
+                    "announce_volume": volume,
+                    "volume": volume,
+                    "use_pre_announce": False,
                 },
-            )
+            }
 
-        async def sync() -> None:
-            if plan is None:
-                return
+        async def group(unit: list[str]) -> None:
             try:
-                played = await self.play_synced(*plan, link, volume, limit)
+                played = await self.play_group(unit, link, volume, limit, start)
             except Exception:
-                _LOGGER.warning("Synced message failed", exc_info=True)
+                _LOGGER.warning("The group's message failed", exc_info=True)
                 played = False
             if not played:
-                synced.clear()
-                await announce_on([plan[0], *plan[1]])
+                for speaker in unit:
+                    if speaker in synced:
+                        synced.remove(speaker)
+                late = [s for s in unit if announces(self.hass.states.get(s))]
+                if late and (url := link()):
+                    await call("media_player", "play_media", announcement(late, url))
 
-        async def on_tvs() -> None:
+        async def together() -> None:
+            # Once every group is ready: the announcements and the TVs at once
+            await start.wait()
             url = link()
             if url is None:
                 return
-            # Over what's on, at the TV's own volume (never louder than it's set)
-            await call(
-                "media_player",
-                "play_media",
-                {
-                    "entity_id": tvs,
-                    "media_content_type": "music",
-                    "media_content_id": url,
-                    "announce": True,
-                },
+            await asyncio.gather(
+                *(
+                    [call("media_player", "play_media", announcement(alone, url))]
+                    if alone
+                    else []
+                ),
+                # Over what's on, at the TV's own volume (never louder than it's set)
+                *(
+                    [
+                        call(
+                            "media_player",
+                            "play_media",
+                            {
+                                "entity_id": tvs,
+                                "media_content_type": "music",
+                                "media_content_id": url,
+                                "announce": True,
+                            },
+                        )
+                    ]
+                    if tvs
+                    else []
+                ),
             )
 
-        await asyncio.gather(
-            *([sync()] if plan else []),
-            *([announce_on(alone)] if alone else []),
-            *([on_tvs()] if tvs else []),
-        )
+        await asyncio.gather(*(group(u) for u in groups), together())
         return {
             "speakers": speakers,
             "synced": synced,
@@ -828,7 +874,7 @@ class Delivery:
 @callback
 def async_register_announce(hass: HomeAssistant) -> None:
     """The announce action."""
-    announcer = Announcer(hass)
+    announcer = hass.data[f"{DOMAIN}_announcer"] = Announcer(hass)
 
     async def announce(call: ServiceCall) -> dict[str, Any]:
         data = dict(call.data)

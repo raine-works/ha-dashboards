@@ -5,7 +5,7 @@
  * @module
  */
 
-import { Bell, Printer, Smartphone, Speaker, Tv, Volume2 } from 'lucide-react';
+import { Bell, Group, Printer, Smartphone, Speaker, Tv, Volume2 } from 'lucide-react';
 import type React from 'preact/compat';
 import { useEffect, useState } from 'preact/compat';
 import { useHassApi, useHassReady, useHassSelector } from '../../context/HassContext';
@@ -18,7 +18,9 @@ import {
 	broadcastRecording,
 	broadcastText,
 	discoverIntercomSpeakers,
+	type IntercomTarget,
 	intercomTargetLabel,
+	intercomTargets,
 	purgeStaleRecordings,
 	tvRouting,
 } from '../../lib/intercom';
@@ -162,7 +164,16 @@ export const IntercomDialog: React.FC<IntercomDialogProps> = ({ isOpen, onClose 
 	const toggle = (list: string[], entityId: string) =>
 		list.includes(entityId) ? list.filter((id) => id !== entityId) : [...list, entityId];
 	const toggleTv = (entityId: string) => update({ tvs: toggle(settings.tvs, entityId) });
-	const toggleSpeaker = (entityId: string) => update({ speakers: toggle(settings.speakers, entityId) });
+	// A group is picked as one: all of its speakers, or none (it hears a message as one)
+	const toggleTarget = (target: IntercomTarget) => {
+		const ids = target.members.map((m) => m.entityId);
+		const picked = ids.every((id) => settings.speakers.includes(id));
+		update({
+			speakers: picked
+				? settings.speakers.filter((id) => !ids.includes(id))
+				: [...settings.speakers, ...ids.filter((id) => !settings.speakers.includes(id))],
+		});
+	};
 
 	const nameOf = (id: string) =>
 		speakers.find((s) => s.entityId === id)?.name ?? tvs.find((tv) => tv.entityId === id)?.name ?? id;
@@ -285,24 +296,33 @@ export const IntercomDialog: React.FC<IntercomDialogProps> = ({ isOpen, onClose 
 									{speakers.length === 0 && (
 										<EmptyState icon={<Speaker className="size-10" />}>No speakers found.</EmptyState>
 									)}
-									{speakers.map((speaker) => (
-										<CheckRow
-											key={speaker.entityId}
-											label={speaker.name}
-											checked={selected.includes(speaker.entityId)}
-											onCheckedChange={() => toggleSpeaker(speaker.entityId)}
-											disabled={!speaker.available || speaker.tvAudio}
-											detail={
-												!speaker.available
-													? 'Offline'
-													: speaker.tvAudio
-														? 'Playing the TV'
-														: speaker.isPlaying
-															? 'Playing'
-															: undefined
-											}
-										/>
-									))}
+									{intercomTargets(speakers).map((target) => {
+										// A group: one row, its members named, picked (and sent to) as one
+										const grouped = target.members.length > 1;
+										const lead = target.members[0];
+										const usable = target.members.filter((m) => m.available && !m.tvAudio);
+										return (
+											<CheckRow
+												key={target.id}
+												label={target.name}
+												icon={grouped ? <Group /> : undefined}
+												checked={usable.length > 0 && usable.every((m) => selected.includes(m.entityId))}
+												onCheckedChange={() => toggleTarget(target)}
+												disabled={usable.length === 0}
+												detail={
+													usable.length === 0
+														? lead.tvAudio
+															? 'Playing the TV'
+															: 'Offline'
+														: grouped
+															? `Group of ${target.members.length} · hears it together`
+															: lead.isPlaying
+																? 'Playing'
+																: undefined
+												}
+											/>
+										);
+									})}
 								</SectionGroup>
 								{tvs.length > 0 && (
 									<SectionGroup

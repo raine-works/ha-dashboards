@@ -63,18 +63,24 @@ and every Raineworks TV (the labels above still apply).
 
 Put speakers and TVs in their rooms' areas too: a message sent from the Messages dialog to a TV and a
 speaker in the same area shows on the TV (a card sized to the message) and is spoken only by the
-speaker. A TV speaks a message at its own volume, never the dialog's; idle speakers on their own hear
-a message in sync.
+speaker. A TV speaks a message at its own volume, never the dialog's. A speaker in a group (Music
+Assistant's, Sonos's) shows in the dialog as its group, one row naming every speaker in it: picking it
+picks the whole group, which hears the message together.
 
 Announcements play on speakers that support them (Music Assistant, Sonos, Google Cast, ESPHome,
 Raineworks TV); one that doesn't is left out, and the announce action names it in its answer
 (`unsupported`). The chime and the message are joined into one file, and each speaker gets it its
 own way:
 
-- **Idle speakers that can group** (Sonos, Music Assistant) are grouped for the message, so they play
-  it in sync, then split again with each one's volume put back.
-- **Every other speaker** gets Home Assistant's own announcement: its music lowers for the message
-  and comes back.
+- **A group** hears it as a group: a message to one of its speakers is for all of it. An idle group
+  with nothing in its queue plays it as the group itself, truly in sync on its shared clock, with no
+  regrouping first; each one's volume is put back after, and the group stays a group.
+- **Every other speaker** (and a group that's playing) gets Home Assistant's own announcement: its
+  music lowers for the message and comes back.
+
+Every speaker, group and TV gets ready first (volumes set), then they all start at the same moment.
+Separate speakers have no shared clock, so they can still be a fraction of a second apart; rooms within
+earshot of each other sound best grouped.
 
 The chime is the integration's own two-note chime until you upload one: **Settings → Devices &
 services → Raineworks Dashboards → Configure → Chimes** takes any audio file (the first 10 seconds,

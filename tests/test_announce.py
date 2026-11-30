@@ -89,6 +89,8 @@ def house(hass: HomeAssistant, monkeypatch) -> dict:
             **speaker,
             "friendly_name": "Kitchen",
             "group_members": ["media_player.kitchen", "media_player.library"],
+            # Its queue holds a track: the group gets announcements, not group play
+            "media_title": "A loaded track",
         },
     )
     hass.states.async_set(
@@ -160,8 +162,13 @@ async def test_every_speaker_and_the_tvs(
     await setup(HOUSE)
     response = await say(hass)
     assert response == {
-        "speakers": ["media_player.kitchen", "media_player.ensuite"],
-        # The Kitchen is in a group, and the Ensuite can't group: nothing to sync
+        # The Kitchen's whole group (the Library follows it), and the Ensuite
+        "speakers": [
+            "media_player.kitchen",
+            "media_player.library",
+            "media_player.ensuite",
+        ],
+        # The group's queue holds a track: announcements, not group play
         "synced": [],
         "tvs": ["media_player.den_tv"],
         "unsupported": [],
@@ -171,12 +178,16 @@ async def test_every_speaker_and_the_tvs(
     assert house["audio"]["asked"] == [
         {"message": "Dinner is ready", "url": None, "sound": None}
     ]
-    # Both speakers announce: Home Assistant's own announcement, at the message's
+    # Each speaker announces: Home Assistant's own announcement, at the message's
     # volume (Music Assistant's field, then Sonos's)
     speakers = on(house["play"], "media_player.kitchen")
     assert speakers == [
         {
-            "entity_id": ["media_player.kitchen", "media_player.ensuite"],
+            "entity_id": [
+                "media_player.kitchen",
+                "media_player.library",
+                "media_player.ensuite",
+            ],
             "media_content_id": MESSAGE,
             "media_content_type": "music",
             "announce": True,
@@ -193,20 +204,19 @@ async def test_every_speaker_and_the_tvs(
 async def test_a_groups_member_gets_it_too(
     hass: HomeAssistant, house, setup, freezer: FrozenDateTimeFactory
 ) -> None:
-    """The Library follows the Kitchen: sent only to the Kitchen, a Sonos played it
-    there alone (a native announcement is that speaker's), so the Library is sent it."""
+    """The Library follows the Kitchen: sent to either, it's for the group, so
+    both hear it (a native announcement is only that speaker's), once each, the
+    leader first."""
     freezer.move_to(at(12))
     await setup(HOUSE)
-    response = await say(
-        hass,
-        speakers=["media_player.library", "media_player.kitchen", "Library"],
-        tvs=False,
-    )
-    assert response["speakers"] == ["media_player.library", "media_player.kitchen"]
-    assert house["play"][0].data["entity_id"] == [
-        "media_player.library",
-        "media_player.kitchen",
-    ]
+    for asked in (["media_player.library"], ["media_player.kitchen", "Library"]):
+        house["play"].clear()
+        response = await say(hass, speakers=asked, tvs=False)
+        assert response["speakers"] == ["media_player.kitchen", "media_player.library"]
+        assert house["play"][0].data["entity_id"] == [
+            "media_player.kitchen",
+            "media_player.library",
+        ]
 
 
 async def test_speakers_by_name_and_without_the_tvs(
@@ -444,51 +454,53 @@ def idle_trio(hass: HomeAssistant, players) -> dict:
 TRIO = ["media_player.hall", "media_player.den", "media_player.patio"]
 
 
-def test_sync_plan_leaves_out_the_playing_and_the_grouped(
-    hass: HomeAssistant, idle_trio
-) -> None:
-    # The Den has a track loaded, so the Hall (nothing loaded) leads
-    assert module.sync_plan(hass, [*TRIO, "media_player.porch"]) == (
-        "media_player.hall",
-        ["media_player.den", "media_player.patio"],
-    )
-    # One idle speaker: nothing to sync
-    assert module.sync_plan(hass, ["media_player.hall", "media_player.porch"]) is None
-    # Every candidate has something loaded: no leader with an empty queue
-    assert module.sync_plan(hass, ["media_player.den", "media_player.den"]) is None
+@pytest.fixture
+def a_group(hass: HomeAssistant, idle_trio) -> dict:
+    """The Hall leading the Den and the Patio, a group, idle with nothing queued."""
+    for speaker in TRIO:
+        state = hass.states.get(speaker)
+        hass.states.async_set(
+            speaker,
+            "idle",
+            {**state.attributes, "group_members": TRIO, "media_title": None},
+        )
+    return idle_trio
 
 
-async def test_idle_speakers_hear_it_in_sync(
-    hass: HomeAssistant, idle_trio, setup
+def test_a_speakers_unit_is_its_whole_group(hass: HomeAssistant, a_group) -> None:
+    # One of a group: the whole group, its leader first, once
+    assert module.group_units(hass, ["media_player.den", "media_player.porch"]) == [
+        TRIO,
+        ["media_player.porch"],
+    ]
+    assert module.group_units(hass, [*TRIO]) == [TRIO]
+    assert module.plays_as_group(hass, TRIO)
+    assert not module.plays_as_group(hass, ["media_player.porch"])
+
+
+async def test_a_group_plays_it_as_the_group(
+    hass: HomeAssistant, a_group, setup
 ) -> None:
+    """Sent to one of a group: the whole group plays it as the group, in sync,
+    with no grouping first and no split after; its volumes and the leader's
+    queue are put back."""
     await setup(HOUSE)
     response = await say(
-        hass,
-        speakers=[*TRIO, "media_player.porch"],
-        tvs=False,
-        volume=50,
-        quiet_hours=False,
+        hass, speakers=["media_player.den"], tvs=False, volume=50, quiet_hours=False
     )
-    assert response["synced"] == TRIO
-    services = [service for service, _ in idle_trio["calls"]]
-    assert services[0] == "join"
-    played = made(idle_trio["calls"], "play_media")
-    # The group plays the one file (chime and message): nothing to queue after it
-    assert {
-        "entity_id": "media_player.hall",
-        "media_content_id": MESSAGE,
-        "media_content_type": "music",
-    } in played
-    # The Porch, playing, gets an announcement of its own (its music comes back)
-    porch = [p for p in played if p["entity_id"] == ["media_player.porch"]]
-    assert len(porch) == 1 and porch[0]["announce"] is True
-    # Not stopped while it loads: stopped once, after it
-    assert services.count("media_stop") == 1
-    # Set to the message's volume, then each put back to its own
-    volumes = [
-        (d["entity_id"], d["volume_level"])
-        for d in made(idle_trio["calls"], "volume_set")
+    assert response["speakers"] == TRIO and response["synced"] == TRIO
+    calls = a_group["calls"]
+    services = [s for s, _ in calls]
+    assert "join" not in services and "unjoin" not in services
+    played = made(calls, "play_media")
+    assert played == [
+        {
+            "entity_id": "media_player.hall",
+            "media_content_id": MESSAGE,
+            "media_content_type": "music",
+        }
     ]
+    volumes = [(d["entity_id"], d["volume_level"]) for d in made(calls, "volume_set")]
     assert volumes[:3] == [(s, 0.5) for s in TRIO]
     assert sorted(volumes[3:]) == sorted(
         [
@@ -497,14 +509,70 @@ async def test_idle_speakers_hear_it_in_sync(
             ("media_player.patio", 0.3),
         ]
     )
-    # The message out of the leader's queue, and the group split
     assert "clear_playlist" in services
     for speaker in TRIO:
-        assert hass.states.get(speaker).attributes["group_members"] == []
+        assert hass.states.get(speaker).attributes["group_members"] == TRIO
+
+
+async def test_a_playing_group_gets_announcements(
+    hass: HomeAssistant, a_group, setup
+) -> None:
+    """Its music lowered and brought back on each speaker: never replaced."""
+    hall = hass.states.get("media_player.hall")
+    hass.states.async_set("media_player.hall", "playing", hall.attributes)
+    await setup(HOUSE)
+    response = await say(
+        hass, speakers=["media_player.patio"], tvs=False, quiet_hours=False
+    )
+    assert response["synced"] == []
+    played = made(a_group["calls"], "play_media")
+    assert [p["entity_id"] for p in played] == [TRIO]
+    assert played[0]["announce"] is True
+    assert made(a_group["calls"], "volume_set") == []
+
+
+async def test_speakers_on_their_own_start_together(
+    hass: HomeAssistant, idle_trio, setup
+) -> None:
+    """No grouping and no waiting: one announcement for all of them at once."""
+    await setup(HOUSE)
+    response = await say(hass, speakers=TRIO, tvs=False, quiet_hours=False)
+    assert response["synced"] == []
+    services = [s for s, _ in idle_trio["calls"]]
+    assert "join" not in services
+    played = made(idle_trio["calls"], "play_media")
+    assert [p["entity_id"] for p in played] == [TRIO]
+
+
+async def test_a_group_and_the_rest_start_together(
+    hass: HomeAssistant, a_group, setup
+) -> None:
+    """The group gets ready first (its volumes set), then the group and the
+    speaker on its own start at the same moment: no announcement goes out
+    before the group is ready."""
+    await setup(HOUSE)
+    await say(
+        hass,
+        speakers=["media_player.hall", "media_player.porch"],
+        tvs=False,
+        quiet_hours=False,
+    )
+    services = [
+        (s, d["entity_id"])
+        for s, d in a_group["calls"]
+        if s in ("volume_set", "play_media")
+    ]
+    first_play = next(i for i, (s, _) in enumerate(services) if s == "play_media")
+    readied = [i for i, (s, _) in enumerate(services) if s == "volume_set"][:3]
+    assert max(readied) < first_play
+    plays = [e for s, e in services if s == "play_media"]
+    assert sorted(map(str, plays)) == sorted(
+        map(str, ["media_player.hall", ["media_player.porch"]])
+    )
 
 
 async def test_a_leader_set_to_repeat_plays_the_message_once(
-    hass: HomeAssistant, idle_trio, setup
+    hass: HomeAssistant, a_group, setup
 ) -> None:
     """The group plays the leader's queue: repeat on, the message would loop
     (it did, on the Hallway, until someone paused it). Off for the message,
@@ -516,66 +584,80 @@ async def test_a_leader_set_to_repeat_plays_the_message_once(
         {
             **hall.attributes,
             "repeat": "all",
-            "supported_features": GROUPING | REPEAT_SET | PLAY_MEDIA | ANNOUNCE,
-        },
-    )
-    await setup(HOUSE)
-    response = await say(hass, speakers=TRIO, tvs=False, quiet_hours=False)
-    assert response["synced"] == TRIO
-    services = [s for s, _ in idle_trio["calls"]]
-    repeats = [
-        (d["entity_id"], d["repeat"]) for d in made(idle_trio["calls"], "repeat_set")
-    ]
-    assert repeats == [("media_player.hall", "off"), ("media_player.hall", "all")]
-    # Off before anything plays, back once the queue is cleared
-    first, last = (i for i, s in enumerate(services) if s == "repeat_set")
-    assert first < services.index("play_media")
-    assert last > services.index("clear_playlist")
-    assert hass.states.get("media_player.hall").attributes["repeat"] == "all"
-
-
-async def test_repeat_left_alone_when_off(
-    hass: HomeAssistant, idle_trio, setup
-) -> None:
-    hall = hass.states.get("media_player.hall")
-    hass.states.async_set(
-        "media_player.hall",
-        "idle",
-        {
-            **hall.attributes,
-            "repeat": "off",
-            "supported_features": GROUPING | REPEAT_SET | PLAY_MEDIA | ANNOUNCE,
+            "supported_features": hall.attributes["supported_features"] | REPEAT_SET,
         },
     )
     await setup(HOUSE)
     await say(hass, speakers=TRIO, tvs=False, quiet_hours=False)
-    assert made(idle_trio["calls"], "repeat_set") == []
+    services = [s for s, _ in a_group["calls"]]
+    repeats = [
+        (d["entity_id"], d["repeat"]) for d in made(a_group["calls"], "repeat_set")
+    ]
+    assert repeats == [("media_player.hall", "off"), ("media_player.hall", "all")]
+    first, last = (i for i, s in enumerate(services) if s == "repeat_set")
+    assert first < services.index("play_media")
+    assert last > services.index("clear_playlist")
 
 
-async def test_a_group_that_never_forms_gets_it_one_by_one(
-    hass: HomeAssistant, idle_trio, setup, monkeypatch
+async def test_a_group_that_never_starts_gets_announcements(
+    hass: HomeAssistant, a_group, setup, monkeypatch
 ) -> None:
-    monkeypatch.setattr(module, "SYNC_JOIN_TIMEOUT", 0.2)
-    idle_trio["joins"]["work"] = False
+    """A slow group isn't taken as finished: each of its speakers gets an
+    announcement instead."""
+    monkeypatch.setattr(module, "SYNC_START_TIMEOUT", 0.1)
+
+    async def silent(call) -> None:
+        a_group["calls"].append((call.service, dict(call.data)))
+
+    hass.services.async_register("media_player", "play_media", silent)
     await setup(HOUSE)
     response = await say(hass, speakers=TRIO, tvs=False, quiet_hours=False)
     assert response["synced"] == []
-    # Each gets an announcement of its own instead
-    played = made(idle_trio["calls"], "play_media")
+    played = made(a_group["calls"], "play_media")
+    assert played[-1]["entity_id"] == TRIO and played[-1]["announce"] is True
+
+
+async def test_a_group_already_busy_gets_announcements_at_once(
+    hass: HomeAssistant, a_group, setup
+) -> None:
+    """A second message while the group is playing the first: announcements on
+    its speakers at once, never held up (nor holding up the rest) until the
+    first is done."""
+    await setup(HOUSE)
+    announcer = hass.data["raineworks_dashboards_announcer"]
+    lock = announcer.group_locks.setdefault("media_player.hall", asyncio.Lock())
+    await lock.acquire()
+    try:
+        async with asyncio.timeout(2):
+            response = await say(hass, speakers=TRIO, tvs=False, quiet_hours=False)
+    finally:
+        lock.release()
+    assert response["synced"] == []
+    played = made(a_group["calls"], "play_media")
     assert [p["entity_id"] for p in played] == [TRIO]
     assert played[0]["announce"] is True
-    # Still tidied up after
-    assert made(idle_trio["calls"], "unjoin")
 
 
-async def test_sync_off_gets_each_its_own(
-    hass: HomeAssistant, idle_trio, setup
+async def test_a_group_that_started_playing_meanwhile_gets_announcements(
+    hass: HomeAssistant, a_group, setup, monkeypatch
 ) -> None:
+    """Checked again once it's the message's turn: a group that's started
+    playing meanwhile is never played over (its music replaced, then cleared)."""
+    await setup(HOUSE)
+    answers = iter([True, False])
+    monkeypatch.setattr(module, "plays_as_group", lambda hass, unit: next(answers))
+    response = await say(hass, speakers=TRIO, tvs=False, quiet_hours=False)
+    assert response["synced"] == []
+    assert made(a_group["calls"], "volume_set") == []
+    played = made(a_group["calls"], "play_media")
+    assert [p["entity_id"] for p in played] == [TRIO]
+
+
+async def test_sync_off_gets_each_its_own(hass: HomeAssistant, a_group, setup) -> None:
     await setup(HOUSE)
     response = await say(hass, speakers=TRIO, tvs=False, sync=False, quiet_hours=False)
     assert response["synced"] == []
-    assert made(idle_trio["calls"], "join") == []
-    played = made(idle_trio["calls"], "play_media")
+    played = made(a_group["calls"], "play_media")
     assert [p["entity_id"] for p in played] == [TRIO]
 
 
@@ -605,44 +687,6 @@ async def test_a_speaker_that_cant_announce_is_left_out(
         hass, speakers=["media_player.porch"], tvs=False, quiet_hours=False
     )
     assert alone == {"skipped": "no_speakers", "unsupported": ["media_player.porch"]}
-
-
-async def test_a_group_that_never_starts_gets_it_one_by_one(
-    hass: HomeAssistant, idle_trio, setup, monkeypatch
-) -> None:
-    """A slow speaker isn't stopped before it starts as if it had finished: the
-    group is split, and each gets an announcement instead."""
-    monkeypatch.setattr(module, "SYNC_START_TIMEOUT", 0.1)
-
-    async def silent(call) -> None:
-        idle_trio["calls"].append((call.service, dict(call.data)))
-
-    hass.services.async_register("media_player", "play_media", silent)
-    await setup(HOUSE)
-    response = await say(hass, speakers=TRIO, tvs=False, quiet_hours=False)
-    assert response["synced"] == []
-    played = made(idle_trio["calls"], "play_media")
-    assert played[-1]["entity_id"] == TRIO and played[-1]["announce"] is True
-    for speaker in TRIO:
-        assert hass.states.get(speaker).attributes["group_members"] == []
-
-
-async def test_a_speaker_at_its_own_volume_still_syncs(
-    hass: HomeAssistant, idle_trio, setup
-) -> None:
-    """The Patio's volume can't be set: it plays in sync at its own, and only
-    the others' volumes are set and put back."""
-    patio = hass.states.get("media_player.patio")
-    hass.states.async_set(
-        "media_player.patio",
-        "idle",
-        {**patio.attributes, "supported_features": GROUPING | PLAY_MEDIA | ANNOUNCE},
-    )
-    await setup(HOUSE)
-    response = await say(hass, speakers=TRIO, tvs=False, quiet_hours=False)
-    assert response["synced"] == TRIO
-    volumes = {d["entity_id"] for d in made(idle_trio["calls"], "volume_set")}
-    assert volumes == {"media_player.hall", "media_player.den"}
 
 
 async def test_a_tv_named_as_a_speaker_hears_it_once(
@@ -883,26 +927,6 @@ async def test_a_message_too_long_is_refused(hass: HomeAssistant, house, setup) 
     await setup(HOUSE)
     with pytest.raises(vol.Invalid):
         await say(hass, message="x" * (module.MAX_MESSAGE + 1))
-
-
-async def test_a_group_that_changed_while_waiting_isnt_synced(
-    hass: HomeAssistant, idle_trio, setup
-) -> None:
-    """Music started on the leader while another message held the turn: no
-    group (it would end the music), each gets an announcement instead."""
-    await setup(HOUSE)
-    plan = module.sync_plan(hass, TRIO)
-    assert plan is not None
-    announcer = module.Announcer(hass)
-    await announcer.sync_lock.acquire()
-    task = hass.async_create_task(announcer.play_synced(*plan, lambda: MESSAGE, 50))
-    await asyncio.sleep(0)
-    # Meanwhile someone starts music on the leader
-    hall = hass.states.get("media_player.hall")
-    hass.states.async_set("media_player.hall", "playing", hall.attributes)
-    announcer.sync_lock.release()
-    assert await task is False
-    assert made(idle_trio["calls"], "join") == []
 
 
 def test_a_joined_message_is_cut_at_its_longest() -> None:
