@@ -230,3 +230,32 @@ async def test_adding_a_panel_in_the_ui(hass: HomeAssistant, house: str) -> None
     # The entry reloaded with it: the panel is driven
     (found,) = entry.runtime_data.panels
     assert found.hardware.status_light == LED
+
+
+async def test_a_panels_name_is_needed_and_its_own(
+    hass: HomeAssistant, house: str
+) -> None:
+    """A card finds its panel by name: a blank one or another panel's is
+    refused (any case), and a panel keeps its own name when changed."""
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    flows = hass.config_entries.subentries
+
+    async def add(name: str):
+        result = await flows.async_init(
+            (entry.entry_id, SUBENTRY_WALL_PANEL), context={"source": "user"}
+        )
+        return await flows.async_configure(result["flow_id"], {"name": name})
+
+    assert (await add("Kitchen"))["type"] == "create_entry"
+    await hass.async_block_till_done()
+    blank = await add("   ")
+    assert blank["type"] == "form" and blank["errors"] == {"name": "name_blank"}
+    taken = await add(" kitchen ")
+    assert taken["type"] == "form" and taken["errors"] == {"name": "name_taken"}
+
+    (subentry,) = entry.subentries.values()
+    result = await entry.start_subentry_reconfigure_flow(hass, subentry.subentry_id)
+    result = await flows.async_configure(result["flow_id"], {"name": "Kitchen"})
+    assert result["type"] == "abort" and result["reason"] == "reconfigure_successful"

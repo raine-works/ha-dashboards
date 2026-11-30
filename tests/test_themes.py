@@ -144,3 +144,35 @@ async def test_custom_themes_are_their_owners_or_the_houses(
     deleted = await client.receive_json()
     assert deleted["success"], deleted
     assert "Sunset" not in hass.data[DATA_THEMES]
+
+
+async def test_deleting_the_house_theme_goes_back_to_the_default(
+    hass: HomeAssistant, setup, hass_ws_client
+) -> None:
+    """The house's own theme deleted: the option and Home Assistant's default go
+    back to the default theme, never left naming one that's gone."""
+    await _frontend(hass)
+    entry = await setup()
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {
+            "type": "raineworks_dashboards/themes/save",
+            "theme": {"name": "Sunset"},
+            "ha": HA,
+            "shared": True,
+        }
+    )
+    sunset = (await client.receive_json())["result"]
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_THEME: sunset["id"]}
+    )
+    await hass.async_block_till_done()
+    assert hass.data[DATA_DEFAULT_THEME] == "Sunset"
+
+    await client.send_json_auto_id(
+        {"type": "raineworks_dashboards/themes/delete", "theme_id": sunset["id"]}
+    )
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert entry.options[CONF_THEME] == "raineworks"
+    assert hass.data[DATA_DEFAULT_THEME] == "Raineworks"
