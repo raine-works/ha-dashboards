@@ -564,16 +564,18 @@ class Announcer:
         started (the caller announces on its speakers instead)."""
         leader = unit[0]
         lock = self.group_locks.setdefault(leader, asyncio.Lock())
-        try:
-            async with asyncio.timeout(SYNC_PLAY_TIMEOUT):
-                await lock.acquire()
-        except TimeoutError:
+        # Another message on this group already: announcements now, rather than
+        # holding up every other speaker (and the TVs) until it's done
+        if lock.locked():
             await start.wait()
             return False
-        try:
+        async with lock:
+            # Still idle with nothing queued now that it's this message's turn:
+            # music started meanwhile would be replaced, then cleared
+            if not plays_as_group(self.hass, unit):
+                await start.wait()
+                return False
             return await self._play_group(unit, link, volume, limit, start)
-        finally:
-            lock.release()
 
     async def _play_group(
         self,
@@ -872,7 +874,7 @@ class Delivery:
 @callback
 def async_register_announce(hass: HomeAssistant) -> None:
     """The announce action."""
-    announcer = Announcer(hass)
+    announcer = hass.data[f"{DOMAIN}_announcer"] = Announcer(hass)
 
     async def announce(call: ServiceCall) -> dict[str, Any]:
         data = dict(call.data)

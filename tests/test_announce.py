@@ -5,6 +5,7 @@ announce, idle ones that group hear it in sync, and any other gets ours (its
 volume and track put back). The chime and the message are one file.
 """
 
+import asyncio
 from datetime import datetime, time
 import io
 from pathlib import Path
@@ -614,6 +615,42 @@ async def test_a_group_that_never_starts_gets_announcements(
     assert response["synced"] == []
     played = made(a_group["calls"], "play_media")
     assert played[-1]["entity_id"] == TRIO and played[-1]["announce"] is True
+
+
+async def test_a_group_already_busy_gets_announcements_at_once(
+    hass: HomeAssistant, a_group, setup
+) -> None:
+    """A second message while the group is playing the first: announcements on
+    its speakers at once, never held up (nor holding up the rest) until the
+    first is done."""
+    await setup(HOUSE)
+    announcer = hass.data["raineworks_dashboards_announcer"]
+    lock = announcer.group_locks.setdefault("media_player.hall", asyncio.Lock())
+    await lock.acquire()
+    try:
+        async with asyncio.timeout(2):
+            response = await say(hass, speakers=TRIO, tvs=False, quiet_hours=False)
+    finally:
+        lock.release()
+    assert response["synced"] == []
+    played = made(a_group["calls"], "play_media")
+    assert [p["entity_id"] for p in played] == [TRIO]
+    assert played[0]["announce"] is True
+
+
+async def test_a_group_that_started_playing_meanwhile_gets_announcements(
+    hass: HomeAssistant, a_group, setup, monkeypatch
+) -> None:
+    """Checked again once it's the message's turn: a group that's started
+    playing meanwhile is never played over (its music replaced, then cleared)."""
+    await setup(HOUSE)
+    answers = iter([True, False])
+    monkeypatch.setattr(module, "plays_as_group", lambda hass, unit: next(answers))
+    response = await say(hass, speakers=TRIO, tvs=False, quiet_hours=False)
+    assert response["synced"] == []
+    assert made(a_group["calls"], "volume_set") == []
+    played = made(a_group["calls"], "play_media")
+    assert [p["entity_id"] for p in played] == [TRIO]
 
 
 async def test_sync_off_gets_each_its_own(hass: HomeAssistant, a_group, setup) -> None:
