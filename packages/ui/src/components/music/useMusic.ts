@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/compat';
 import { CONFIRM_TIMEOUT_MS, useHassApi, useHassReady, useHassSelector } from '../../context/HassContext';
 import { useHouseConfig } from '../../context/HouseConfig';
 import { useBusy } from '../../hooks/useBusy';
+import { watchEntityIds } from '../../lib/hass-store';
 import {
 	applyGroupVolume,
 	currentPosition,
@@ -135,7 +136,8 @@ export function requestPlayPause(
 export function useLiveInputs(): LiveInput[] {
 	const { liveInputs: settings } = useHouseConfig();
 	const ids = settings.flatMap((setting) => (setting.clientId ? [setting.clientId] : []));
-	const clientIds = useHassSelector((hass) => ids.map((id) => hass?.states[id]?.state), { watch: ids });
+	// By id: an array would be read as domains, and the selector would never see the sensors change
+	const clientIds = useHassSelector((hass) => ids.map((id) => hass?.states[id]?.state), { watch: watchEntityIds(ids) });
 	return useMemo(
 		() => settings.map((setting) => resolveLiveInput(setting, (id) => clientIds[ids.indexOf(id)])),
 		[settings, clientIds],

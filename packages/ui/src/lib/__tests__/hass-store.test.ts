@@ -1,6 +1,14 @@
 import { describe, expect, it, spyOn } from 'bun:test';
 import type { HassEntity, HomeAssistant } from '../../types/homeassistant';
-import { changedEntities, createHassStore, deepEqual, pickStates, touches, waitForHass } from '../hass-store';
+import {
+	changedEntities,
+	createHassStore,
+	deepEqual,
+	pickStates,
+	touches,
+	waitForHass,
+	watchEntityIds,
+} from '../hass-store';
 
 const entity = (entity_id: string, state = 'on'): HassEntity => ({
 	entity_id,
@@ -45,6 +53,16 @@ describe('touches', () => {
 	it('runs selectors without a watch, and on every selector when anything may have changed', () => {
 		expect(touches(changed, undefined)).toBe(true);
 		expect(touches(null, [])).toBe(true);
+	});
+});
+
+describe('watchEntityIds', () => {
+	it('wakes a selector for its entities only, which an array of ids would not', () => {
+		const ids = ['sensor.turntable_client_id'];
+		expect(touches(new Set(['sensor.turntable_client_id']), watchEntityIds(ids))).toBe(true);
+		expect(touches(new Set(['sensor.other']), watchEntityIds(ids))).toBe(false);
+		// The trap it avoids: an array is read as domains
+		expect(touches(new Set(['sensor.turntable_client_id']), ids)).toBe(false);
 	});
 });
 

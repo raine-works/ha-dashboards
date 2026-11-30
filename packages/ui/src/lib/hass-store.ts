@@ -92,6 +92,15 @@ export function changedEntities(prev: HomeAssistant | null, next: HomeAssistant 
 /** Which entities a selector reads: domains (`['light', 'switch']`) or a test on the entity id. */
 export type EntityWatch = readonly string[] | ((entityId: string) => boolean);
 
+/**
+ * A watch on particular entities, by id: an array `watch` holds domains, so a selector that reads a
+ * few entities must watch them with a test like this one, or it never sees them change.
+ */
+export const watchEntityIds =
+	(ids: readonly string[]): EntityWatch =>
+	(entityId) =>
+		ids.includes(entityId);
+
 /** Whether an update that changed `changed` (null: anything) can affect a selector watching `watch`. */
 export function touches(changed: ReadonlySet<string> | null, watch: EntityWatch | undefined): boolean {
 	if (!changed || !watch) return true;
