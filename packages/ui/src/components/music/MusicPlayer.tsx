@@ -56,12 +56,22 @@ export const MusicPlayer: React.FC<MusicPlayerProps> = ({
 	const [tab, setTab] = useState<MusicTab>(initialTab);
 	const [browsePage, setBrowsePage] = useState<BrowsePage>(SEARCH_PAGE);
 
+	// One that's gone offline since it was picked isn't shown: the default instead
 	const selected =
-		players.find((p) => p.entityId === selectedId) ??
+		players.find((p) => p.entityId === selectedId && p.state !== 'unavailable') ??
 		players.find((p) => p.entityId === defaultPlayer(players, stored));
 
 	if (!selected) {
-		return <EmptyState icon={<Speaker className="size-10" />}>No Music Assistant speakers found.</EmptyState>;
+		if (players.length === 0) {
+			return <EmptyState icon={<Speaker className="size-10" />}>No Music Assistant speakers found.</EmptyState>;
+		}
+		// Every speaker offline: listed (each says Offline, none can be picked), and why nothing plays
+		return (
+			<div className="flex min-w-0 flex-col gap-4 md:flex-row md:gap-6">
+				<SpeakerList players={players} selected="" onSelect={() => {}} controls={controls} />
+				<EmptyState icon={<Speaker className="size-10" />}>Every speaker is offline.</EmptyState>
+			</div>
+		);
 	}
 
 	// A follower shows (and controls) what its group leader plays

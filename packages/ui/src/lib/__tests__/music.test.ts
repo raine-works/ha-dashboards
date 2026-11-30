@@ -139,6 +139,10 @@ describe('music players', () => {
 		expect(defaultPlayer(players)).toBe('media_player.library');
 		expect(defaultPlayer([players[0]])).toBe('media_player.basement');
 		expect(defaultPlayer([])).toBeUndefined();
+		// Never one that's offline, even the one picked last time
+		const offline = toMusicPlayer(player('media_player.theater', 'unavailable'));
+		expect(defaultPlayer([offline, players[0]], 'media_player.theater')).toBe('media_player.basement');
+		expect(defaultPlayer([offline])).toBeUndefined();
 	});
 
 	it('formats track times and cycles repeat', () => {
@@ -428,6 +432,36 @@ describe('which players are speakers', () => {
 			]),
 		);
 		expect(discoverMusicPlayers(states, registries).map((p) => p.entityId)).toEqual(['media_player.kitchen']);
+	});
+
+	it("lists a speaker that's offline (no attributes), by its registry platform", () => {
+		// Unavailable: Home Assistant keeps no `mass_player_type`; Music Assistant's platform says it's one
+		const states = {
+			'media_player.theater': {
+				entity_id: 'media_player.theater',
+				state: 'unavailable',
+				attributes: { friendly_name: 'Home Theater' },
+				last_changed: '',
+				last_updated: '',
+			} as HassEntity,
+			'media_player.other': {
+				entity_id: 'media_player.other',
+				state: 'unavailable',
+				attributes: {},
+				last_changed: '',
+				last_updated: '',
+			} as HassEntity,
+		};
+		const found = discoverMusicPlayers(states, {
+			entities: {
+				'media_player.theater': { entity_id: 'media_player.theater', platform: 'music_assistant' },
+				'media_player.other': { entity_id: 'media_player.other', platform: 'cast' },
+			},
+			devices: {},
+		} as never);
+		expect(found.map((p) => [p.entityId, p.name, p.state])).toEqual([
+			['media_player.theater', 'Home Theater', 'unavailable'],
+		]);
 	});
 });
 
