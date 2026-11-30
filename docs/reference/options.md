@@ -71,6 +71,17 @@ The washer's and dryer's sensors (SmartThings names them so). A machine with all
 | Dryer job state | `dryer_job_state` |  |
 | Dryer time remaining | `dryer_time_remaining` |  |
 
+## Live input
+
+A live input music can play on any speaker, such as a turntable on a Sendspin source. Pick the sensor with its device's Sendspin client ID (the A1S firmware's "Sendspin Client ID"): the dashboards play `sendspin_source://audio_source/` followed by that ID, and follow the device if its ID changes. Or give a fixed Music Assistant URI instead. Clear both to remove the input.
+
+| Option | Key | What it does |
+| :--- | :--- | :--- |
+| Name | `name` |  |
+| Sendspin client ID sensor | `client_id` | Wins over the URI. |
+| Music Assistant URI | `uri` |  |
+| Signal | `signal` | On while audio reaches the input (the record is playing); its button is off while this is unavailable. |
+
 ## Wall panels
 
 **Add wall panel** on the integration's page, once per tablet.

@@ -25,12 +25,14 @@ import {
 	isPaused,
 	isSpeaker,
 	joinableSpeakers,
+	liveInputFor,
 	liveInputs,
 	MEDIA_FEATURE,
 	mediaKindOf,
 	nextRepeat,
 	type QueueEntry,
 	queueIsCurrent,
+	resolveLiveInput,
 	resumePosition,
 	speakerGroups,
 	speakerNames,
@@ -875,5 +877,38 @@ describe('groupRowStatus', () => {
 		expect(groupRowStatus({ ...other, on: true })).toBe('Playing along');
 		expect(groupRowStatus({ ...other, on: false })).toBe('Not playing along');
 		expect(groupRowStatus({ ...other, on: false, elsewhere: 'Kitchen' })).toBe('With Kitchen');
+	});
+});
+
+describe('live inputs by client ID', () => {
+	const setting = {
+		name: 'Turntable',
+		clientId: 'sensor.turntable_client_id',
+		signal: 'binary_sensor.turntable_signal',
+	};
+
+	it("builds the URI from the client ID entity's state", () => {
+		expect(resolveLiveInput(setting, () => ' newId123 ')).toEqual({
+			name: 'Turntable',
+			uri: 'sendspin_source://audio_source/newId123',
+			signal: 'binary_sensor.turntable_signal',
+		});
+	});
+
+	it('has no URI while the client ID entity has no value', () => {
+		for (const state of [undefined, '', 'unavailable', 'unknown'])
+			expect(resolveLiveInput(setting, () => state).uri).toBe('');
+	});
+
+	it('keeps a fixed URI when set by URI', () => {
+		expect(resolveLiveInput({ name: 'Tape', uri: 'sendspin_source://audio_source/tape' }, () => 'ignored').uri).toBe(
+			'sendspin_source://audio_source/tape',
+		);
+	});
+
+	it('names the playing input by its resolved URI, never matching an unknown one', () => {
+		const inputs = [resolveLiveInput(setting, () => 'newId123'), resolveLiveInput(setting, () => undefined)];
+		expect(liveInputFor('sendspin_source://audio_source/newId123', 'Sendspin Source', inputs)?.name).toBe('Turntable');
+		expect(liveInputFor('sendspin_source://audio_source/', 'Sendspin Source', inputs)?.name).toBe('Sendspin Source');
 	});
 });

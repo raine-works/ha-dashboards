@@ -95,7 +95,7 @@ class DashboardsConfigFlow(ConfigFlow, domain=DOMAIN):
 
 class DashboardsOptionsFlow(OptionsFlow):
     """General (the bundle, the household, what the status lights follow), the house
-    (what discovery can't tell), and the laundry."""
+    (what discovery can't tell), the chimes, bedtime, the laundry and the live input."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -103,7 +103,14 @@ class DashboardsOptionsFlow(OptionsFlow):
         """Which part to change."""
         return self.async_show_menu(
             step_id="init",
-            menu_options=["general", "house", "chimes", "bedtime", "laundry"],
+            menu_options=[
+                "general",
+                "house",
+                "chimes",
+                "bedtime",
+                "laundry",
+                "live_input",
+            ],
         )
 
     def _save(self, changes: dict[str, Any]) -> ConfigFlowResult:
@@ -444,6 +451,45 @@ class DashboardsOptionsFlow(OptionsFlow):
             for part in LAUNDRY_PARTS
         }
         return self.async_show_form(step_id="laundry", data_schema=vol.Schema(schema))
+
+    async def async_step_live_input(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The live input music can play (a turntable): its name, the sensor with its
+        device's Sendspin client ID (or a fixed Music Assistant URI), and its signal.
+        Edits the first of the house's live inputs and keeps any others."""
+        house = self._house()
+        inputs = [i for i in house.get("live_inputs") or [] if isinstance(i, dict)]
+        current = inputs[0] if inputs else {}
+        if user_input is not None:
+            edited = {
+                "name": (user_input.get("name") or "").strip() or "Turntable",
+                "client_id": user_input.get("client_id") or None,
+                "uri": (user_input.get("uri") or "").strip() or None,
+                "signal": user_input.get("signal") or None,
+            }
+            edited = {key: value for key, value in edited.items() if value is not None}
+            rest = inputs[1:]
+            playable = "client_id" in edited or "uri" in edited
+            house["live_inputs"] = ([edited] if playable else []) + rest or None
+            return self._save({CONF_HOUSE: house})
+        schema = {
+            vol.Optional(
+                "name", description=_suggested(current.get("name") or "Turntable")
+            ): TextSelector(),
+            vol.Optional(
+                "client_id", description=_suggested(current.get("client_id"))
+            ): EntitySelector(EntitySelectorConfig(domain="sensor")),
+            vol.Optional("uri", description=_suggested(current.get("uri"))): (
+                TextSelector()
+            ),
+            vol.Optional("signal", description=_suggested(current.get("signal"))): (
+                EntitySelector(EntitySelectorConfig(domain="binary_sensor"))
+            ),
+        }
+        return self.async_show_form(
+            step_id="live_input", data_schema=vol.Schema(schema)
+        )
 
 
 LAUNDRY_PARTS = ("machine_state", "job_state", "time_remaining")

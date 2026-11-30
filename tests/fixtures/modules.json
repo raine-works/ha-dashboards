@@ -620,7 +620,17 @@
 						"signal": "binary_sensor.signal"
 					},
 					{ "name": "No uri" },
-					{ "name": "Tape", "uri": "x://tape", "signal": "sensor.wrong_domain" }
+					{
+						"name": "Tape",
+						"uri": "x://tape",
+						"signal": "sensor.wrong_domain"
+					},
+					{
+						"name": "Radio",
+						"client_id": "sensor.radio_client_id",
+						"uri": "x://ignored"
+					},
+					{ "name": "Wrong id", "client_id": "binary_sensor.nope" }
 				],
 				"tts": {
 					"engine": "tts.grok",
@@ -673,7 +683,8 @@
 						"uri": "sendspin_source://audio_source/abc",
 						"signal": "binary_sensor.signal"
 					},
-					{ "name": "Tape", "uri": "x://tape" }
+					{ "name": "Tape", "uri": "x://tape" },
+					{ "name": "Radio", "clientId": "sensor.radio_client_id" }
 				],
 				"tts": {
 					"engine": "tts.grok",

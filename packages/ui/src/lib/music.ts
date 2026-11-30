@@ -94,28 +94,78 @@ export interface MusicPlayer {
 
 /**
  * A live audio input Music Assistant can play on any speaker (its Sendspin Source plugin turns a
- * Sendspin source client into one): a `<provider>://audio_source/<client id>` URI. The id comes from
- * the device's pairing key, so it stays put; a newly paired input shows its URI as the playing
- * speaker's `media_content_id` once started from Music Assistant's Browse.
+ * Sendspin source client into one): a `<provider>://audio_source/<client id>` URI. The id is
+ * derived from the device's identity key, so it changes when the device gets a new identity (a
+ * firmware that stores it elsewhere, a flash erase): set the input by the device's client ID entity
+ * to follow it, or by a fixed URI (shown as the playing speaker's `media_content_id` once started
+ * from Music Assistant's Browse).
  */
 export interface LiveInput {
 	/** Its name ("Turntable"). */
 	name: string;
-	/** Its `<provider>://audio_source/<client id>` URI. */
+	/**
+	 * Its `<provider>://audio_source/<client id>` URI; empty while it can't be known (the client ID
+	 * entity is unavailable), when the input can't be played.
+	 */
 	uri: string;
 	/** Binary sensor that's on while audio reaches the input (the record is playing). */
 	signal?: string;
 }
 
-/** The house's live inputs (the house settings' `live_inputs`). */
-export const liveInputs = (): LiveInput[] => houseConfig().liveInputs;
+/** A live input as the house settings give it (`live_inputs`): by client ID entity or by URI. */
+export interface LiveInputSetting {
+	name: string;
+	/** A fixed URI, used when there's no `clientId`. */
+	uri?: string;
+	/** A sensor whose state is the device's Sendspin client ID (the firmware's "Sendspin Client ID"). */
+	clientId?: string;
+	signal?: string;
+}
+
+/** The URI Music Assistant's Sendspin Source provider plays a source client by, before its client ID. */
+export const SENDSPIN_SOURCE_URI = 'sendspin_source://audio_source/';
+
+/**
+ * A live input's setting with its URI: from its client ID entity's state (`stateOf` reads it), else
+ * its fixed URI. The URI is empty while the client ID entity has no value.
+ */
+export function resolveLiveInput(
+	setting: LiveInputSetting,
+	stateOf: (entityId: string) => string | undefined,
+): LiveInput {
+	let uri = setting.uri ?? '';
+	if (setting.clientId) {
+		const id = stateOf(setting.clientId)?.trim();
+		uri = id && !isUnavailable(id) ? `${SENDSPIN_SOURCE_URI}${id}` : '';
+	}
+	return { name: setting.name, uri, ...(setting.signal && { signal: setting.signal }) };
+}
+
+/**
+ * The house's live inputs (the house settings' `live_inputs`), their URIs resolved from `states`;
+ * without states, an input set by client ID has an empty URI.
+ */
+export const liveInputs = (states?: Record<string, HassEntity>): LiveInput[] =>
+	houseConfig().liveInputs.map((setting) => resolveLiveInput(setting, (id) => states?.[id]?.state));
 
 const AUDIO_SOURCE_URI = '://audio_source/';
 
-/** The live input a player is on, from its content URI (an unknown one keeps Music Assistant's name). */
-export function liveInputFor(contentId: string | undefined, title: string | undefined): LiveInput | undefined {
+/**
+ * The live input a player is on, from its content URI, among `inputs` (an unknown one keeps Music
+ * Assistant's name).
+ */
+export function liveInputFor(
+	contentId: string | undefined,
+	title: string | undefined,
+	inputs: LiveInput[] = liveInputs(),
+): LiveInput | undefined {
 	if (!contentId?.includes(AUDIO_SOURCE_URI)) return undefined;
-	return liveInputs().find((input) => input.uri === contentId) ?? { name: title ?? 'Live input', uri: contentId };
+	return (
+		inputs.find((input) => input.uri !== '' && input.uri === contentId) ?? {
+			name: title ?? 'Live input',
+			uri: contentId,
+		}
+	);
 }
 
 /**
@@ -178,23 +228,27 @@ export const isMusicPlayer = (entity: HassEntity, hass?: Registries): boolean =>
 
 /** Music Assistant's speakers, sorted by name. */
 export function discoverMusicPlayers(states: Record<string, HassEntity>, hass?: Registries): MusicPlayer[] {
+	const inputs = liveInputs(states);
 	return Object.values(states)
 		.filter((s) => isMusicPlayer(s, hass))
-		.map(toMusicPlayer)
+		.map((s) => toMusicPlayer(s, inputs))
 		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** A string with something in it, else undefined. */
 const text = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
 
-/** A Music Assistant `media_player` entity as a `MusicPlayer`. */
-export function toMusicPlayer(entity: HassEntity): MusicPlayer {
+/**
+ * A Music Assistant `media_player` entity as a `MusicPlayer`. `inputs` are the house's live inputs
+ * with their URIs resolved (`liveInputs(states)`), to name the one it plays.
+ */
+export function toMusicPlayer(entity: HassEntity, inputs: LiveInput[] = liveInputs()): MusicPlayer {
 	const a = entity.attributes;
 	const members = Array.isArray(a.group_members) ? a.group_members.map(String) : [];
 	const groupMembers = members.length > 1 ? members : [];
 	const updated = text(a.media_position_updated_at);
 	const repeat = a.repeat === 'all' || a.repeat === 'one' ? a.repeat : 'off';
-	const liveInput = liveInputFor(text(a.media_content_id), text(a.media_title));
+	const liveInput = liveInputFor(text(a.media_content_id), text(a.media_title), inputs);
 	const tvAudio = isTvAudio(a);
 	const features = num(a.supported_features) ?? 0;
 	return {

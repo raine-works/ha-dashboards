@@ -139,10 +139,12 @@ house:
     voice: nova
     streaming: true                           # an engine that speaks while the answer is written
     fallback: tts.google_translate_en_com
-  live_inputs:                                # inputs a speaker can play (a turntable), by Music Assistant URI
+  live_inputs:                                # inputs a speaker can play (a turntable)
     - name: Turntable
-      uri: sendspin_source://audio_source/turntable
+      client_id: sensor.turntable_sendspin_client_id  # the device's Sendspin client ID: plays sendspin_source://audio_source/<it>
       signal: binary_sensor.turntable_signal
+    - name: Tape
+      uri: sendspin_source://audio_source/abc123      # or a fixed Music Assistant URI
   bedtime_routines:                           # a room's bedtime extras, beyond what its labels say
     switch.bedroom_bedtime:
       zone: Bedroom and Bath                    # else the room's own name

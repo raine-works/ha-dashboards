@@ -7,7 +7,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'preact/compat';
 import { CONFIRM_TIMEOUT_MS, useHassApi, useHassReady, useHassSelector } from '../../context/HassContext';
+import { useHouseConfig } from '../../context/HouseConfig';
 import { useBusy } from '../../hooks/useBusy';
+import { watchEntityIds } from '../../lib/hass-store';
 import {
 	applyGroupVolume,
 	currentPosition,
@@ -24,6 +26,7 @@ import {
 	nextRepeat,
 	type PlaybackState,
 	type ResumePoint,
+	resolveLiveInput,
 	resumePosition,
 	supports,
 	toMusicPlayer,
@@ -126,8 +129,24 @@ export function requestPlayPause(
 	return callService('media_player', play ? 'media_play' : 'media_pause', { entity_id: entityId });
 }
 
+/**
+ * The house's live inputs with their URIs, kept live: an input set by its device's client ID entity
+ * follows that entity's state (a new identity, the device going offline).
+ */
+export function useLiveInputs(): LiveInput[] {
+	const { liveInputs: settings } = useHouseConfig();
+	const ids = settings.flatMap((setting) => (setting.clientId ? [setting.clientId] : []));
+	// By id: an array would be read as domains, and the selector would never see the sensors change
+	const clientIds = useHassSelector((hass) => ids.map((id) => hass?.states[id]?.state), { watch: watchEntityIds(ids) });
+	return useMemo(
+		() => settings.map((setting) => resolveLiveInput(setting, (id) => clientIds[ids.indexOf(id)])),
+		[settings, clientIds],
+	);
+}
+
 /** Music Assistant speakers (browser players and hidden entities left out), kept live. */
 export function useMusicPlayers(): MusicPlayer[] {
+	const inputs = useLiveInputs();
 	// The same array (and no re-render) until a player changes
 	const entities = useHassSelector(
 		(hass) => (hass ? Object.values(hass.states).filter((s) => isMusicPlayer(s, hass)) : []),
@@ -135,7 +154,10 @@ export function useMusicPlayers(): MusicPlayer[] {
 		// nothing changed (cheaper than comparing every attribute several times a second)
 		{ watch: ['media_player'], isEqual: sameItems },
 	);
-	return useMemo(() => entities.map(toMusicPlayer).sort((a, b) => a.name.localeCompare(b.name)), [entities]);
+	return useMemo(
+		() => entities.map((entity) => toMusicPlayer(entity, inputs)).sort((a, b) => a.name.localeCompare(b.name)),
+		[entities, inputs],
+	);
 }
 
 /**

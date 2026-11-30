@@ -32,7 +32,6 @@ import {
 import type React from 'preact/compat';
 import { useEffect, useState } from 'preact/compat';
 import { useEntity, useHassApi, useHassReady } from '../../context/HassContext';
-import { useHouseConfig } from '../../context/HouseConfig';
 import { useWallPanel } from '../../context/WallPanel';
 import { type Hold, useHold, useSettledHold } from '../../hooks/useHeldValue';
 import { useNow } from '../../hooks/useNow';
@@ -62,10 +61,10 @@ import { PickBusyContext, TileGrid } from './Browse';
 import { PartyButton } from './PartyButton';
 import { usePlayingPlaylist } from './playlistMemory';
 import { VolumeSlider } from './Speakers';
-import { type MusicControls, useRecentLibrary } from './useMusic';
+import { type MusicControls, useLiveInputs, useRecentLibrary } from './useMusic';
 import { useQueuePage, useQueueSource } from './useQueue';
 
-/** Switch a speaker (or its group) to a live input; disabled while the input's device is offline. */
+/** Switch a speaker (or its group) to a live input; disabled while the input's device is offline or its URI unknown. */
 const LiveInputButton: React.FC<{
 	input: LiveInput;
 	player: Player;
@@ -74,7 +73,8 @@ const LiveInputButton: React.FC<{
 	className?: string;
 }> = ({ input, player, controls, size = 'sm', className }) => {
 	const signal = useEntity(input.signal ?? '');
-	const offline = !!input.signal && (!signal || signal.state === 'unavailable');
+	// No URI: its client ID entity has no value (the device is offline or not set up yet)
+	const offline = !input.uri || (!!input.signal && (!signal || signal.state === 'unavailable'));
 	return (
 		<Button
 			variant="outline"
@@ -137,7 +137,7 @@ const StartPlaying: React.FC<{ player: Player; controls: MusicControls; onBrowse
 	onBrowse,
 }) => {
 	const recent = useRecentLibrary('playlist', player.entityId, 6);
-	const { liveInputs } = useHouseConfig();
+	const liveInputs = useLiveInputs();
 	return (
 		<div className="flex flex-col gap-5">
 			<Card className="items-center gap-3 py-8 text-center">
@@ -156,7 +156,7 @@ const StartPlaying: React.FC<{ player: Player; controls: MusicControls; onBrowse
 						Browse music
 					</Button>
 					{liveInputs.map((input) => (
-						<LiveInputButton key={input.uri} input={input} player={player} controls={controls} size="lg" />
+						<LiveInputButton key={input.name} input={input} player={player} controls={controls} size="lg" />
 					))}
 					<PartyButton size="lg" />
 				</div>
@@ -307,7 +307,7 @@ export const NowPlaying: React.FC<{
 	onMoved: (entityId: string) => void;
 }> = ({ player, source, players, controls, onBrowse, onSpeakers, onQueue, onOpen, onMoved }) => {
 	const { getHass } = useHassApi();
-	const { liveInputs } = useHouseConfig();
+	const liveInputs = useLiveInputs();
 	const ready = useHassReady();
 	const state = controls.stateOf(source);
 	const isPlaying = state === 'playing';
@@ -473,7 +473,7 @@ export const NowPlaying: React.FC<{
 						</Button>
 						{trackControls &&
 							liveInputs.map((input) => (
-								<LiveInputButton key={input.uri} input={input} player={source} controls={controls} />
+								<LiveInputButton key={input.name} input={input} player={source} controls={controls} />
 							))}
 						{trackControls && <PartyButton />}
 						{tv && speakerTv && (

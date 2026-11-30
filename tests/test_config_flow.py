@@ -38,6 +38,7 @@ async def _open(hass: HomeAssistant, entry, step: str):
         "chimes",
         "bedtime",
         "laundry",
+        "live_input",
     ]
     return await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": step}
@@ -164,3 +165,47 @@ async def test_house_and_laundry_keep_each_other_and_general(
             }
         },
     }
+
+
+async def test_live_input_by_client_id(hass: HomeAssistant, setup) -> None:
+    """The form edits the first live input and keeps the others; the client ID
+    sensor and the URI are stored as given, and clearing both removes it."""
+    other = {"name": "Tape", "uri": "x://tape"}
+    entry = await setup(
+        {CONF_HOUSE: {"live_inputs": [{"name": "Turntable", "uri": "x://old"}, other]}}
+    )
+    result = await _open(hass, entry, "live_input")
+    assert result["type"] is FlowResultType.FORM
+    await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "name": " Turntable ",
+            "client_id": "sensor.a1s_sendspin_client_id",
+            "signal": "binary_sensor.a1s_audio_signal",
+        },
+    )
+    await hass.async_block_till_done()
+    assert entry.options[CONF_HOUSE]["live_inputs"] == [
+        {
+            "name": "Turntable",
+            "client_id": "sensor.a1s_sendspin_client_id",
+            "signal": "binary_sensor.a1s_audio_signal",
+        },
+        other,
+    ]
+
+    result = await _open(hass, entry, "live_input")
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {"name": "Turntable"}
+    )
+    await hass.async_block_till_done()
+    assert entry.options[CONF_HOUSE]["live_inputs"] == [other]
+
+
+async def test_live_input_none_set(hass: HomeAssistant, setup) -> None:
+    """Nothing to play: no live inputs at all, and the name falls back."""
+    entry = await setup({})
+    result = await _open(hass, entry, "live_input")
+    await hass.config_entries.options.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done()
+    assert entry.options[CONF_HOUSE]["live_inputs"] is None
