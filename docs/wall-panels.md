@@ -23,7 +23,8 @@ card's `name` is how a shared user still says which panel armed the alarm.
 
 ## The panel's hardware
 
-On the integration's page, **Add wall panel** for each tablet and pick its device. Its hardware is
+On the integration's page, **Add wall panel** for each tablet, name it as its card's `name` (each
+panel's name is its own), and pick its device. Its hardware is
 found on the device, and you can pick or leave out each part:
 
 | Part | Found as | Does |
