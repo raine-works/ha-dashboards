@@ -196,7 +196,7 @@
 	"services": {
 		"announce": {
 			"name": "Announce",
-			"description": "Speaks a message in the house's voice, or plays a voice clip, on the speakers (every one asked for, grouped or not) and on the TVs that are on, after a chime (in a holiday's days, the holiday's sound). Only speakers that play announcements hear it: their music lowers and comes back; any other is left out and named in the answer. A speaker in a group hears it with its whole group, and every speaker, group and TV starts at the same moment. Skipped during quiet hours and bedtime unless told otherwise.",
+			"description": "Speaks a message in the house's voice, or plays a voice clip, on the speakers (every one asked for, grouped or not) and on the TVs that are on, after a chime (in a holiday's days, the holiday's sound). Only speakers that play announcements hear it: their music lowers and comes back; any other is left out and named in the answer. Only the speakers asked for hear it, never the rest of their group, and every speaker, group and TV starts at the same moment. Skipped during quiet hours and bedtime unless told otherwise.",
 			"fields": {
 				"message": {
 					"name": "Message",
@@ -236,7 +236,7 @@
 				},
 				"sync": {
 					"name": "Sync",
-					"description": "Play it on a speaker's whole group as the group itself (in sync, on its shared clock) when the group is idle with nothing queued; each speaker's volume and the leader's repeat are put back after, and the group stays a group. Off: an announcement on every speaker."
+					"description": "When every speaker of a group is asked for and the group is idle with nothing queued, play it as the group itself (in sync, on its shared clock); each speaker's volume and the leader's repeat are put back after, and the group stays a group. Off: an announcement on every speaker."
 				},
 				"wait": {
 					"name": "Wait",

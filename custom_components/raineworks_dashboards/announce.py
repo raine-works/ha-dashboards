@@ -5,12 +5,13 @@ player) and the TVs that are on (Raineworks TV), in the house's voice. The
 chime and the message are joined into one file (`message_audio`), so every
 speaker plays one thing and no queue can run out between them.
 
-A speaker in a group (Music Assistant's, Sonos's) hears it with its whole
-group: each target is a unit, a group or a speaker on its own (`group_units`).
-An idle group with nothing in its leader's queue plays it as the group itself,
-in sync on its shared clock, with no grouping first (`play_group`); every other
-unit, and the TVs, get Home Assistant's `play_media` with `announce` (its music
-lowers and comes back by itself). Every unit gets ready (volumes set, repeat
+Only the speakers asked for hear it: the speakers of one group (Music
+Assistant's, Sonos's) asked for together are a unit, any other a unit of one
+(`group_units`). A whole group asked for, idle with nothing in its leader's
+queue, plays it as the group itself, in sync on its shared clock, with no
+grouping first (`play_group`); every other unit, and the TVs, get Home
+Assistant's `play_media` with `announce` (its music lowers and comes back by
+itself). Every unit gets ready (volumes set, repeat
 off) and then all of them start at the same moment, so separate speakers are as
 close together as separate players can be.
 
@@ -253,37 +254,45 @@ def announces(state: State | None) -> bool:
     return bool(_features(state) & MediaPlayerEntityFeature.MEDIA_ANNOUNCE)
 
 
+def _group(hass: HomeAssistant, speaker: str) -> list[str]:
+    """The speaker's group as it is (its leader first, then every member that's
+    there), or the speaker alone when it's in none."""
+    members = _members(hass.states.get(speaker))
+    if len(members) < 2 or speaker not in members:
+        return [speaker]
+    return [
+        m
+        for m in members
+        if (state := hass.states.get(m)) and state.state not in NOT_THERE
+    ]
+
+
 def group_units(hass: HomeAssistant, speakers: list[str]) -> list[list[str]]:
-    """The speakers as units: each one's whole group (its leader first, then
-    every member that's there), once; a speaker on its own is a unit of one. A
-    message to one speaker of a group is for the group: it plays on all of it."""
+    """The speakers asked for as units: those of one group together (in the
+    group's order, its leader first), once each; a speaker on its own is a unit
+    of one. Only the speakers asked for: a group's other members stay out of it
+    (an announcement plays on the speaker it's sent to alone)."""
+    asked = set(speakers)
     units: list[list[str]] = []
     seen: set[str] = set()
     for speaker in speakers:
         if speaker in seen:
             continue
-        members = _members(hass.states.get(speaker))
-        unit = (
-            [
-                m
-                for m in members
-                if (state := hass.states.get(m)) and state.state not in NOT_THERE
-            ]
-            if len(members) > 1
-            else [speaker]
-        )
-        unit = [m for m in unit if m not in seen] or [speaker]
+        unit = [m for m in _group(hass, speaker) if m in asked and m not in seen] or [
+            speaker
+        ]
         seen.update(unit)
         units.append(unit)
     return units
 
 
 def plays_as_group(hass: HomeAssistant, unit: list[str]) -> bool:
-    """Whether a unit plays the message as the group itself: a group that's
-    idle, with nothing in its leader's queue (playing it there would replace a
-    queue someone means to come back to). A group that's playing gets an
-    announcement on each speaker instead, its music lowered and brought back."""
-    if len(unit) < 2:
+    """Whether a unit plays the message as the group itself: every speaker of
+    the group was asked for (played on the leader, the whole group hears it),
+    and the group is idle with nothing in its leader's queue (playing it there
+    would replace a queue someone means to come back to). Any other unit gets an
+    announcement on each of its speakers, their music lowered and brought back."""
+    if len(unit) < 2 or unit != _group(hass, unit[0]):
         return False
     lead = hass.states.get(unit[0])
     return (
@@ -769,7 +778,6 @@ class Announcer:
         limit = length + PLAY_MARGIN if length else UNKNOWN_LENGTH_LIMIT
         volume = data["volume"]
         units = group_units(self.hass, speakers)
-        # Every speaker of every unit hears it (a whole group for one of its own)
         speakers = [s for unit in units for s in unit]
         groups = [u for u in units if data["sync"] and plays_as_group(self.hass, u)]
         synced = [s for u in groups for s in u]
