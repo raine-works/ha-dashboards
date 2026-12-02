@@ -162,13 +162,9 @@ async def test_every_speaker_and_the_tvs(
     await setup(HOUSE)
     response = await say(hass)
     assert response == {
-        # The Kitchen's whole group (the Library follows it), and the Ensuite
-        "speakers": [
-            "media_player.kitchen",
-            "media_player.library",
-            "media_player.ensuite",
-        ],
-        # The group's queue holds a track: announcements, not group play
+        # The speakers asked for alone: the Library follows the Kitchen, but
+        # wasn't asked for
+        "speakers": ["media_player.kitchen", "media_player.ensuite"],
         "synced": [],
         "tvs": ["media_player.den_tv"],
         "unsupported": [],
@@ -183,11 +179,7 @@ async def test_every_speaker_and_the_tvs(
     speakers = on(house["play"], "media_player.kitchen")
     assert speakers == [
         {
-            "entity_id": [
-                "media_player.kitchen",
-                "media_player.library",
-                "media_player.ensuite",
-            ],
+            "entity_id": ["media_player.kitchen", "media_player.ensuite"],
             "media_content_id": MESSAGE,
             "media_content_type": "music",
             "announce": True,
@@ -201,22 +193,26 @@ async def test_every_speaker_and_the_tvs(
     assert tv[0]["announce"] is True and "extra" not in tv[0]
 
 
-async def test_a_groups_member_gets_it_too(
+async def test_only_the_speakers_asked_for_hear_it(
     hass: HomeAssistant, house, setup, freezer: FrozenDateTimeFactory
 ) -> None:
-    """The Library follows the Kitchen: sent to either, it's for the group, so
-    both hear it (a native announcement is only that speaker's), once each, the
-    leader first."""
+    """The Library follows the Kitchen: sent to one of them, only that one hears
+    it, never the rest of its group; sent to both, both, once each, the leader
+    first."""
     freezer.move_to(at(12))
     await setup(HOUSE)
-    for asked in (["media_player.library"], ["media_player.kitchen", "Library"]):
+    for asked, heard in (
+        (["media_player.library"], ["media_player.library"]),
+        (["media_player.kitchen"], ["media_player.kitchen"]),
+        (
+            ["Library", "media_player.kitchen"],
+            ["media_player.kitchen", "media_player.library"],
+        ),
+    ):
         house["play"].clear()
         response = await say(hass, speakers=asked, tvs=False)
-        assert response["speakers"] == ["media_player.kitchen", "media_player.library"]
-        assert house["play"][0].data["entity_id"] == [
-            "media_player.kitchen",
-            "media_player.library",
-        ]
+        assert response["speakers"] == heard
+        assert [call.data["entity_id"] for call in house["play"]] == [heard]
 
 
 async def test_speakers_by_name_and_without_the_tvs(
@@ -467,26 +463,36 @@ def a_group(hass: HomeAssistant, idle_trio) -> dict:
     return idle_trio
 
 
-def test_a_speakers_unit_is_its_whole_group(hass: HomeAssistant, a_group) -> None:
-    # One of a group: the whole group, its leader first, once
-    assert module.group_units(hass, ["media_player.den", "media_player.porch"]) == [
-        TRIO,
-        ["media_player.porch"],
-    ]
-    assert module.group_units(hass, [*TRIO]) == [TRIO]
+def test_a_unit_is_the_speakers_asked_for_of_one_group(
+    hass: HomeAssistant, a_group
+) -> None:
+    hall, den, patio, porch = (*TRIO, "media_player.porch")
+    # One of a group: that speaker alone, never the rest of its group
+    assert module.group_units(hass, [den, porch]) == [[den], [porch]]
+    # Several of one group: together, in the group's order, once
+    assert module.group_units(hass, [patio, hall, porch]) == [[hall, patio], [porch]]
+    assert module.group_units(hass, [patio, den, hall, den]) == [TRIO]
+    # Only a whole group asked for plays as the group: played on the leader,
+    # every member would hear it
     assert module.plays_as_group(hass, TRIO)
-    assert not module.plays_as_group(hass, ["media_player.porch"])
+    assert not module.plays_as_group(hass, [hall, patio])
+    assert not module.plays_as_group(hass, [den, patio])
+    assert not module.plays_as_group(hass, [porch])
 
 
 async def test_a_group_plays_it_as_the_group(
     hass: HomeAssistant, a_group, setup
 ) -> None:
-    """Sent to one of a group: the whole group plays it as the group, in sync,
-    with no grouping first and no split after; its volumes and the leader's
-    queue are put back."""
+    """Every speaker of a group asked for: the group plays it as the group, in
+    sync, with no grouping first and no split after; its volumes and the
+    leader's queue are put back."""
     await setup(HOUSE)
     response = await say(
-        hass, speakers=["media_player.den"], tvs=False, volume=50, quiet_hours=False
+        hass,
+        speakers=["media_player.den", "media_player.patio", "media_player.hall"],
+        tvs=False,
+        volume=50,
+        quiet_hours=False,
     )
     assert response["speakers"] == TRIO and response["synced"] == TRIO
     calls = a_group["calls"]
@@ -514,6 +520,28 @@ async def test_a_group_plays_it_as_the_group(
         assert hass.states.get(speaker).attributes["group_members"] == TRIO
 
 
+async def test_part_of_a_group_gets_announcements_on_those_alone(
+    hass: HomeAssistant, a_group, setup
+) -> None:
+    """Some of an idle group: an announcement on each speaker asked for, never
+    the group's play (the speakers not asked for would hear it too)."""
+    await setup(HOUSE)
+    response = await say(
+        hass,
+        speakers=["media_player.patio", "media_player.hall"],
+        tvs=False,
+        quiet_hours=False,
+    )
+    assert response["speakers"] == ["media_player.hall", "media_player.patio"]
+    assert response["synced"] == []
+    played = made(a_group["calls"], "play_media")
+    assert [p["entity_id"] for p in played] == [
+        ["media_player.hall", "media_player.patio"]
+    ]
+    assert played[0]["announce"] is True
+    assert made(a_group["calls"], "volume_set") == []
+
+
 async def test_a_playing_group_gets_announcements(
     hass: HomeAssistant, a_group, setup
 ) -> None:
@@ -521,9 +549,7 @@ async def test_a_playing_group_gets_announcements(
     hall = hass.states.get("media_player.hall")
     hass.states.async_set("media_player.hall", "playing", hall.attributes)
     await setup(HOUSE)
-    response = await say(
-        hass, speakers=["media_player.patio"], tvs=False, quiet_hours=False
-    )
+    response = await say(hass, speakers=TRIO, tvs=False, quiet_hours=False)
     assert response["synced"] == []
     played = made(a_group["calls"], "play_media")
     assert [p["entity_id"] for p in played] == [TRIO]
@@ -553,7 +579,7 @@ async def test_a_group_and_the_rest_start_together(
     await setup(HOUSE)
     await say(
         hass,
-        speakers=["media_player.hall", "media_player.porch"],
+        speakers=[*TRIO, "media_player.porch"],
         tvs=False,
         quiet_hours=False,
     )

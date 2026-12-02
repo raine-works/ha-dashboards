@@ -72,15 +72,18 @@ Raineworks TV); one that doesn't is left out, and the announce action names it i
 (`unsupported`). The chime and the message are joined into one file, and each speaker gets it its
 own way:
 
-- **A group** hears it as a group: a message to one of its speakers is for all of it. An idle group
-  with nothing in its queue plays it as the group itself, truly in sync on its shared clock, with no
+- **Only the speakers picked** hear it: a message to one speaker of a group plays on that speaker,
+  never the rest of its group.
+- **A whole group picked** (its row in the dialog, or every one of its speakers in the action), idle
+  with nothing in its queue, plays it as the group itself, truly in sync on its shared clock, with no
   regrouping first; each one's volume is put back after, and the group stays a group.
-- **Every other speaker** (and a group that's playing) gets Home Assistant's own announcement: its
-  music lowers for the message and comes back.
+- **Every other speaker** (part of a group, or a group that's playing) gets Home Assistant's own
+  announcement: its music lowers for the message and comes back.
 
 Every speaker, group and TV gets ready first (volumes set), then they all start at the same moment.
 Separate speakers have no shared clock, so they can still be a fraction of a second apart; rooms within
-earshot of each other sound best grouped.
+earshot of each other sound best grouped. Music Assistant before 2.11 plays an announcement to several
+speakers of one playing group one after another, rather than together.
 
 The chime is the integration's own two-note chime until you upload one: **Settings → Devices &
 services → Raineworks Dashboards → Configure → Chimes** takes any audio file (the first 10 seconds,
