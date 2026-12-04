@@ -184,3 +184,17 @@ async def test_a_problem_push_skips_who_turned_cleaning_off(
     hass.states.async_set(ERROR, "stuck")
     await settle(hass)
     assert robot["alex"] == []
+
+
+async def test_a_vacuum_that_loads_after_the_integration_is_watched(
+    hass: HomeAssistant, robot, setup
+) -> None:
+    # After a restart the vacuum's integration (Matter) can come up later
+    hass.states.async_remove(ROBOT)
+    await setup()
+    hass.states.async_set(ROBOT, "docked")
+    await settle(hass)
+    assert robot["alex"] == []
+    hass.states.async_set(ERROR, "stuck")
+    await settle(hass)
+    assert [c.data["message"] for c in robot["alex"]] == ["Stuck."]

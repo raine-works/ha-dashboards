@@ -249,6 +249,10 @@ class VacuumProblems:
     @callback
     def _changed(self, event: Event[EventStateChangedData]) -> None:
         entity_id = event.data["entity_id"]
+        # A vacuum whose integration loaded after this one (Matter waits for its
+        # server): look again, or it would never be watched
+        if entity_id.startswith("vacuum.") and entity_id not in self._by_id():
+            self._vacuums = None
         for vacuum in self._by_id().values():
             if entity_id in (vacuum.entity_id, vacuum.error_sensor):
                 self._settle(vacuum)
