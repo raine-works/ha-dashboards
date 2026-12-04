@@ -33,6 +33,26 @@ export const IconCurtains: React.FC<IconProps> = ({ size = 20, className = '', s
 	</svg>
 );
 
+/** Lucide has no robot vacuum: a round robot seen from above, its bumper and its sensor. */
+export const IconRobotVacuum: React.FC<IconProps> = ({ size = 20, className = '', style }) => (
+	<svg
+		width={size}
+		height={size}
+		viewBox="0 0 24 24"
+		fill="none"
+		stroke="currentColor"
+		strokeWidth="2"
+		strokeLinecap="round"
+		strokeLinejoin="round"
+		className={className}
+		style={style}
+	>
+		<circle cx="12" cy="12" r="9" />
+		<path d="M5.6 8.5a7.5 7.5 0 0 1 12.8 0" />
+		<circle cx="12" cy="13" r="2.5" />
+	</svg>
+);
+
 /** X's logo (Lucide carries no brand marks), for the daily brief's Trending card (what's trending on X). */
 export const IconX: React.FC<IconProps> = ({ size = 20, className = '', style }) => (
 	<svg

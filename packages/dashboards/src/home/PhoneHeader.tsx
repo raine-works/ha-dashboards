@@ -18,6 +18,7 @@ import {
 	PushSettingsButton,
 	SidebarButton,
 	TodoButton,
+	VacuumButton,
 	WeatherSummary,
 } from '@app/ui/header';
 import { cn } from '@app/ui/lib/utils';
@@ -112,6 +113,10 @@ export const PhoneHeader: React.FC<PhoneHeaderProps> = ({
 					</ModuleGate>
 					<ModuleGate id="laundry">
 						<LaundryButton size="sm" />
+					</ModuleGate>
+					{/* The robot vacuums: always here, since the phone header has no More menu */}
+					<ModuleGate id="vacuums">
+						<VacuumButton size="sm" always />
 					</ModuleGate>
 					{/* The house's live draw (tap for energy) */}
 					<ModuleGate id="energy">

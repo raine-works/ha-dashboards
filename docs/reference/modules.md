@@ -34,6 +34,7 @@ house:
 | Notifications | `notifications` | Home Assistant's persistent notifications, swiped away | Nothing: part of Home Assistant |
 | People | `people` | Who's home in the header; a map of everyone with their phones' batteries | person.* entities with a device tracker (the Companion app) |
 | Pets | `pets` | Litter-Robot and Feeder-Robot: visits, weight and food charts, Cycle and Give snack | The Litter-Robot integration, with a person.* per pet |
+| Robot vacuums | `vacuums` | What each robot vacuum is doing in the header, its controls and clean modes, and rooms to clean | A robot vacuum (vacuum.*: Matter, Roborock…); rooms need its map matched to areas in Home Assistant |
 | Music | `music` | Now playing, browse and search, the queue, speaker groups, live inputs and Party mode | The Music Assistant integration |
 | TVs | `tvs` | Power, what's on with its poster, volume, the TV's apps and inputs, and a remote | The Raineworks TV integration (raine-works/ha-googletv) |
 | Messages | `messages` | Announce on the speakers (typed or recorded), message phones, print notes | A speaker that plays announcements, or script.notify_people for phones, or a receipt printer |
