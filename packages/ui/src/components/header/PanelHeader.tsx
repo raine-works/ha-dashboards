@@ -15,6 +15,7 @@ import { LaundryButton } from '../laundry/LaundryButton';
 import { withErrorBoundary } from '../layout/ErrorBoundary';
 import { MusicButton, useMusicActive } from '../music/MusicDialog';
 import { Separator, SURFACE } from '../ui';
+import { VacuumButton } from '../vacuum/VacuumButton';
 import {
 	CamerasButton,
 	DateSummary,
@@ -34,6 +35,7 @@ export { EnergyButton } from '../energy/EnergyDialog';
 export { BirthdayEgg, HolidayEgg } from '../holiday/HolidayEgg';
 export { LaundryButton } from '../laundry/LaundryButton';
 export { PushSettingsButton } from '../notifications/PushSettings';
+export { VacuumButton } from '../vacuum/VacuumButton';
 export { ColorSchemeButton, ColorSchemeToggle } from './ColorSchemePicker';
 export * from './HeaderControls';
 
@@ -121,6 +123,10 @@ const PanelHeaderContent: React.FC<PanelHeaderProps> = ({
 					{/* While a load runs, waits or is done */}
 					<ModuleGate id="laundry">
 						<LaundryButton size="md" />
+					</ModuleGate>
+					{/* While a robot vacuum cleans, heads home or needs help */}
+					<ModuleGate id="vacuums">
+						<VacuumButton size="md" />
 					</ModuleGate>
 				</div>
 			</div>

@@ -51,6 +51,7 @@ import { CameraModal } from '../camera';
 import { useCameraActivity } from '../camera/useCameraDetections';
 import { EnergyDialog, HouseWatts } from '../energy/EnergyDialog';
 import { useEnergyModel } from '../energy/useEnergy';
+import { IconRobotVacuum } from '../Icons';
 import { IntercomDialog } from '../intercom/IntercomDialog';
 import { NotificationsDialog, useNotifications } from '../notifications/NotificationsDialog';
 import { PushSettingsDialog, usePushPreferences } from '../notifications/PushSettings';
@@ -71,6 +72,8 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from '../ui';
+import { useVacuums } from '../vacuum/useVacuums';
+import { VacuumDialogOnDemand } from '../vacuum/VacuumDialogOnDemand';
 import { WeatherDialog } from '../weather/WeatherDialog';
 import { WeatherIcon } from '../weather/WeatherIcon';
 import { GuestWifiDialog, useGuestWifi } from '../wifi/GuestWifiDialog';
@@ -516,7 +519,7 @@ export const CamerasButton: React.FC<HeaderButtonProps> = ({ size = 'icon-xl', c
 	);
 };
 
-type MoreDialog = 'brief' | 'intercom' | 'tv' | 'energy' | 'wifi' | 'appearance' | 'push';
+type MoreDialog = 'brief' | 'intercom' | 'tv' | 'vacuum' | 'energy' | 'wifi' | 'appearance' | 'push';
 
 /** What the More menu can open (besides Appearance and Phone alerts), by its label. */
 export const MORE_ITEMS = {
@@ -526,6 +529,7 @@ export const MORE_ITEMS = {
 	intercom: 'Messages',
 	todo: 'To-do',
 	tv: 'TVs',
+	vacuum: 'Vacuum',
 } as const;
 /** One of the More menu's items, by its key in `MORE_ITEMS`. */
 export type MoreItem = keyof typeof MORE_ITEMS;
@@ -579,12 +583,20 @@ export const MoreButton: React.FC<{ tvRemote?: boolean; colorSchemePicker?: bool
 	// The to-do lists live here on the panel header (its quick actions are Assist, Cameras and Music)
 	const todo = useTodoLauncher(useModule('todo'));
 	const todoTile = todo.available;
+	// The robot vacuums: here while they're docked (the header's chip shows them at work)
+	const vacuums = useVacuums();
+	const vacuumTile = useModule('vacuums') && vacuums.length > 0;
 	const close = () => {
 		setDialog(null);
 		clearLink();
 	};
 	// A labeled tile each, like the phone header's: what's behind the button is named, never a bare list
-	const tile = (key: MoreDialog | 'todo', Icon: typeof Newspaper, label: string, hint?: React.ReactNode) => (
+	const tile = (
+		key: MoreDialog | 'todo',
+		Icon: React.ComponentType<{ className?: string }>,
+		label: string,
+		hint?: React.ReactNode,
+	) => (
 		<Button
 			key={key}
 			variant="secondary"
@@ -603,7 +615,17 @@ export const MoreButton: React.FC<{ tvRemote?: boolean; colorSchemePicker?: bool
 	);
 	// Nothing in it for this house (none of its modules, no appearance picker): no button at all
 	const tvTile = tvModule && tvs.length > 0;
-	if (!daily && !energy && !guestWifi && !messages && !tvTile && !todoTile && !colorSchemePicker && !dialog)
+	if (
+		!daily &&
+		!energy &&
+		!guestWifi &&
+		!messages &&
+		!tvTile &&
+		!todoTile &&
+		!vacuumTile &&
+		!colorSchemePicker &&
+		!dialog
+	)
 		return null;
 	// What's waiting on the to-do lists shows on More itself, as To-do's count did
 	const waiting = todoTile ? todo.count : 0;
@@ -634,6 +656,7 @@ export const MoreButton: React.FC<{ tvRemote?: boolean; colorSchemePicker?: bool
 							intercom: messages,
 							todo: todoTile,
 							tv: tvTile,
+							vacuum: vacuumTile,
 						}).map((item) =>
 							item === 'brief'
 								? tile(item, Newspaper, MORE_ITEMS[item])
@@ -645,7 +668,14 @@ export const MoreButton: React.FC<{ tvRemote?: boolean; colorSchemePicker?: bool
 											? tile(item, MessagesSquare, MORE_ITEMS[item])
 											: item === 'todo'
 												? tile(item, ListTodo, MORE_ITEMS[item], todo.count > 0 ? `${todo.count} left` : undefined)
-												: tile(item, TvIcon, MORE_ITEMS[item], tvsOn > 0 ? `${tvsOn} on` : undefined),
+												: item === 'vacuum'
+													? tile(
+															item,
+															IconRobotVacuum,
+															vacuums.length > 1 ? 'Vacuums' : MORE_ITEMS[item],
+															vacuums.length === 1 ? vacuums[0]?.view.label : undefined,
+														)
+													: tile(item, TvIcon, MORE_ITEMS[item], tvsOn > 0 ? `${tvsOn} on` : undefined),
 						)}
 					</div>
 					{/* The theme and Light / Dark / Auto (the Home dashboard; the wall panels follow the house) */}
@@ -662,6 +692,7 @@ export const MoreButton: React.FC<{ tvRemote?: boolean; colorSchemePicker?: bool
 			<IntercomDialog isOpen={dialog === 'intercom'} onClose={close} />
 			<TvDialog isOpen={dialog === 'tv'} onClose={close} remote={tvRemote} />
 			<EnergyDialog isOpen={dialog === 'energy'} onClose={close} />
+			<VacuumDialogOnDemand isOpen={dialog === 'vacuum'} onClose={close} vacuums={vacuums} />
 			<GuestWifiDialog isOpen={dialog === 'wifi'} onClose={close} />
 			<AppearanceDialog isOpen={dialog === 'appearance'} onClose={close} />
 			<PushSettingsDialog

@@ -7,7 +7,7 @@
  */
 
 import type { HassEntity, HomeAssistant } from '@app/ui/types';
-import { AREAS, DEMO_DEVICES, DEMO_ENTITIES, DEMO_TODO, demoStates, FLOORS } from './house';
+import { AREAS, DEMO_DEVICES, DEMO_ENTITIES, DEMO_TODO, DEMO_VACUUM_AREAS, demoStates, FLOORS } from './house';
 
 type Data = Record<string, unknown>;
 
@@ -22,6 +22,16 @@ const SERVICES: Record<string, string[]> = {
 	persistent_notification: ['dismiss', 'dismiss_all'],
 	scene: ['create', 'turn_on'],
 	tts: ['speak'],
+	vacuum: ['start', 'pause', 'stop', 'return_to_base', 'locate', 'set_fan_speed', 'clean_area'],
+};
+
+/** What a robot vacuum does on each action (`locate` only beeps). */
+const VACUUM_STATES: Record<string, string> = {
+	start: 'cleaning',
+	clean_area: 'cleaning',
+	pause: 'paused',
+	stop: 'idle',
+	return_to_base: 'returning',
 };
 
 const ids = (data: Data): string[] => {
@@ -97,6 +107,13 @@ export function createDemoHass(onChange: (hass: HomeAssistant) => void) {
 				}));
 			if (service === 'oscillate') return each(data, () => ({ attributes: { oscillating: !!data.oscillating } }));
 		}
+		if (domain === 'vacuum') {
+			if (service === 'set_fan_speed') return each(data, () => ({ attributes: { fan_speed: String(data.fan_speed) } }));
+			const next = VACUUM_STATES[service];
+			if (next) each(data, () => ({ state: next }));
+			// Home a few seconds after it's sent there
+			if (service === 'return_to_base') setTimeout(() => each(data, () => ({ state: 'docked' })), 4000);
+		}
 	};
 
 	/** Answers to subscriptions (the to-do lists' items; nothing else streams in the demo). */
@@ -129,6 +146,11 @@ export function createDemoHass(onChange: (hass: HomeAssistant) => void) {
 			if (message.type === 'call_service') {
 				act(String(message.domain), String(message.service), (message.service_data as Data) ?? {});
 				return { response: {} } as T;
+			}
+			// The vacuum's rooms, as an administrator reads them from its entity settings
+			if (message.type === 'config/entity_registry/get') {
+				const mapping = DEMO_VACUUM_AREAS[String(message.entity_id)];
+				return { entity_id: message.entity_id, options: mapping ? { vacuum: { area_mapping: mapping } } : {} } as T;
 			}
 			return [] as T;
 		},

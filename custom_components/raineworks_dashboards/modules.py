@@ -395,6 +395,18 @@ def _pets(hass: Snapshot) -> list[str]:
     ]
 
 
+def _vacuums(hass: Snapshot) -> list[str]:
+    """Robot vacuums: every vacuum but a Litter-Robot's litter box."""
+    return [
+        entity_id
+        for entity_id in _states(hass)
+        if entity_id.startswith("vacuum.")
+        and not entity_id.endswith("_litter_box")
+        and _registry(hass).get(entity_id, {}).get("platform") != "litterrobot"
+        and not _hidden(hass, entity_id)
+    ]
+
+
 def _music(hass: Snapshot) -> bool:
     return any(
         _attrs(state).get("mass_player_type") is not None
@@ -508,6 +520,7 @@ _DETECT: dict[str, Detect] = {
     "todo": lambda h, _, __: _has_domain(h, "todo"),
     "people": lambda h, _, members: bool(_people(h, members)),
     "pets": lambda h, _, __: bool(_pets(h)),
+    "vacuums": lambda h, _, __: bool(_vacuums(h)),
     "music": lambda h, _, __: _music(h),
     "tvs": lambda h, _, __: bool(_tvs(h)),
     "messages": lambda h, _, __: (

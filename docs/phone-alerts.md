@@ -12,6 +12,7 @@ or the admin.
 | Doorbell | `doorbell` | Someone at the door |
 | Packages | `packages` | A delivery left at the door |
 | Laundry | `laundry` | The washer or dryer is done |
+| Cleaning | `cleaning` | A robot vacuum that's stuck or needs emptying (the integration sends these itself, see [Robot vacuums](cards.md#robot-vacuums)) |
 | Daily brief | `daily` | The morning's brief and reading |
 | Affirmations | `affirmations` | Your daily affirmation and birthday wishes |
 | To-do | `todo` | Chores assigned to you, and reminders when they're due |

@@ -74,11 +74,12 @@ describe("a status tile's detail", () => {
 
 describe('the More menu', () => {
 	it('lists what the house has, alphabetical by label, To-do among them', () => {
-		expect(moreItems({ tv: true, todo: true, brief: true, intercom: true })).toEqual([
+		expect(moreItems({ tv: true, vacuum: true, todo: true, brief: true, intercom: true })).toEqual([
 			'brief',
 			'intercom',
 			'todo',
 			'tv',
+			'vacuum',
 		]);
 		expect(moreItems({ energy: true, wifi: false })).toEqual(['energy']);
 		expect(moreItems({})).toEqual([]);

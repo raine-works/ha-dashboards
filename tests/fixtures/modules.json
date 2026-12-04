@@ -28,6 +28,7 @@
 				"notifications": "on",
 				"people": "missing",
 				"pets": "missing",
+				"vacuums": "missing",
 				"music": "missing",
 				"tvs": "missing",
 				"messages": "missing",
@@ -112,6 +113,16 @@
 					"sensor.whiskers_weight": {
 						"entity_id": "sensor.whiskers_weight",
 						"state": "4.2",
+						"attributes": {}
+					},
+					"vacuum.robot": {
+						"entity_id": "vacuum.robot",
+						"state": "docked",
+						"attributes": {}
+					},
+					"vacuum.kitty_litter_box": {
+						"entity_id": "vacuum.kitty_litter_box",
+						"state": "docked",
 						"attributes": {}
 					},
 					"media_player.kitchen": {
@@ -214,6 +225,7 @@
 				"notifications": "on",
 				"people": "on",
 				"pets": "on",
+				"vacuums": "on",
 				"music": "on",
 				"tvs": "on",
 				"messages": "on",
@@ -243,6 +255,16 @@
 					"fan.hidden": {
 						"entity_id": "fan.hidden",
 						"state": "on",
+						"attributes": {}
+					},
+					"vacuum.hidden_robot": {
+						"entity_id": "vacuum.hidden_robot",
+						"state": "docked",
+						"attributes": {}
+					},
+					"vacuum.lr4": {
+						"entity_id": "vacuum.lr4",
+						"state": "docked",
 						"attributes": {}
 					},
 					"switch.other_power": {
@@ -318,6 +340,17 @@
 						"labels": [],
 						"hidden": true
 					},
+					"vacuum.hidden_robot": {
+						"entity_id": "vacuum.hidden_robot",
+						"labels": [],
+						"hidden": true
+					},
+					"vacuum.lr4": {
+						"entity_id": "vacuum.lr4",
+						"labels": [],
+						"hidden": false,
+						"platform": "litterrobot"
+					},
 					"switch.other_power": {
 						"entity_id": "switch.other_power",
 						"labels": [],
@@ -372,6 +405,7 @@
 				"notifications": "on",
 				"people": "missing",
 				"pets": "missing",
+				"vacuums": "missing",
 				"music": "on",
 				"tvs": "missing",
 				"messages": "missing",
@@ -487,6 +521,7 @@
 				"notifications": "on",
 				"people": "missing",
 				"pets": "missing",
+				"vacuums": "missing",
 				"music": "missing",
 				"tvs": "on",
 				"messages": "missing",
@@ -531,6 +566,7 @@
 				"notifications": "on",
 				"people": "missing",
 				"pets": "missing",
+				"vacuums": "missing",
 				"music": "missing",
 				"tvs": "missing",
 				"messages": "on",

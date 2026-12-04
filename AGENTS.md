@@ -187,6 +187,9 @@ module, with its detection tested.
   `bun scripts/modules-fixture.ts` ([docs/assistant.md](docs/assistant.md))
 - `push.py`: each household member's phone alerts (push categories `notify_people` skips for them;
   Security always comes through), see [docs/phone-alerts.md](docs/phone-alerts.md)
+- `vacuums.py`: robot vacuums: `raineworks_dashboards/vacuum_areas` (the areas each vacuum's map is
+  matched to, for any user; Home Assistant's own entity settings are admin-only) and a push (category
+  `cleaning`) when one gets a problem, taken back once it's gone ([docs/cards.md](docs/cards.md#robot-vacuums))
 
 Tests: `.venv/bin/python -m pytest -q`; lint: `.venv/bin/ruff check custom_components tests` and
 `ruff format`. Each test has its own `/config` (`tests/conftest.py`).

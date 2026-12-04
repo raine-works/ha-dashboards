@@ -96,6 +96,12 @@
 		"needs": "The Litter-Robot integration, with a person.* per pet"
 	},
 	{
+		"id": "vacuums",
+		"name": "Robot vacuums",
+		"description": "What each robot vacuum is doing in the header, its controls and clean modes, and rooms to clean",
+		"needs": "A robot vacuum (vacuum.*: Matter, Roborock…); rooms need its map matched to areas in Home Assistant"
+	},
+	{
 		"id": "music",
 		"name": "Music",
 		"description": "Now playing, browse and search, the queue, speaker groups, live inputs and Party mode",

@@ -13,9 +13,9 @@ For desktops, laptops and phones (the Companion app included).
 
 - **Wide screens** (1024px and up): the header over Lighting, Security and Climate side by side,
   each column scrolling on its own. The header has three parts: the status (time, date, weather, and
-  chips for open doors, notices and laundry only while there are some), who's home (people and pets),
+  chips for open doors, notices, laundry and robot vacuums only while there are some), who's home (people and pets),
   and three quick actions, Assist, Cameras and Music (after a panel's Timer), with To-do, Daily,
-  Messages, TVs and Energy in More, which shows the to-do count.
+  Messages, TVs, Vacuum and Energy in More, which shows the to-do count.
 - **Lighting is rooms first**: a tile per room, by floor (what's on, its scene), in equal columns.
   A tap on a room opens it: its lights' switch at the top, then its scenes, colors, bedtime and a row
   per light; a light that's off shows only its name until it's on.
@@ -34,7 +34,8 @@ For desktops, laptops and phones (the Companion app included).
 - No scrollbars: lists and columns scroll by touch, wheel or keyboard without a bar, and the page's
   own is hidden while a dashboard is on it.
 - Links: `?view=security` (or `lights`, `climate`, `music`, `cameras`) opens a tab, `?camera=<entity>`
-  opens a camera, `?brief=1` the daily brief, `?todo=<list>&item=<uid>` a to-do item.
+  opens a camera, `?brief=1` the daily brief, `?todo=<list>&item=<uid>` a to-do item, `?vacuum=<entity>`
+  a robot vacuum (its problem push opens it).
 
 | Option | | |
 | :--- | :--- | :--- |
@@ -42,6 +43,7 @@ For desktops, laptops and phones (the Companion app included).
 | `theme` | a theme id | This dashboard in that theme whatever's picked ([Themes](themes.md)) |
 | `motion` | `full`, `reduced` | `reduced` for a device that struggles: numbers change without rolling, nothing spins or pulses, dialogs don't slide. Else the integration's Animations option (General), `full` by default; a device set to reduce motion always gets less |
 | `house` | see below | House settings, over the integration's |
+
 
 ## `custom:wall-panel-dashboard`
 
@@ -178,3 +180,27 @@ covers the whole house. What a room's routine does beyond that (a fan turned on,
 next room) goes in `bedtime_routines`, so its confirm dialog lists it too. The routines themselves
 are your own automations, triggered by the Bedtime switches; the dialog lists the labeled things
 from the same labels the automations use.
+
+## Robot vacuums
+
+Every robot vacuum in Home Assistant shows on every card (a Matter vacuum such as a Matic, a
+Roborock, any `vacuum.*`; never a Litter-Robot, whose litter box Home Assistant also calls a
+vacuum: the Pets dialog has it).
+
+- **The header** has a chip while a vacuum needs a look: amber with its problem ("Bin full",
+  "Stuck") first, else blue while one cleans or heads home, else while one is paused. Nothing while
+  they're docked; then they're in More (**Vacuum**), and on a phone's header as a chip that stays.
+- **Its dialog**: what it's doing and its battery, its problem, Start (Resume when paused) or Pause,
+  Stop, Dock and Locate (it beeps), its clean mode (a Matter vacuum's Clean mode select, else its
+  suction levels) and its rooms: pick some and **Clean**. Each button is there when the vacuum has
+  it, and stays busy until the vacuum reports what it was asked.
+- **Rooms** are the areas its map is matched to in Home Assistant (the vacuum's settings, Map
+  areas). The integration reads them for anyone (Home Assistant's own settings are for
+  administrators); without the integration, only an administrator's dashboard lists them.
+- **A problem** shows as a toast as it happens, and the integration pushes it to the household's
+  phones (the [Cleaning](phone-alerts.md) kind), taking the push back once it's fixed. A refused
+  command (`command_invalid_in_state`) isn't a problem, and one it already had when Home Assistant
+  started, or when it came back online, isn't news.
+- What a vacuum's entity doesn't say comes from the entities on its device, found by what their
+  integration calls them: its clean mode (`select`, `clean_mode`), its error (`sensor`,
+  `operational_error`), its state (`operational_state`, for Charging) and its battery.

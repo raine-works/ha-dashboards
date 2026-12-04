@@ -56,6 +56,7 @@ CATEGORIES: tuple[Category, ...] = (
     Category("doorbell", "Doorbell", "Someone at the door"),
     Category("packages", "Packages", "A delivery left at the door"),
     Category("laundry", "Laundry", "The washer or dryer is done"),
+    Category("cleaning", "Cleaning", "A robot vacuum that's stuck or needs emptying"),
     Category("daily", "Daily brief", "The morning's brief and reading"),
     Category(
         "affirmations", "Affirmations", "Your daily affirmation and birthday wishes"

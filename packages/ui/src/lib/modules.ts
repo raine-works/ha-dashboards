@@ -24,6 +24,7 @@ import { discoverPets } from './pets';
 import { discoverPrinters } from './printer';
 import { findAlarmPanel } from './security';
 import { discoverTvs } from './tv';
+import { discoverVacuums } from './vacuums';
 
 /** A module's id: the key a house setting turns it off with (`modules: { holidays: false }`). */
 export type ModuleId =
@@ -43,6 +44,7 @@ export type ModuleId =
 	| 'notifications'
 	| 'people'
 	| 'pets'
+	| 'vacuums'
 	| 'music'
 	| 'tvs'
 	| 'messages'
@@ -243,6 +245,14 @@ export const MODULES: readonly DashboardModule[] = [
 		needs: 'The Litter-Robot integration, with a person.* per pet',
 		watch: ['person', 'sensor'],
 		detect: ({ hass }) => discoverPets(states(hass)).length > 0,
+	},
+	{
+		id: 'vacuums',
+		name: 'Robot vacuums',
+		description: 'What each robot vacuum is doing in the header, its controls and clean modes, and rooms to clean',
+		needs: 'A robot vacuum (vacuum.*: Matter, Roborock…); rooms need its map matched to areas in Home Assistant',
+		watch: ['vacuum'],
+		detect: ({ hass }) => discoverVacuums(registries(hass), states(hass)).length > 0,
 	},
 	{
 		id: 'music',

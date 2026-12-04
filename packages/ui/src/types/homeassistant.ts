@@ -47,6 +47,8 @@ export interface HassEntityRegistryEntry {
 	hidden?: boolean;
 	/** The integration the entity comes from (`googletv`, `music_assistant`). */
 	platform?: string;
+	/** What the integration calls this kind of entity (`operational_error`, `clean_mode`), whatever its name. */
+	translation_key?: string;
 }
 
 /** Device registry entry as the frontend receives it (`hass.devices`). */

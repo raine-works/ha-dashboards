@@ -1,6 +1,6 @@
 /**
  * The demo house: a made-up two-floor home with what most houses have (lights in rooms, two
- * thermostats, a front door lock and its contact, a garage door, a blind, a fan, weather, two
+ * thermostats, a front door lock and its contact, a garage door, a blind, a fan, a robot vacuum, weather, two
  * people, a to-do list and a calendar) and none of the integrations the optional modules need
  * (Music Assistant, Alarmo, cameras, pets…), so it shows the dashboards as a new house first
  * sees them. Everything in it is made up.
@@ -132,6 +132,17 @@ const ENTITIES: Array<[HassEntity, string | null, string[]?]> = [
 		'bedroom',
 	],
 	[
+		entity('vacuum.robot', 'docked', {
+			friendly_name: 'Robot Vacuum',
+			// Pause, stop, return home, fan speed, locate, state, start, clean area
+			supported_features: 4 | 8 | 16 | 32 | 512 | 4096 | 8192 | 16384,
+			fan_speed: 'Standard',
+			fan_speed_list: ['Quiet', 'Standard', 'Turbo'],
+			battery_level: 92,
+		}),
+		'living_room',
+	],
+	[
 		entity('weather.home', 'partlycloudy', {
 			friendly_name: 'Home',
 			temperature: 58,
@@ -208,6 +219,11 @@ export const DEMO_ENTITIES: Record<string, HassEntityRegistryEntry> = Object.fro
 
 /** The device registry: empty, since every entity sits in its area directly. */
 export const DEMO_DEVICES: Record<string, HassDeviceRegistryEntry> = {};
+
+/** The rooms the robot vacuum's map is matched to (its entity settings' `vacuum.area_mapping`). */
+export const DEMO_VACUUM_AREAS: Record<string, Record<string, string[]>> = {
+	'vacuum.robot': { living_room: ['1'], kitchen: ['2'], entry: ['3'], office: ['4'] },
+};
 
 /** The to-do lists' items (`todo/item/subscribe`). */
 export const DEMO_TODO: Record<string, Array<Record<string, unknown>>> = {

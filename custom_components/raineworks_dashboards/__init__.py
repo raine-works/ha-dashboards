@@ -37,6 +37,7 @@ from .themes import (
     async_setup_themes,
 )
 from .todo import async_register_todo
+from .vacuums import VacuumProblems, async_register_vacuums
 
 type DashboardsConfigEntry = ConfigEntry[PanelsController]
 
@@ -99,6 +100,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_register_announce(hass)
     async_register_record_speech(hass)
     async_register_printer(hass)
+    async_register_vacuums(hass)
     hass.data[f"{DOMAIN}_todo"] = async_register_todo(hass)
     return True
 
@@ -126,6 +128,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardsConfigEntry) -
             "mobile_app_notification_action", hass.data[f"{DOMAIN}_todo"].mark_done
         )
     )
+    # A push when a robot vacuum needs help
+    entry.async_on_unload(VacuumProblems(hass).async_start())
     # The setup tools, for assistants through Home Assistant's MCP server
     words = await hass.async_add_executor_job(load_module_words)
     entry.async_on_unload(async_register_llm_api(hass, words))
