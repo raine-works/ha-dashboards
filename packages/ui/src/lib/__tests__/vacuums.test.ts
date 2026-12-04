@@ -39,6 +39,7 @@ const states = (overrides: Record<string, Partial<HassEntity>> = {}): Record<str
 		'sensor.robby_operational_error': entity('sensor.robby_operational_error', 'no_error'),
 		'sensor.robby_operational_state': entity('sensor.robby_operational_state', 'docked'),
 		'sensor.robby_battery': entity('sensor.robby_battery', '83', { device_class: 'battery' }),
+		'button.robby_identify': entity('button.robby_identify', 'unknown', { device_class: 'identify' }),
 		'vacuum.litter_box': entity('vacuum.litter_box', 'docked', { friendly_name: 'Litter box' }),
 		'vacuum.kitty_litter_box': entity('vacuum.kitty_litter_box', 'docked'),
 		'vacuum.dusty': entity('vacuum.dusty', 'cleaning', {
@@ -69,6 +70,7 @@ const hass: Pick<HomeAssistant, 'entities' | 'devices' | 'areas'> = {
 		},
 		'sensor.robby_operational_state': { entity_id: 'sensor.robby_operational_state', device_id: 'd-robby' },
 		'sensor.robby_battery': { entity_id: 'sensor.robby_battery', device_id: 'd-robby' },
+		'button.robby_identify': { entity_id: 'button.robby_identify', device_id: 'd-robby' },
 		'vacuum.litter_box': { entity_id: 'vacuum.litter_box', platform: 'litterrobot' },
 		'vacuum.dusty': { entity_id: 'vacuum.dusty', area_id: 'hall' },
 		'vacuum.hidden': { entity_id: 'vacuum.hidden', hidden: true },
@@ -98,11 +100,18 @@ describe('discoverVacuums', () => {
 			errorSensor: 'sensor.robby_operational_error',
 			stateSensor: 'sensor.robby_operational_state',
 			batterySensor: 'sensor.robby_battery',
+			identifyButton: 'button.robby_identify',
 		});
 	});
 
 	it('takes its own name and area without a device', () => {
-		expect(dusty()).toMatchObject({ name: 'Dusty', area: 'Hallway', modeSelect: null, errorSensor: null });
+		expect(dusty()).toMatchObject({
+			name: 'Dusty',
+			area: 'Hallway',
+			modeSelect: null,
+			errorSensor: null,
+			identifyButton: null,
+		});
 	});
 
 	it('watches the vacuums and their entities, nothing else', () => {
@@ -245,5 +254,25 @@ describe('vacuumRooms', () => {
 			{ id: 'den', name: 'Den' },
 			{ id: 'kitchen', name: 'Kitchen' },
 		]);
+	});
+});
+
+describe('locate', () => {
+	// Home Assistant's Matter vacuums send vacuum.locate as an Identify of 0 seconds, which does nothing
+	it('goes through its Identify button, even without the vacuum’s own locate', () => {
+		const states_ = states({
+			'vacuum.robby': { attributes: { supported_features: MATTER & ~VACUUM_FEATURE.LOCATE } },
+		});
+		expect(getVacuumView(robby(), states_).can.locate).toBe(true);
+	});
+
+	it('is off while its Identify button is offline', () => {
+		const view = getVacuumView(robby(), states({ 'button.robby_identify': { state: 'unavailable' } }));
+		expect(view.can.locate).toBe(false);
+	});
+
+	it('watches the Identify button', () => {
+		const watch = vacuumWatch(discoverVacuums(hass, states()));
+		expect(typeof watch === 'function' && watch('button.robby_identify')).toBe(true);
 	});
 });

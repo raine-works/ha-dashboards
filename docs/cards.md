@@ -203,4 +203,7 @@ vacuum: the Pets dialog has it).
   started, or when it came back online, isn't news.
 - What a vacuum's entity doesn't say comes from the entities on its device, found by what their
   integration calls them: its clean mode (`select`, `clean_mode`), its error (`sensor`,
-  `operational_error`), its state (`operational_state`, for Charging) and its battery.
+  `operational_error`), its state (`operational_state`, for Charging), its battery, and its Identify
+  button (`button` with the identify class), which Locate presses when there is one: Home
+  Assistant's Matter vacuums send `vacuum.locate` as an Identify of 0 seconds, which Matter takes as
+  "stop identifying", so a Matic did nothing; the button asks for 15.

@@ -47,6 +47,12 @@ export interface Vacuum {
 	stateSensor: string | null;
 	/** Its battery's level (`sensor.*` with the battery device class), or null. */
 	batterySensor: string | null;
+	/**
+	 * Its Identify button (`button.*` with the identify device class), or null. Locate presses it
+	 * when there is one: Home Assistant's Matter vacuums send `vacuum.locate` as an Identify of 0
+	 * seconds, which Matter takes as "stop identifying", so a Matic does nothing; the button asks for 15.
+	 */
+	identifyButton: string | null;
 }
 
 /** A Litter-Robot's litter box, a `vacuum` to Home Assistant, which the pets dialog shows instead. */
@@ -111,6 +117,8 @@ export function discoverVacuums(
 				stateSensor: companion(ids, 'sensor', STATE_KEYS, hass),
 				batterySensor:
 					ids.find((id) => id.startsWith('sensor.') && states[id]?.attributes.device_class === 'battery') ?? null,
+				identifyButton:
+					ids.find((id) => id.startsWith('button.') && states[id]?.attributes.device_class === 'identify') ?? null,
 			};
 		})
 		.sort((a, b) => a.name.localeCompare(b.name));
@@ -119,7 +127,9 @@ export function discoverVacuums(
 /** What the vacuums' selectors read: every vacuum, and the entities on their devices. */
 export function vacuumWatch(vacuums: readonly Vacuum[]): EntityWatch {
 	const ids = new Set(
-		vacuums.flatMap((v) => [v.modeSelect, v.errorSensor, v.stateSensor, v.batterySensor].filter(Boolean)),
+		vacuums.flatMap((v) =>
+			[v.modeSelect, v.errorSensor, v.stateSensor, v.batterySensor, v.identifyButton].filter(Boolean),
+		),
 	);
 	return (id) => id.startsWith('vacuum.') || ids.has(id);
 }
@@ -259,7 +269,10 @@ export function getVacuumView(vacuum: Vacuum, states: Record<string, HassEntity>
 			pause: can(VACUUM_FEATURE.PAUSE) && moving,
 			stop: can(VACUUM_FEATURE.STOP) && (moving || status === 'paused'),
 			dock: can(VACUUM_FEATURE.RETURN_HOME) && status !== 'docked' && status !== 'charging' && status !== 'returning',
-			locate: can(VACUUM_FEATURE.LOCATE),
+			// Its Identify button (`unknown` until first pressed, so only `unavailable` is offline), else the vacuum's own locate
+			locate: vacuum.identifyButton
+				? !offline && (states[vacuum.identifyButton]?.state ?? 'unavailable') !== 'unavailable'
+				: can(VACUUM_FEATURE.LOCATE),
 			rooms: can(VACUUM_FEATURE.CLEAN_AREA) && (atRest || status === 'paused'),
 		},
 		since: (problem && error?.last_changed) || entity?.last_changed || '',
