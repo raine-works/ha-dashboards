@@ -65,6 +65,19 @@ const VacuumControls: React.FC<{ state: VacuumState; rooms: { id: string; name: 
 			return true;
 		});
 
+	// Its Identify button when it has one (see `Vacuum.identifyButton`), busy until the press is recorded
+	const identify = vacuum.identifyButton;
+	const identifyState = useEntity(identify ?? '');
+	const locate = () =>
+		identify
+			? busy.run('locate', async () => {
+					const before = identifyState?.state;
+					if ((await callService('button', 'press', { entity_id: identify })) === undefined) return false;
+					await waitFor((hass) => hass.states[identify]?.state !== before);
+					return true;
+				})
+			: act('locate', 'locate', []);
+
 	const setMode = (value: string) => {
 		mode.set(value);
 		if (view.modeKind === 'select' && vacuum.modeSelect)
@@ -141,11 +154,11 @@ const VacuumControls: React.FC<{ state: VacuumState; rooms: { id: string; name: 
 						Dock
 					</Button>
 				)}
-				{supports(VACUUM_FEATURE.LOCATE) && (
+				{(identify || supports(VACUUM_FEATURE.LOCATE)) && (
 					<Button
 						variant="outline"
 						size="icon-xl"
-						onClick={() => act('locate', 'locate', [])}
+						onClick={locate}
 						loading={busy.isBusy('locate')}
 						disabled={!view.can.locate}
 						aria-label="Locate: it beeps where it is"
