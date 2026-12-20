@@ -143,10 +143,10 @@ house:
     fallback: tts.google_translate_en_com
   live_inputs:                                # inputs a speaker can play (a turntable)
     - name: Turntable
-      client_id: sensor.turntable_sendspin_client_id  # the device's Sendspin client ID: plays sendspin_source://audio_source/<it>
+      client_id: sensor.turntable_sendspin_client_id  # the device's Sendspin client ID: plays sendspin://audio_source/<it>
       signal: binary_sensor.turntable_signal
     - name: Tape
-      uri: sendspin_source://audio_source/abc123      # or a fixed Music Assistant URI
+      uri: sendspin://audio_source/abc123             # or a fixed Music Assistant URI
   bedtime_routines:                           # a room's bedtime extras, beyond what its labels say
     switch.bedroom_bedtime:
       zone: Bedroom and Bath                    # else the room's own name

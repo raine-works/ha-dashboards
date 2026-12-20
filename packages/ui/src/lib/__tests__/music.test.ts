@@ -890,7 +890,7 @@ describe('live inputs by client ID', () => {
 	it("builds the URI from the client ID entity's state", () => {
 		expect(resolveLiveInput(setting, () => ' newId123 ')).toEqual({
 			name: 'Turntable',
-			uri: 'sendspin_source://audio_source/newId123',
+			uri: 'sendspin://audio_source/newId123',
 			signal: 'binary_sensor.turntable_signal',
 		});
 	});
@@ -901,14 +901,24 @@ describe('live inputs by client ID', () => {
 	});
 
 	it('keeps a fixed URI when set by URI', () => {
-		expect(resolveLiveInput({ name: 'Tape', uri: 'sendspin_source://audio_source/tape' }, () => 'ignored').uri).toBe(
-			'sendspin_source://audio_source/tape',
+		expect(resolveLiveInput({ name: 'Tape', uri: 'sendspin://audio_source/tape' }, () => 'ignored').uri).toBe(
+			'sendspin://audio_source/tape',
 		);
+		expect(resolveLiveInput({ name: 'Radio', uri: 'library://radio/7' }, () => undefined).uri).toBe(
+			'library://radio/7',
+		);
+	});
+
+	it("moves a fixed URI in the retired Sendspin Source plugin's scheme to Sendspin's own", () => {
+		// Music Assistant 2.11 no longer resolves sendspin_source:// ("Could not resolve … to playable media item")
+		const tape = resolveLiveInput({ name: 'Tape', uri: 'sendspin_source://audio_source/tape' }, () => undefined);
+		expect(tape.uri).toBe('sendspin://audio_source/tape');
+		expect(liveInputFor('sendspin://audio_source/tape', 'Line-in', [tape])?.name).toBe('Tape');
 	});
 
 	it('names the playing input by its resolved URI, never matching an unknown one', () => {
 		const inputs = [resolveLiveInput(setting, () => 'newId123'), resolveLiveInput(setting, () => undefined)];
-		expect(liveInputFor('sendspin_source://audio_source/newId123', 'Sendspin Source', inputs)?.name).toBe('Turntable');
-		expect(liveInputFor('sendspin_source://audio_source/', 'Sendspin Source', inputs)?.name).toBe('Sendspin Source');
+		expect(liveInputFor('sendspin://audio_source/newId123', 'Sendspin Source', inputs)?.name).toBe('Turntable');
+		expect(liveInputFor('sendspin://audio_source/', 'Sendspin Source', inputs)?.name).toBe('Sendspin Source');
 	});
 });

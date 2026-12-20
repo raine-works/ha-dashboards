@@ -122,18 +122,35 @@ export interface LiveInputSetting {
 	signal?: string;
 }
 
-/** The URI Music Assistant's Sendspin Source provider plays a source client by, before its client ID. */
-export const SENDSPIN_SOURCE_URI = 'sendspin_source://audio_source/';
+/** The URI Music Assistant (2.11 and later) plays a Sendspin device's line-in by, before its client ID. */
+export const SENDSPIN_SOURCE_URI = 'sendspin://audio_source/';
+
+/**
+ * The scheme of Music Assistant's retired Sendspin Source plugin: 2.11 delivers Sendspin line-ins itself,
+ * as `sendspin://`, and no longer resolves `sendspin_source://` URIs.
+ */
+const RETIRED_SENDSPIN_SOURCE_URI = 'sendspin_source://audio_source/';
+
+/**
+ * A live input's URI as Music Assistant plays it now: one stored in the retired Sendspin Source
+ * plugin's scheme moves to Sendspin's own (the client ID is the same), so a house set up before
+ * Music Assistant 2.11 keeps playing; any other URI is unchanged.
+ */
+const currentLiveInputUri = (uri: string): string =>
+	uri.startsWith(RETIRED_SENDSPIN_SOURCE_URI)
+		? SENDSPIN_SOURCE_URI + uri.slice(RETIRED_SENDSPIN_SOURCE_URI.length)
+		: uri;
 
 /**
  * A live input's setting with its URI: from its client ID entity's state (`stateOf` reads it), else
- * its fixed URI. The URI is empty while the client ID entity has no value.
+ * its fixed URI (in the retired `sendspin_source://` scheme, moved to `sendspin://`). The URI is
+ * empty while the client ID entity has no value.
  */
 export function resolveLiveInput(
 	setting: LiveInputSetting,
 	stateOf: (entityId: string) => string | undefined,
 ): LiveInput {
-	let uri = setting.uri ?? '';
+	let uri = currentLiveInputUri(setting.uri ?? '');
 	if (setting.clientId) {
 		const id = stateOf(setting.clientId)?.trim();
 		uri = id && !isUnavailable(id) ? `${SENDSPIN_SOURCE_URI}${id}` : '';
