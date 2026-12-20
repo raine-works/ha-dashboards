@@ -44,7 +44,8 @@ import { formatWeatherCondition } from '../../lib/weather';
 import { openSidebar } from '../../panel/chrome';
 import { showOpenSensors } from '../alerts/OpenSensorsDialog';
 import { AppearanceDialog } from '../appearance/AppearanceDialog';
-import { DailyBriefDialog, type DailyBriefTab } from '../brief/DailyBriefDialog';
+import type { DailyBriefTab } from '../brief/DailyBriefDialog';
+import { DailyBriefDialogOnDemand } from '../brief/DailyBriefDialogOnDemand';
 import { CalendarDialog } from '../calendar/CalendarDialog';
 import { useNextCalendarEvent } from '../calendar/useCalendar';
 import { CameraModal } from '../camera';
@@ -479,7 +480,7 @@ export const DailyBriefButton: React.FC<HeaderButtonProps & TileProps> = ({
 				<Newspaper />
 				{(label || tile) && <span className={cn(!tile && 'max-[520px]:sr-only')}>Daily</span>}
 			</Button>
-			<DailyBriefDialog
+			<DailyBriefDialogOnDemand
 				isOpen={open}
 				onClose={() => {
 					setOpen(false);
@@ -688,7 +689,7 @@ export const MoreButton: React.FC<{ tvRemote?: boolean; colorSchemePicker?: bool
 				</PopoverContent>
 			</Popover>
 			{todo.dialog}
-			<DailyBriefDialog isOpen={dialog === 'brief'} onClose={close} tab={linkedBriefTab(link)} />
+			<DailyBriefDialogOnDemand isOpen={dialog === 'brief'} onClose={close} tab={linkedBriefTab(link)} />
 			<IntercomDialog isOpen={dialog === 'intercom'} onClose={close} />
 			<TvDialog isOpen={dialog === 'tv'} onClose={close} remote={tvRemote} />
 			<EnergyDialog isOpen={dialog === 'energy'} onClose={close} />

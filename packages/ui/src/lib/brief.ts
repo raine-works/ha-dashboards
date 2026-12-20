@@ -6,6 +6,7 @@
  */
 import type { HassEntity } from '../types/homeassistant';
 import { addDays, isSameDay, parseCalendarTime, startOfDay } from './calendar';
+import type { IntercomTarget } from './intercom';
 import { formatTime as time } from './time';
 import { finiteNumber as num } from './values';
 
@@ -155,8 +156,10 @@ export function toDailyBrief(entity?: HassEntity): DailyBrief | undefined {
 export interface BriefPlayback {
 	/** The speaker (a group's leader). */
 	entityId: string;
-	/** The speaker's name, or the group's ("Kitchen + Library"). */
+	/** The speaker's name, or the group's ("Kitchen + Library", "Kitchen + 3 more"). */
 	name: string;
+	/** Every speaker it plays on, by name, the leader first (one name when it isn't grouped). */
+	members: string[];
 	state: 'playing' | 'paused';
 	/** Seconds into the brief at `positionUpdatedAt` (epoch ms). */
 	position?: number;
@@ -180,11 +183,13 @@ export function briefPlayback(
 	return recordingPlayback(states, audio && briefAudioFile(audio.url), audio?.duration);
 }
 
+/** The speakers' names, in their order. */
+const namesOf = (states: Record<string, HassEntity>, ids: string[]): string[] =>
+	ids.map((id) => String(states[id]?.attributes.friendly_name ?? id));
+
 /** A group as one name: "Kitchen + Library", or "Kitchen + 3 more" for a bigger one. */
-function groupName(states: Record<string, HassEntity>, members: string[]): string {
-	const names = members.map((id) => String(states[id]?.attributes.friendly_name ?? id));
-	return names.length <= 2 ? names.join(' + ') : `${names[0]} + ${names.length - 1} more`;
-}
+const groupName = (names: string[]): string =>
+	names.length <= 2 ? names.join(' + ') : `${names[0]} + ${names.length - 1} more`;
 
 /**
  * Speakers with a recording loaded whose content id or title includes `file` (the brief's file name,
@@ -204,7 +209,11 @@ export function recordingPlayback(
 		const members = groupOf(states[p.entityId]);
 		// A follower whose leader shows the group
 		if (members.length > 1 && members[0] !== p.entityId && ids.has(members[0])) return [];
-		return members.length > 1 && members[0] === p.entityId ? [{ ...p, name: groupName(states, members) }] : [p];
+		if (members.length > 1 && members[0] === p.entityId) {
+			const names = namesOf(states, members);
+			return [{ ...p, name: groupName(names), members: names }];
+		}
+		return [p];
 	});
 }
 
@@ -228,6 +237,7 @@ function recordingSpeakers(states: Record<string, HassEntity>, file: string, kno
 			{
 				entityId: s.entity_id,
 				name: a.friendly_name ?? s.entity_id,
+				members: [String(a.friendly_name ?? s.entity_id)],
 				state: playing ? ('playing' as const) : ('paused' as const),
 				position,
 				positionUpdatedAt: Number.isNaN(updatedAt) ? undefined : updatedAt,
@@ -235,6 +245,17 @@ function recordingSpeakers(states: Record<string, HassEntity>, file: string, kno
 			},
 		];
 	});
+}
+
+/**
+ * Where Play sends a recording, among `targets` (each speaker on its own, each group as one,
+ * `intercomTargets()`): the one with the speaker picked last on this device (`remembered`) in it,
+ * so a pick follows its speaker into a group and back out; else the first. A speaker in a group
+ * is never a target on its own: the recording plays on the speaker's queue, which is the whole
+ * group's, so Play names the group it will be heard on.
+ */
+export function briefTarget(targets: IntercomTarget[], remembered: string | undefined): IntercomTarget | undefined {
+	return targets.find((t) => t.members.some((m) => m.entityId === remembered)) ?? targets[0];
 }
 
 /** Seconds into the brief now (counting on from the last report while it plays). */

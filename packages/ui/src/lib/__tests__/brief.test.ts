@@ -4,11 +4,13 @@ import {
 	briefAudioFile,
 	briefPlayback,
 	briefPosition,
+	briefTarget,
 	formatBriefEventTime,
 	formatBriefUpdated,
 	isBriefCurrent,
 	toDailyBrief,
 } from '../brief';
+import { type IntercomSpeaker, intercomTargets } from '../intercom';
 
 const sensor = (state: string, attributes: Record<string, unknown>): HassEntity => ({
 	entity_id: 'sensor.daily_brief',
@@ -175,8 +177,48 @@ describe('brief audio', () => {
 			['media_player.kitchen', 'Kitchen + Library'],
 			['media_player.office', 'Office + 3 more'],
 		]);
+		// Every speaker it's heard on, by name, the leader first: the bar names them all
+		expect(briefPlayback(states, audio).map((p) => p.members)).toEqual([
+			['Kitchen', 'Library'],
+			['Office', 'Den', 'Patio', 'Garage'],
+		]);
 		// A follower still shows when its leader doesn't report the recording
 		const { 'media_player.kitchen': _, ...noLeader } = states;
 		expect(briefPlayback(noLeader, audio).map((p) => p.entityId)).toContain('media_player.library');
+	});
+});
+
+describe('where Play sends a recording', () => {
+	const speaker = (entityId: string, groupMembers: string[] = []): IntercomSpeaker => ({
+		entityId,
+		name: entityId.split('.')[1],
+		available: true,
+		isPlaying: false,
+		tvAudio: false,
+		groupMembers,
+	});
+	const group = ['media_player.kitchen', 'media_player.hallway'];
+	const targets = intercomTargets([
+		speaker('media_player.ensuite'),
+		speaker('media_player.hallway', group),
+		speaker('media_player.kitchen', group),
+	]);
+
+	it("is the remembered speaker's group when it's in one, never the speaker alone", () => {
+		// The recording plays on the speaker's queue, which is the whole group's
+		for (const remembered of group) {
+			const target = briefTarget(targets, remembered);
+			expect(target?.members.map((m) => m.entityId)).toEqual(group);
+			expect(target?.name).toBe('kitchen + hallway');
+		}
+	});
+
+	it('is the remembered speaker on its own, else the first, else none', () => {
+		expect(briefTarget(targets, 'media_player.ensuite')?.members.map((m) => m.entityId)).toEqual([
+			'media_player.ensuite',
+		]);
+		expect(briefTarget(targets, 'media_player.gone')?.id).toBe('media_player.ensuite');
+		expect(briefTarget(targets, undefined)?.id).toBe('media_player.ensuite');
+		expect(briefTarget([], 'media_player.kitchen')).toBeUndefined();
 	});
 });

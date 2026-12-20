@@ -135,7 +135,9 @@ describe('the dashboards bundle', () => {
 		// for the Messages dialog's TVs (a card sized to the message, text only in a speaker's room, the
 		// volume's note) and the music player's speaker groups (a group's block, its leader's badge),
 		// ~1.282MB with them; to 1.30MB for the robot vacuums' header chip, their discovery and problem
-		// toasts, ~1.298MB with them (their dialog, ~7KB, loads the first time it opens))
+		// toasts, ~1.298MB with them (their dialog, ~7KB, loads the first time it opens); down to ~1.24MB once the
+		// Daily dialog (the brief, the affirmation, the Study tab, their group-aware playback; ~35KB) loaded the
+		// first time it opens)
 		const sizes = [bundlePath, ...(await staticChunks()).map((c) => join(dirname(bundlePath), c))].map(
 			(path) => Bun.file(path).size,
 		);
