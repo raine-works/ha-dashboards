@@ -93,8 +93,8 @@ export interface MusicPlayer {
 }
 
 /**
- * A live audio input Music Assistant can play on any speaker (its Sendspin Source plugin turns a
- * Sendspin source client into one): a `<provider>://audio_source/<client id>` URI. The id is
+ * A live audio input Music Assistant can play on any speaker (since 2.11, Sendspin plays a device's
+ * line-in itself): a `<provider>://audio_source/<client id>` URI, `sendspin://…` for one. The id is
  * derived from the device's identity key, so it changes when the device gets a new identity (a
  * firmware that stores it elsewhere, a flash erase): set the input by the device's client ID entity
  * to follow it, or by a fixed URI (shown as the playing speaker's `media_content_id` once started
