@@ -798,3 +798,6 @@ export const DailyBriefDialog: React.FC<DailyBriefDialogProps> = ({ isOpen, onCl
 		</Dialog>
 	);
 };
+
+/** {@link DailyBriefDialog}, as the default export `lazy()` loads. */
+export default DailyBriefDialog;
