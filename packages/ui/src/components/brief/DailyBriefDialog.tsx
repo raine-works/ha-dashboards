@@ -1,6 +1,6 @@
 /**
- * The Daily dialog: the daily brief (with Play on a speaker), a person's daily affirmation, and the
- * Study tab.
+ * The Daily dialog: the daily brief (with Play on a speaker or a speaker group), a person's daily
+ * affirmation, and the Study tab.
  *
  * @module
  */
@@ -11,6 +11,7 @@ import {
 	Flag,
 	Globe,
 	Heart,
+	Link,
 	Loader2,
 	MapPin,
 	Newspaper,
@@ -41,6 +42,7 @@ import {
 	type BriefWeather,
 	briefAudioFile,
 	briefPosition,
+	briefTarget,
 	DAILY_BRIEF_ENTITY,
 	type DailyBrief,
 	formatBriefEventTime,
@@ -51,7 +53,7 @@ import {
 	toDailyBrief,
 } from '../../lib/brief';
 import { houseConfig } from '../../lib/house-config';
-import { discoverIntercomSpeakers, type IntercomSpeaker } from '../../lib/intercom';
+import { discoverIntercomSpeakers, type IntercomTarget, intercomTargets } from '../../lib/intercom';
 import { formatTrackTime } from '../../lib/music';
 import { householdPerson } from '../../lib/people';
 import { SCRIPTURE_AUDIO_FILE } from '../../lib/scripture';
@@ -59,6 +61,7 @@ import { readStored, writeStored } from '../../lib/storage';
 import { formatDegrees, formatWeatherCondition } from '../../lib/weather';
 import { HolidayCharacter, HolidayPeek, useBirthdays } from '../holiday/HolidayEgg';
 import { IconX } from '../Icons';
+import { Artwork, MEDIA_ICONS, PlayingBars } from '../music/Artwork';
 import { MusicDialog } from '../music/MusicDialog';
 import { confirmTvTakeover } from '../music/TvAudioConfirm';
 import { requestPlayPause, useShownState } from '../music/useMusic';
@@ -68,6 +71,7 @@ import {
 	Button,
 	Card,
 	ChipRow,
+	CountBadge,
 	Degrees,
 	Dialog,
 	DialogClose,
@@ -92,7 +96,8 @@ const GENERATE_SCRIPT = 'script.daily_brief_generate';
 const PLAY_SCRIPT = 'script.daily_brief_announce';
 const AUDIO_SCRIPT = 'script.daily_brief_audio';
 const SCRIPTURE_PLAY_SCRIPT = 'script.daily_scripture_announce';
-// The speaker Play last used, per device
+// The speaker Play last used, per device (a group's leader when it was a group: the pick follows that
+// speaker into and out of groups)
 const SPEAKER_KEY = 'daily-brief-speaker';
 // A stopped speaker can report the brief for a few seconds more (and keeps it loaded, as if paused)
 const STOPPED_MS = 20_000;
@@ -225,18 +230,32 @@ const NewsSection: React.FC<{
 	</BriefCard>
 );
 
+/** What a recording is, for its playback bar: its title, placeholder art, and a word for the buttons. */
+interface RecordingKind {
+	/** Its title ("Daily Brief"). */
+	title: string;
+	/** Its placeholder art. */
+	icon: React.ComponentType<{ className?: string }>;
+	/** What's playing, for the buttons' labels: "brief", "scripture". */
+	what: string;
+}
+
+const BRIEF_RECORDING: RecordingKind = { title: 'Daily Brief', icon: MEDIA_ICONS.brief, what: 'brief' };
+const SCRIPTURE_RECORDING: RecordingKind = { title: "Today's scripture", icon: BookOpen, what: 'scripture' };
+
 /**
- * The brief on a speaker: where, how far along, Speakers (the music dialog's, over this one, to play
- * it along on more speakers or take some off), Pause / Resume and Stop; "Starting…" from Play until
- * the speaker reports it playing (it reports a new item idle, like a pause, while it loads).
+ * The recording on a speaker or a group, as the music player shows what's playing: its art (bars
+ * over it while it plays), its title, every speaker it's heard on (a group's leader first) and how far
+ * along it is; Speakers (the music dialog's Speakers tab, over this one: who plays along, the group's
+ * and each speaker's volume), Pause / Resume and Stop. "Starting…" from Play until the speaker reports
+ * it playing (it reports a new item idle, like a pause, while it loads).
  */
 const PlaybackBar: React.FC<{
 	playback: BriefPlayback;
 	starting: boolean;
 	onStop: () => void;
-	/** What's playing, for the buttons' labels: "brief", "scripture" */
-	what: string;
-}> = ({ playback, starting, onStop, what }) => {
+	kind: RecordingKind;
+}> = ({ playback, starting, onStop, kind }) => {
 	const { callService } = useHassApi();
 	// A pause or resume just tapped shows at once (here and in the music player) until it's reported
 	const state = useShownState(playback.entityId, playback.state);
@@ -245,23 +264,40 @@ const PlaybackBar: React.FC<{
 	const position = briefPosition({ ...playback, state: playing ? 'playing' : 'paused' }, now);
 	const duration = playback.duration;
 	const [speakersOpen, setSpeakersOpen] = useState(false);
+	const loading = starting && !playing;
+	const grouped = playback.members.length > 1;
+	const where = playback.members.join(' + ');
+	const { what } = kind;
 
 	return (
-		<div className="flex shrink-0 items-center gap-3 rounded-lg border bg-card p-2 pl-3">
-			<div className="flex min-w-0 flex-1 flex-col gap-1.5">
-				<div className="flex items-baseline gap-2 text-sm">
-					<span className="flex min-w-0 flex-1 items-center gap-1.5 truncate font-medium">
-						{starting && !playing && <Loader2 className="size-3.5 shrink-0 animate-spin" />}
-						<span className="truncate">
-							{starting && !playing ? 'Starting' : playing ? 'Playing' : 'Paused'} on {playback.name}
-							{starting && !playing ? '…' : ''}
-						</span>
+		<div className="flex shrink-0 items-center gap-3 rounded-lg border bg-card p-2">
+			<span className="relative shrink-0">
+				<Artwork fallback={kind.icon} className="size-12" />
+				{playing && (
+					<span className="absolute inset-0 flex items-end justify-end rounded-md bg-linear-to-tl from-black/60 via-transparent to-transparent p-1 text-white">
+						<PlayingBars className="h-3" />
+					</span>
+				)}
+			</span>
+			<div className="flex min-w-0 flex-1 flex-col gap-1">
+				<div className="flex items-baseline gap-2">
+					<span className="flex min-w-0 flex-1 items-center gap-1.5 truncate font-semibold text-sm">
+						{loading && <Loader2 className="size-3.5 shrink-0 animate-spin" />}
+						<span className="truncate">{kind.title}</span>
 					</span>
 					<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
 						{formatTrackTime(position)}
 						{duration ? ` / ${formatTrackTime(duration)}` : ''}
 					</span>
 				</div>
+				{/* Where it's heard: every speaker of a group, so none plays it unnoticed */}
+				<span className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs" title={where}>
+					{grouped ? <Link className="size-3.5 shrink-0" /> : <Speaker className="size-3.5 shrink-0" />}
+					<span className="truncate">
+						{loading ? 'Starting on' : playing ? 'Playing on' : 'Paused on'} {where}
+						{loading ? '…' : ''}
+					</span>
+				</span>
 				<Progress
 					value={duration ? (position / duration) * 100 : 0}
 					className="h-1"
@@ -272,10 +308,12 @@ const PlaybackBar: React.FC<{
 				variant="outline"
 				size="icon-lg"
 				onClick={() => setSpeakersOpen(true)}
-				aria-label={`Speakers playing the ${what}`}
+				aria-label={grouped ? `Speakers playing the ${what}: ${where}` : `Speakers playing the ${what}`}
 				title="Speakers"
+				className="relative"
 			>
 				<Speaker />
+				{grouped && <CountBadge>{playback.members.length}</CountBadge>}
 			</Button>
 			<MusicDialog
 				isOpen={speakersOpen}
@@ -287,7 +325,7 @@ const PlaybackBar: React.FC<{
 				variant="outline"
 				size="icon-lg"
 				onClick={() => requestPlayPause(callService, playback.entityId, !playing)}
-				disabled={starting && !playing}
+				disabled={loading}
 				aria-label={playing ? `Pause the ${what}` : `Resume the ${what}`}
 				title={playing ? 'Pause' : 'Resume'}
 			>
@@ -296,6 +334,74 @@ const PlaybackBar: React.FC<{
 			<Button variant="outline" size="icon-lg" onClick={onStop} aria-label={`Stop the ${what}`} title="Stop">
 				<Square className="scale-90 fill-current" />
 			</Button>
+		</div>
+	);
+};
+
+/**
+ * Where Play sends the recording: each speaker on its own and each group as one chip (named for all
+ * its speakers, with bars while any of them plays something), as the music player lists them, since a
+ * recording sent to a grouped speaker plays on its whole group; and Speakers, the music dialog's
+ * Speakers tab for the picked one, to group speakers or split one off before playing. Labeled at its
+ * left (above it on a phone).
+ */
+const PlayOn: React.FC<{
+	targets: IntercomTarget[];
+	picked: IntercomTarget | undefined;
+	onPick: (target: IntercomTarget) => void;
+}> = ({ targets, picked, onPick }) => {
+	const [speakersOpen, setSpeakersOpen] = useState(false);
+	return (
+		<div className="flex min-w-0 grow basis-64 items-center gap-3 max-sm:basis-full max-sm:flex-col max-sm:items-stretch max-sm:gap-2">
+			<span className="shrink-0 font-semibold text-muted-foreground text-xs uppercase tracking-wide">Play on</span>
+			<div className="flex min-w-0 flex-1 items-center gap-2">
+				<ChipRow role="group" aria-label="Play on" className="min-w-0">
+					{targets.map((target) => {
+						const isOn = target.id === picked?.id;
+						const grouped = target.members.length > 1;
+						const busy = target.members.some((m) => m.isPlaying);
+						return (
+							<button
+								key={target.id}
+								type="button"
+								aria-pressed={isOn}
+								data-state={isOn ? 'on' : 'off'}
+								onClick={() => onPick(target)}
+								aria-label={grouped ? `${target.name} (a group of ${target.members.length})` : target.name}
+								title={
+									grouped
+										? `A group: the ${target.members.length} speakers hear it together. Split them in Speakers to play on one.`
+										: undefined
+								}
+								className={toggleVariants({ variant: 'chip', size: 'xl' })}
+							>
+								{/* A group's mark, as the music player links its speakers */}
+								{grouped && <Link />}
+								{target.name}
+								{busy && <PlayingBars className="h-3" />}
+							</button>
+						);
+					})}
+				</ChipRow>
+				<Button
+					variant="outline"
+					size="xl"
+					onClick={() => setSpeakersOpen(true)}
+					disabled={!picked}
+					aria-label={picked ? `Speakers: group or split ${picked.name}` : 'Speakers'}
+					title="Group speakers, or split one off"
+					className="shrink-0"
+				>
+					<Speaker />
+					<span className="max-sm:hidden">Speakers</span>
+				</Button>
+				<MusicDialog
+					isOpen={speakersOpen}
+					onClose={() => setSpeakersOpen(false)}
+					initialPlayer={picked?.id}
+					initialTab="speakers"
+				/>
+			</div>
 		</div>
 	);
 };
@@ -317,7 +423,8 @@ function useRecordingPlayback(
 	file: string | undefined,
 	duration: number | undefined,
 	playScript: string,
-	speakers: IntercomSpeaker[],
+	/** Where Play can send it (`intercomTargets()`), to name one still loading it. */
+	targets: IntercomTarget[],
 	/** The dialog is open: closed (it stays mounted), no speaker is scanned. */
 	enabled: boolean,
 ) {
@@ -362,14 +469,15 @@ function useRecordingPlayback(
 	// A speaker still loading the recording may report what it had before: show it starting anyway
 	for (const id of Object.keys(startedAt)) {
 		if (!isStarting(id) || playbacks.some((p) => p.entityId === id)) continue;
-		const s = speakers.find((sp) => sp.entityId === id);
-		playbacks.push({ entityId: id, name: s?.name ?? id, state: 'paused', duration });
+		const target = targets.find((t) => t.id === id);
+		const members = target?.members.map((m) => m.name) ?? [id];
+		playbacks.push({ entityId: id, name: target?.name ?? id, members, state: 'paused', duration });
 	}
 
 	return {
 		playbacks,
 		isStarting,
-		/** Play was just sent to the speaker */
+		/** Play was just sent to the speaker (a group's: its leader) */
 		begin: (id: string) => {
 			setStopped((current) => without(current, id));
 			setStartedAt((current) => ({ ...current, [id]: Date.now() }));
@@ -440,8 +548,9 @@ export interface DailyBriefDialogProps {
 
 /**
  * The daily brief (built at 7 AM: weather, today's calendar, local, national and world news, what's trending on X), with
- * Play on a picked speaker (remembered per device: the brief's recording, with Pause /
- * Resume and Stop while it plays) and Refresh to build it again; a Study tab with today's scripture
+ * Play on a picked speaker or speaker group (remembered per device; a grouped speaker is picked as its
+ * group, which is where it would be heard; Speakers groups or splits them first): the brief's
+ * recording, shown as the music player shows what's playing, with Speakers, Pause / Resume and Stop and Refresh to build it again; a Study tab with today's scripture
  * and this week's Come, Follow Me lesson (`StudyView`). A household member signed in also gets a
  * Daily Affirmation tab: their own latest one (`useDailyAffirmation()`).
  */
@@ -457,14 +566,16 @@ export const DailyBriefDialog: React.FC<DailyBriefDialogProps> = ({ isOpen, onCl
 	const speakers = useHassSelector((hass) => (isOpen && hass ? discoverIntercomSpeakers(hass.states, hass) : []), {
 		watch: ['media_player'],
 	});
+	// Each speaker on its own and each group as one, as they're grouped now
+	const targets = intercomTargets(speakers.filter((s) => s.available));
 	const briefAudio = useRecordingPlayback(
 		audio && briefAudioFile(audio.url),
 		audio?.duration,
 		PLAY_SCRIPT,
-		speakers,
+		targets,
 		isOpen,
 	);
-	const scriptureAudio = useRecordingPlayback(SCRIPTURE_AUDIO_FILE, undefined, SCRIPTURE_PLAY_SCRIPT, speakers, isOpen);
+	const scriptureAudio = useRecordingPlayback(SCRIPTURE_AUDIO_FILE, undefined, SCRIPTURE_PLAY_SCRIPT, targets, isOpen);
 	const [speaker, setSpeaker] = useState(readSpeaker);
 	const [now, setNow] = useState(() => new Date());
 	const affirmation = useDailyAffirmation();
@@ -480,14 +591,22 @@ export const DailyBriefDialog: React.FC<DailyBriefDialogProps> = ({ isOpen, onCl
 		}
 	}, [isOpen, openTab]);
 
-	const available = speakers.filter((s) => s.available);
-	// The remembered speaker while it's around, else the first one that is
-	const target = available.find((s) => s.entityId === speaker) ?? available[0];
+	// The remembered speaker's group (or the speaker) while it's around, else the first
+	const target = briefTarget(targets, speaker);
 
-	const pickSpeaker = (entityId: string) => {
-		setSpeaker(entityId);
-		writeStored(SPEAKER_KEY, entityId);
+	const pickTarget = (picked: IntercomTarget) => {
+		setSpeaker(picked.id);
+		writeStored(SPEAKER_KEY, picked.id);
 	};
+
+	/** Whether Play may go ahead: a speaker playing its TV's sound asks first. */
+	const confirmTargets = async (picked: IntercomTarget) => {
+		const tv = picked.members.find((m) => m.tvAudio);
+		return !tv || (await confirmTvTakeover(tv.name));
+	};
+	// A group by its leader (its first speaker): the recording goes on the leader's queue, which the
+	// whole group plays; one call per group, so a group never starts it twice
+	const targetSpeakers = (picked: IntercomTarget) => [picked.id];
 
 	// Both scripts run for a while; their buttons stay busy until each reports it's running, then
 	// while it runs
@@ -503,11 +622,10 @@ export const DailyBriefDialog: React.FC<DailyBriefDialogProps> = ({ isOpen, onCl
 		});
 
 	const play = async () => {
-		if (!target) return;
-		if (target.tvAudio && !(await confirmTvTakeover(target.name))) return;
-		const id = target.entityId;
+		if (!target || !(await confirmTargets(target))) return;
+		const id = target.id;
 		briefAudio.begin(id);
-		const started = await start('play', PLAY_SCRIPT, { target_speakers: [id] });
+		const started = await start('play', PLAY_SCRIPT, { target_speakers: targetSpeakers(target) });
 		if (!started) {
 			briefAudio.cancel(id);
 			toast.error("Couldn't play the brief", { description: target.name });
@@ -520,41 +638,18 @@ export const DailyBriefDialog: React.FC<DailyBriefDialogProps> = ({ isOpen, onCl
 	};
 
 	const playScripture = async () => {
-		if (!target) return;
-		if (target.tvAudio && !(await confirmTvTakeover(target.name))) return;
-		const id = target.entityId;
+		if (!target || !(await confirmTargets(target))) return;
+		const id = target.id;
 		scriptureAudio.begin(id);
-		const started = await start('scripture', SCRIPTURE_PLAY_SCRIPT, { target_speakers: [id] });
+		const started = await start('scripture', SCRIPTURE_PLAY_SCRIPT, { target_speakers: targetSpeakers(target) });
 		if (!started) {
 			scriptureAudio.cancel(id);
 			toast.error("Couldn't play today's scripture", { description: target.name });
 		}
 	};
 
-	// The speakers both tabs play on (one pick, remembered per device), labeled at their left (above
-	// them on a phone)
-	const playOn = (
-		<div className="flex min-w-0 grow basis-64 items-center gap-3 max-sm:basis-full max-sm:flex-col max-sm:items-stretch max-sm:gap-2">
-			<span className="shrink-0 font-semibold text-muted-foreground text-xs uppercase tracking-wide">Play on</span>
-			<ChipRow role="group" aria-label="Play on" className="min-w-0 flex-1">
-				{available.map((s) => {
-					const isOn = s.entityId === target?.entityId;
-					return (
-						<button
-							key={s.entityId}
-							type="button"
-							aria-pressed={isOn}
-							data-state={isOn ? 'on' : 'off'}
-							onClick={() => pickSpeaker(s.entityId)}
-							className={toggleVariants({ variant: 'chip', size: 'xl' })}
-						>
-							{s.name}
-						</button>
-					);
-				})}
-			</ChipRow>
-		</div>
-	);
+	// Where both tabs play (one pick, remembered per device)
+	const playOn = <PlayOn targets={targets} picked={target} onPick={pickTarget} />;
 
 	const refreshing = generating || busy.isBusy('refresh');
 	const current = brief && isBriefCurrent(brief, now);
@@ -624,7 +719,7 @@ export const DailyBriefDialog: React.FC<DailyBriefDialogProps> = ({ isOpen, onCl
 									playback={p}
 									starting={scriptureAudio.isStarting(p.entityId)}
 									onStop={() => scriptureAudio.stop(p)}
-									what="scripture"
+									kind={SCRIPTURE_RECORDING}
 								/>
 							))}
 						/>
@@ -670,7 +765,7 @@ export const DailyBriefDialog: React.FC<DailyBriefDialogProps> = ({ isOpen, onCl
 								playback={p}
 								starting={briefAudio.isStarting(p.entityId)}
 								onStop={() => briefAudio.stop(p)}
-								what="brief"
+								kind={BRIEF_RECORDING}
 							/>
 						))}
 
