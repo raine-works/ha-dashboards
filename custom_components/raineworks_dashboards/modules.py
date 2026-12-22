@@ -202,6 +202,7 @@ def parse_house_config(raw: Any) -> dict[str, Any]:
                 }
             ),
             "birthdayCalendar": _entity_of(config.get("birthday_calendar"), "calendar"),
+            "musicSpeakers": _entities(config.get("music_speakers"), "media_player"),
             "messageSpeakers": _entities(
                 config.get("message_speakers"), "media_player"
             ),
@@ -245,6 +246,9 @@ def check_house_settings(raw: Any) -> dict[str, list[str]]:
         and count(raw.get("live_inputs")) > 0,
         "tts": "engine" in tts or "voice" in tts,
         "birthday_calendar": "birthdayCalendar" in house,
+        "music_speakers": len(house.get("musicSpeakers", []))
+        == count(raw.get("music_speakers"))
+        and count(raw.get("music_speakers")) > 0,
         "message_speakers": len(house.get("messageSpeakers", []))
         == count(raw.get("message_speakers"))
         and count(raw.get("message_speakers")) > 0,

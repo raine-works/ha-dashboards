@@ -808,6 +808,7 @@
 					"fallback": "tts.google"
 				},
 				"birthday_calendar": "calendar.birthdays",
+				"music_speakers": ["media_player.den", "media_player.kitchen"],
 				"message_speakers": ["media_player.kitchen", " media_player.den "],
 				"message_tvs": ["media_player.den_tv"],
 				"bedtime_routines": {
@@ -862,6 +863,7 @@
 					"fallback": "tts.google"
 				},
 				"birthdayCalendar": "calendar.birthdays",
+				"musicSpeakers": ["media_player.den", "media_player.kitchen"],
 				"messageSpeakers": ["media_player.kitchen", "media_player.den"],
 				"messageTvs": ["media_player.den_tv"],
 				"bedtimeRoutines": {
@@ -888,6 +890,7 @@
 					"guest_wifi_qr",
 					"tts",
 					"birthday_calendar",
+					"music_speakers",
 					"message_speakers",
 					"message_tvs"
 				],
@@ -906,6 +909,7 @@
 				"tts": { "streaming": "yes", "engine": "tts." },
 				"bedtime_routines": ["switch.den_bedtime"],
 				"modules": ["holidays"],
+				"music_speakers": ["media_player.kitchen", "switch.den"],
 				"message_speakers": ["media_player.kitchen", "light.kitchen"],
 				"message_tvs": "media_player.den_tv",
 				"unknown_setting": true,
@@ -916,6 +920,7 @@
 				"laundry": {},
 				"liveInputs": [],
 				"tts": { "streaming": false },
+				"musicSpeakers": ["media_player.kitchen"],
 				"messageSpeakers": ["media_player.kitchen"],
 				"bedtimeRoutines": {},
 				"modules": {}
@@ -932,6 +937,7 @@
 					"tts",
 					"bedtime_routines",
 					"modules",
+					"music_speakers",
 					"message_speakers",
 					"message_tvs",
 					"unknown_setting"

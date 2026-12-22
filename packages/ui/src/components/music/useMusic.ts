@@ -24,6 +24,7 @@ import {
 	type MediaType,
 	type MusicPlayer,
 	nextRepeat,
+	orderMusicPlayers,
 	type PlaybackState,
 	type ResumePoint,
 	resolveLiveInput,
@@ -144,19 +145,24 @@ export function useLiveInputs(): LiveInput[] {
 	);
 }
 
-/** Music Assistant speakers (browser players and hidden entities left out), kept live. */
+/** The speakers the house picked for music, else every Music Assistant speaker (browser players and hidden entities left out), kept live. */
 export function useMusicPlayers(): MusicPlayer[] {
 	const inputs = useLiveInputs();
+	const { musicSpeakers } = useHouseConfig();
 	// The same array (and no re-render) until a player changes
 	const entities = useHassSelector(
-		(hass) => (hass ? Object.values(hass.states).filter((s) => isMusicPlayer(s, hass)) : []),
+		(hass) => (hass ? Object.values(hass.states).filter((s) => isMusicPlayer(s, hass, musicSpeakers)) : []),
 		// Home Assistant replaces an entity's state object when it changes, so the same objects mean
 		// nothing changed (cheaper than comparing every attribute several times a second)
 		{ watch: ['media_player'], isEqual: sameItems },
 	);
 	return useMemo(
-		() => entities.map((entity) => toMusicPlayer(entity, inputs)).sort((a, b) => a.name.localeCompare(b.name)),
-		[entities, inputs],
+		() =>
+			orderMusicPlayers(
+				entities.map((entity) => toMusicPlayer(entity, inputs)),
+				musicSpeakers,
+			),
+		[entities, inputs, musicSpeakers],
 	);
 }
 
@@ -164,11 +170,15 @@ export function useMusicPlayers(): MusicPlayer[] {
  * Whether anything is playing, or paused within the hour (what the now-playing controls show): a
  * boolean, so its users re-render when it flips, not with every speaker update.
  */
-export const useMusicActive = (): boolean =>
-	useHassSelector(
-		(hass) => !!hass && Object.values(hass.states).some((s) => isMusicPlayer(s, hass) && isActive(toMusicPlayer(s))),
+export function useMusicActive(): boolean {
+	const { musicSpeakers } = useHouseConfig();
+	return useHassSelector(
+		(hass) =>
+			!!hass &&
+			Object.values(hass.states).some((s) => isMusicPlayer(s, hass, musicSpeakers) && isActive(toMusicPlayer(s))),
 		{ watch: ['media_player'] },
 	);
+}
 
 const isActive = (player: MusicPlayer) => !player.leader && isNowPlaying(player);
 

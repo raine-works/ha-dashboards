@@ -124,6 +124,7 @@ one file between your dashboards with `house: !include ../house.yaml`.
 ```yaml
 house:
   announce_speaker: media_player.kitchen      # the timers, the daily brief's first pick
+  music_speakers: [media_player.kitchen]      # the music player's speakers, in this order (else the labeled ones, or every one)
   message_speakers: [media_player.kitchen]    # the Messages dialog's speakers (else every one that announces)
   message_tvs: [media_player.den_tv]          # the Messages dialog's TVs (else every Raineworks TV)
   weather: weather.home                       # else the first weather entity

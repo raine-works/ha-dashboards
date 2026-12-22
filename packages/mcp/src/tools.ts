@@ -86,6 +86,7 @@ export function checkHouseSettings(parsed: unknown): { understood: string[]; ign
 		live_inputs: house.liveInputs.length === count(raw.live_inputs) && count(raw.live_inputs) > 0,
 		tts: !!(house.tts.engine || house.tts.voice),
 		birthday_calendar: !!house.birthdayCalendar,
+		music_speakers: (house.musicSpeakers?.length ?? 0) === count(raw.music_speakers) && count(raw.music_speakers) > 0,
 		message_speakers:
 			(house.messageSpeakers?.length ?? 0) === count(raw.message_speakers) && count(raw.message_speakers) > 0,
 		message_tvs: (house.messageTvs?.length ?? 0) === count(raw.message_tvs) && count(raw.message_tvs) > 0,
