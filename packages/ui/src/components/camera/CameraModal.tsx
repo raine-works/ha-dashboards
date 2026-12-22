@@ -8,7 +8,7 @@ import { Check, Eye, EyeOff, History, Loader2, MessageSquareText, Pencil, Plus, 
 import type React from 'preact/compat';
 import { lazy, Suspense, useEffect, useState } from 'preact/compat';
 import { useHassApi, useHassSelector } from '../../context/HassContext';
-import { type CameraWidget, cameraViewKey, freeSpot, MAX_WIDGETS } from '../../lib/camera-widgets';
+import { type CameraWidget, cameraViewKey, MAX_WIDGETS, newWidget } from '../../lib/camera-widgets';
 import { CAMERAS_WATCH, type CameraDevice, discoverCameras, findCamera, talkbackPresets } from '../../lib/cameras';
 import { HOLIDAY_MESSAGES } from '../../lib/holidayMessages';
 import { serviceErrorMessage } from '../../lib/service-calls';
@@ -49,6 +49,7 @@ import { DETECTION_ICONS, WebRtcCamera } from './WebRtcCamera';
 // Loaded with the first camera that has widgets on it
 const CameraWidgetLayer = lazy(() => import('./CameraWidgets').then((m) => ({ default: m.CameraWidgetLayer })));
 // Only administrators open these: loaded as they start editing
+const CameraWidgetRow = lazy(() => import('./CameraWidgets').then((m) => ({ default: m.CameraWidgetRow })));
 const AddWidgetDialog = lazy(() => import('./CameraWidgetDialogs').then((m) => ({ default: m.AddWidgetDialog })));
 const EditWidgetDialog = lazy(() => import('./CameraWidgetDialogs').then((m) => ({ default: m.EditWidgetDialog })));
 
@@ -277,6 +278,12 @@ export const CameraModal: React.FC<CameraModalProps> = ({
 
 	const view = cameraViewKey(mainEntity);
 	const viewWidgets = widgets.views[view] ?? [];
+	const onPicture = viewWidgets.filter((w) => !w.under);
+	const underPicture = viewWidgets.filter((w) => w.under);
+	const openWidgetCamera = (entityId: string) => {
+		const found = findCamera(cameras, entityId);
+		if (found) showCamera(found.camera.id, found.packageLens);
+	};
 	const canEditWidgets = isAdmin && widgets.supported;
 	// Another camera, or full screen (where the picker couldn't show), ends the editing
 	const editingWidgets = canEditWidgets && editingView === view && !liveFull.fullscreen;
@@ -291,7 +298,7 @@ export const CameraModal: React.FC<CameraModalProps> = ({
 		);
 	const addWidget = (entityId: string) => {
 		setAddingWidget(false);
-		widgets.save(view, [...viewWidgets, { id: newWidgetId(), entity_id: entityId, ...freeSpot(viewWidgets) }]);
+		widgets.save(view, [...viewWidgets, newWidget(newWidgetId(), entityId, viewWidgets)]);
 	};
 
 	const handleSendTts = (message: string, typed = false) => {
@@ -387,120 +394,140 @@ export const CameraModal: React.FC<CameraModalProps> = ({
 						</TabsContent>
 
 						<TabsContent value="live" className="flex min-h-0 flex-col gap-4 max-md:gap-3">
-							{/* Main Video Area with Interactive Picture-in-Picture: what goes full screen */}
+							{/* What goes full screen: the video, then the widgets kept under it */}
 							<div
 								ref={setLiveView}
-								data-slot="camera-view"
 								className={cn(
-									'relative min-h-0 w-full flex-1 max-md:min-h-56',
+									'flex min-h-0 flex-1 flex-col gap-3',
 									liveFull.fullscreen && 'bg-black',
 									// Filling the window where the browser's full screen isn't available (below the toolbar)
 									liveFull.windowFull && 'fixed inset-x-0 top-(--panel-top) bottom-0 z-55 flex-none',
 								)}
 							>
-								<WebRtcCamera
-									key={mainEntity}
-									cameraEntity={mainEntity}
-									name={activeCam.label}
-									aspectRatio="auto"
-									// The whole frame, whatever shape the dialog leaves it (the doorbell is 4:3, others 16:9)
-									fit="contain"
-									zoomable
-									showControls={true}
-									showBadges={true}
-									onFullscreen={liveFull.toggle}
-									fullscreen={liveFull.fullscreen}
-									className={cn(liveFull.fullscreen && 'rounded-none border-0')}
-									overlay={(scale) =>
-										viewWidgets.length > 0 &&
-										(showWidgets || editingWidgets) && (
-											<ErrorBoundary name="Camera widgets" variant="inline">
-												<Suspense fallback={null}>
-													<CameraWidgetLayer
-														widgets={viewWidgets}
-														cameras={cameras}
-														scale={scale}
-														large={liveFull.fullscreen}
-														editing={editingWidgets}
-														onOpenCamera={(entityId) => {
-															const found = findCamera(cameras, entityId);
-															if (found) showCamera(found.camera.id, found.packageLens);
-														}}
-														onMove={(widget, spot) => changeWidget(widget, spot)}
-														onEdit={(widget) => setEditedWidget(widget.id)}
-													/>
-												</Suspense>
-											</ErrorBoundary>
-										)
-									}
-									controlsClassName={pipEntity ? 'max-md:max-w-[calc(100%-8.5rem)]' : undefined}
-									controls={
-										editingWidgets ? (
-											<>
-												<Button
-													variant="secondary"
-													size="lg"
-													onClick={() => setAddingWidget(true)}
-													disabled={viewWidgets.length >= MAX_WIDGETS}
-												>
-													<Plus />
-													Add
-												</Button>
-												<Button size="lg" onClick={() => setEditingView(null)}>
-													<Check />
-													Done
-												</Button>
-											</>
-										) : (
-											(viewWidgets.length > 0 || (canEditWidgets && !liveFull.fullscreen)) && (
-												<>
-													{viewWidgets.length > 0 && (
-														<Button
-															variant="secondary"
-															size={liveFull.fullscreen ? 'icon-2xl' : 'icon-lg'}
-															onClick={toggleWidgets}
-															aria-pressed={showWidgets}
-															title={showWidgets ? 'Hide widgets' : 'Show widgets'}
-															aria-label="Widgets on the picture"
-														>
-															{showWidgets ? <Eye /> : <EyeOff />}
-														</Button>
-													)}
-													{canEditWidgets && !liveFull.fullscreen && (
-														<Button
-															variant="secondary"
-															size="icon-lg"
-															onClick={() => setEditingView(view)}
-															title="Edit widgets"
-															aria-label="Edit widgets"
-														>
-															<Pencil />
-														</Button>
-													)}
-												</>
+								{/* Main Video Area with Interactive Picture-in-Picture */}
+								<div data-slot="camera-view" className="relative min-h-0 w-full flex-1 max-md:min-h-56">
+									<WebRtcCamera
+										key={mainEntity}
+										cameraEntity={mainEntity}
+										name={activeCam.label}
+										aspectRatio="auto"
+										// The whole frame, whatever shape the dialog leaves it (the doorbell is 4:3, others 16:9)
+										fit="contain"
+										zoomable
+										showControls={true}
+										showBadges={true}
+										onFullscreen={liveFull.toggle}
+										fullscreen={liveFull.fullscreen}
+										className={cn(liveFull.fullscreen && 'rounded-none border-0')}
+										overlay={(scale) =>
+											onPicture.length > 0 &&
+											(showWidgets || editingWidgets) && (
+												<ErrorBoundary name="Camera widgets" variant="inline">
+													<Suspense fallback={null}>
+														<CameraWidgetLayer
+															widgets={onPicture}
+															cameras={cameras}
+															scale={scale}
+															large={liveFull.fullscreen}
+															editing={editingWidgets}
+															onOpenCamera={openWidgetCamera}
+															onMove={(widget, spot) => changeWidget(widget, spot)}
+															onEdit={(widget) => setEditedWidget(widget.id)}
+														/>
+													</Suspense>
+												</ErrorBoundary>
 											)
-										)
-									}
-								/>
+										}
+										controlsClassName={pipEntity ? 'max-md:max-w-[calc(100%-8.5rem)]' : undefined}
+										controls={
+											editingWidgets ? (
+												<>
+													<Button
+														variant="secondary"
+														size="lg"
+														onClick={() => setAddingWidget(true)}
+														disabled={viewWidgets.length >= MAX_WIDGETS}
+													>
+														<Plus />
+														Add
+													</Button>
+													<Button size="lg" onClick={() => setEditingView(null)}>
+														<Check />
+														Done
+													</Button>
+												</>
+											) : (
+												(viewWidgets.length > 0 || (canEditWidgets && !liveFull.fullscreen)) && (
+													<>
+														{viewWidgets.length > 0 && (
+															<Button
+																variant="secondary"
+																size={liveFull.fullscreen ? 'icon-2xl' : 'icon-lg'}
+																onClick={toggleWidgets}
+																aria-pressed={showWidgets}
+																title={showWidgets ? 'Hide widgets' : 'Show widgets'}
+																aria-label="Widgets"
+															>
+																{showWidgets ? <Eye /> : <EyeOff />}
+															</Button>
+														)}
+														{canEditWidgets && !liveFull.fullscreen && (
+															<Button
+																variant="secondary"
+																size="icon-lg"
+																onClick={() => setEditingView(view)}
+																title="Edit widgets"
+																aria-label="Edit widgets"
+															>
+																<Pencil />
+															</Button>
+														)}
+													</>
+												)
+											)
+										}
+									/>
 
-								{pipEntity && (
-									<button
-										type="button"
-										data-over-picture
-										onClick={() => setIsPipSwapped(!isPipSwapped)}
-										aria-label="Swap main and picture-in-picture camera feed"
-										title="Tap to swap main and PIP camera"
-										className="absolute bottom-2 left-2 z-20 h-20 w-28 cursor-pointer overflow-hidden rounded-lg border-2 bg-black md:bottom-4 md:left-4 md:h-40 md:w-60"
-									>
-										<WebRtcCamera
-											key={pipEntity}
-											cameraEntity={pipEntity}
-											aspectRatio="auto"
-											className="pointer-events-none rounded-none border-0"
-											showControls={false}
-											showBadges={false}
-										/>
-									</button>
+									{pipEntity && (
+										<button
+											type="button"
+											data-over-picture
+											onClick={() => setIsPipSwapped(!isPipSwapped)}
+											aria-label="Swap main and picture-in-picture camera feed"
+											title="Tap to swap main and PIP camera"
+											className="absolute bottom-2 left-2 z-20 h-20 w-28 cursor-pointer overflow-hidden rounded-lg border-2 bg-black md:bottom-4 md:left-4 md:h-40 md:w-60"
+										>
+											<WebRtcCamera
+												key={pipEntity}
+												cameraEntity={pipEntity}
+												aspectRatio="auto"
+												className="pointer-events-none rounded-none border-0"
+												showControls={false}
+												showBadges={false}
+											/>
+										</button>
+									)}
+								</div>
+
+								{underPicture.length > 0 && (showWidgets || editingWidgets) && (
+									<ErrorBoundary name="Camera widgets" variant="inline">
+										<Suspense fallback={null}>
+											<div
+												className={cn(
+													'flex min-w-0 flex-col empty:hidden',
+													liveFull.fullscreen && 'px-4 pb-[max(--spacing(3),env(safe-area-inset-bottom))]',
+												)}
+											>
+												<CameraWidgetRow
+													widgets={underPicture}
+													cameras={cameras}
+													editing={editingWidgets}
+													onOpenCamera={openWidgetCamera}
+													onEdit={(widget) => setEditedWidget(widget.id)}
+												/>
+											</div>
+										</Suspense>
+									</ErrorBoundary>
 								)}
 							</div>
 
@@ -571,8 +598,8 @@ export const CameraModal: React.FC<CameraModalProps> = ({
 						<EditWidgetDialog
 							widget={(editingWidgets && viewWidgets.find((w) => w.id === editedWidget)) || null}
 							cameras={cameras}
-							onRename={(widget, name) => {
-								changeWidget(widget, { name });
+							onSave={(widget, change) => {
+								changeWidget(widget, change);
 								setEditedWidget(null);
 							}}
 							onRemove={(widget) => {

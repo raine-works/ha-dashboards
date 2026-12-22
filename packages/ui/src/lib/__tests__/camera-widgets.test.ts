@@ -6,6 +6,7 @@ import {
 	findChoices,
 	freeSpot,
 	keepOnPicture,
+	newWidget,
 	parseCameraWidgets,
 	spotAt,
 	widgetChoices,
@@ -49,6 +50,25 @@ const widget = (entity_id: string, extra: Partial<CameraWidget> = {}): CameraWid
 	...extra,
 });
 
+describe('newWidget', () => {
+	it('starts a scene under the picture and anything else on it', () => {
+		expect(newWidget('a', 'scene.evening', [])).toEqual({
+			id: 'a',
+			entity_id: 'scene.evening',
+			x: 0.5,
+			y: 0.5,
+			under: true,
+		});
+		expect(newWidget('a', 'switch.den_movie_stateful_scene', []).under).toBe(true);
+		expect(newWidget('a', 'light.porch', [])).toEqual({ id: 'a', entity_id: 'light.porch', x: 0.5, y: 0.5 });
+	});
+
+	it('leaves room for the widgets on the picture, not for those under it', () => {
+		expect(newWidget('a', 'light.porch', [widget('lock.front_door')]).x).not.toBe(0.5);
+		expect(newWidget('a', 'light.porch', [widget('scene.evening', { under: true })]).x).toBe(0.5);
+	});
+});
+
 describe('cameraViewKey', () => {
 	it("is the same for a camera's every channel, and the package lens's own", () => {
 		expect(cameraViewKey('camera.front_door_high_resolution_channel')).toBe('front_door');
@@ -61,12 +81,21 @@ describe('cameraViewKey', () => {
 describe('parseCameraWidgets', () => {
 	it('keeps widgets and leaves out anything else', () => {
 		const lamp = widget('light.porch', { name: 'Porch' });
+		const scene = widget('scene.evening', { under: true });
 		expect(
 			parseCameraWidgets({
-				garden: [lamp, null, { id: 'x' }, widget('climate.hall'), widget('light.porch', { x: Number.NaN })],
+				garden: [
+					lamp,
+					scene,
+					{ ...lamp, under: 'yes' },
+					null,
+					{ id: 'x' },
+					widget('climate.hall'),
+					widget('light.porch', { x: Number.NaN }),
+				],
 				broken: 'no',
 			}),
-		).toEqual({ garden: [lamp] });
+		).toEqual({ garden: [lamp, scene, lamp] });
 		expect(parseCameraWidgets(undefined)).toEqual({});
 	});
 });

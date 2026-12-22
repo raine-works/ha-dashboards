@@ -68,6 +68,21 @@ async def test_everyone_is_sent_what_an_administrator_places(
     }
 
 
+async def test_a_widget_can_be_kept_under_the_picture(
+    hass: HomeAssistant, setup, hass_ws_client: WebSocketGenerator
+) -> None:
+    await setup()
+    admin = await hass_ws_client(hass)
+    under = {**LAMP, "under": True}
+    saved = await _call(admin, type=SAVE, view="front_door", widgets=[under])
+    assert saved["success"]
+    assert await _subscribe(admin) == {"front_door": [under]}
+    refused = await _call(
+        admin, type=SAVE, view="front_door", widgets=[{**LAMP, "under": "yes"}]
+    )
+    assert refused["error"]["code"] == "invalid_format"
+
+
 async def test_only_an_administrator_places_them(
     hass: HomeAssistant,
     setup,
