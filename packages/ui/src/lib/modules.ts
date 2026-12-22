@@ -24,6 +24,7 @@ import { discoverPeople } from './people';
 import { discoverPets } from './pets';
 import { discoverPrinters } from './printer';
 import { findAlarmPanel } from './security';
+import { discoverTimerLists } from './timers';
 import { discoverTvs } from './tv';
 import { discoverVacuums } from './vacuums';
 
@@ -36,6 +37,7 @@ export type ModuleId =
 	| 'cameras'
 	| 'climate'
 	| 'thermostat_presets'
+	| 'timers'
 	| 'covers'
 	| 'fans'
 	| 'diffusers'
@@ -176,6 +178,14 @@ export const MODULES: readonly DashboardModule[] = [
 			"The integration's Thermostat presets option (or your own input_select.thermostat_preset, with an automation)",
 		watch: ['select', 'input_select'],
 		detect: ({ hass }) => !!discoverThermostatPreset(hass),
+	},
+	{
+		id: 'timers',
+		name: 'Timers',
+		description: "The house's timers and each voice satellite's, on a wall panel with `timer: true`",
+		needs: "timer_list.* entities: the integration's own House timers, and voice satellites'",
+		watch: ['timer_list'],
+		detect: ({ hass }) => discoverTimerLists(hass).length > 0,
 	},
 	{
 		id: 'covers',

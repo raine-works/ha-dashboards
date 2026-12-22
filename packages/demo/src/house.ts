@@ -7,6 +7,7 @@
  */
 
 import type { HassArea, HassDeviceRegistryEntry, HassEntity, HassEntityRegistryEntry, HassFloor } from '@app/ui/types';
+import { TIMER_LIST } from './timers';
 
 const NOW = new Date().toISOString();
 
@@ -117,6 +118,8 @@ const ENTITIES: Array<[HassEntity, string | null, string[]?]> = [
 		}),
 		null,
 	],
+	// The integration's timer list (timers.ts keeps its timers)
+	[entity(TIMER_LIST, '0', { friendly_name: 'House timers', supported_features: 63, announce_speaker: null }), null],
 	[entity('lock.front_door', 'locked', { friendly_name: 'Front Door' }), 'entry'],
 	[entity('binary_sensor.front_door_contact', 'off', { friendly_name: 'Front Door', device_class: 'door' }), 'entry'],
 	[
@@ -231,10 +234,10 @@ export const DEMO_ENTITIES: Record<string, HassEntityRegistryEntry> = Object.fro
 			device_id: null,
 			labels: labels ?? [],
 			hidden: false,
-			// The preset is the integration's own; the dashboards find it by that
+			// The preset and the timers are the integration's own; the dashboards find them by that
 			...(state.entity_id === PRESET_SELECT
 				? { platform: 'raineworks_dashboards', translation_key: 'thermostat_preset' }
-				: { platform: 'demo' }),
+				: { platform: state.entity_id === TIMER_LIST ? 'raineworks_dashboards' : 'demo' }),
 		},
 	]),
 );

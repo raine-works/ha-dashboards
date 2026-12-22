@@ -22,7 +22,7 @@ What the dashboards can't find on their own. A dashboard card's own `house` opti
 
 | Option | Key | What it does |
 | :--- | :--- | :--- |
-| Announcing speaker | `announce_speaker` | Where the wall panel timer announces, and the Daily dialog's first speaker. |
+| Announcing speaker | `announce_speaker` | Where the house's timers announce that they're done, and the Daily dialog's first speaker. |
 | Weather | `weather` | Else the first weather entity. |
 | Thermostats | `thermostats` | The climate card's thermostats, in this order; else every thermostat. |
 | Voice (text-to-speech) | `tts_engine` | The house's voice for the intercom's typed messages and camera talkback; else the first text-to-speech entity. |

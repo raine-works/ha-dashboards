@@ -17,6 +17,7 @@ import {
 	speechText,
 	toPcm16,
 } from '../../lib/assist';
+import { timersDevice } from '../../lib/timers';
 import { isStreamingTts } from '../../lib/tts';
 import { downsampleBuffer, encodeWavDataUri } from '../../lib/wav';
 import type { HomeAssistant } from '../../types/homeassistant';
@@ -175,6 +176,8 @@ export async function askAssist(hass: HomeAssistant, text: string, conversationI
 			end_stage: 'intent',
 			input: { text: message },
 			...(conversationId ? { conversation_id: conversationId } : {}),
+			// So a timer it's asked for starts on the house's list, which the panels show
+			device_id: timersDevice(hass),
 			timeout: RUN_TIMEOUT_MS / 1000,
 		});
 		// Home Assistant may have ended the subscription with the run; unsubscribing then just fails
@@ -567,6 +570,8 @@ export async function startAssist(hass: HomeAssistant, conversationId?: string):
 			end_stage: voice ? 'intent' : 'tts',
 			input: { sample_rate: ASSIST_SAMPLE_RATE },
 			...(conversationId ? { conversation_id: conversationId } : {}),
+			// So a timer it's asked for starts on the house's list, which the panels show
+			device_id: timersDevice(hass),
 			timeout: RUN_TIMEOUT_MS / 1000,
 		});
 		// Home Assistant may have ended the subscription with the run; unsubscribing then just fails

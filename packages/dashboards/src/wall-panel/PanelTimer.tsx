@@ -1,6 +1,7 @@
 /**
- * The wall panel's kitchen timer: a header button with the live countdown, its dialog, and the
- * announcement when it's done (on the house's announcing speaker, else the panel's own chime).
+ * The wall panel's timers: a header button counting down the next one, and the dialog with all of
+ * them. They're Home Assistant's own (its timer lists), so every panel shows the same ones, with the
+ * voice satellites' beside them, and they run on while a panel sleeps or reloads.
  */
 
 import {
@@ -10,219 +11,282 @@ import {
 	DialogDescription,
 	DialogHeader,
 	DialogTitle,
+	Input,
 	NumberFlowClock,
 	Progress,
-	toast,
 } from '@app/ui/components';
 import { useHassApi } from '@app/ui/hass';
-import { houseConfig } from '@app/ui/lib/house-config';
-import { broadcastText } from '@app/ui/lib/intercom';
-import { readStored, writeStored } from '@app/ui/lib/storage';
-import { Pause, Play, RotateCcw, Timer } from 'lucide-react';
-import type React from 'preact/compat';
-import { useEffect, useRef, useState } from 'preact/compat';
+import { useBusy } from '@app/ui/hooks/useBusy';
+import { useNow } from '@app/ui/hooks/useNow';
+import { formatClock } from '@app/ui/lib/time';
 import {
-	addMinutes,
-	formatClock,
-	hasFinished,
-	IDLE_TIMER,
-	isRunning,
-	restoreTimer,
-	secondsLeft,
-	storeTimer,
-	type TimerState,
-	timerDoneMessage,
-	togglePause,
-} from './timer';
+	type HouseTimer,
+	isTimerOpen,
+	listCan,
+	parseTimerMinutes,
+	type TimerList,
+	timerSecondsLeft,
+	timersToShow,
+	timerTitle,
+} from '@app/ui/lib/timers';
+import { useModule } from '@app/ui/modules';
+import { Check, Pause, Play, Plus, RotateCcw, Timer, X } from 'lucide-react';
+import type React from 'preact/compat';
+import { useState } from 'preact/compat';
+import { useTimers } from './useTimers';
 
 const PRESET_MINUTES = [1, 3, 5, 10, 15];
-const ANNOUNCE_VOLUME = 80;
-/** The running or paused timer on this device, so a reload (a deploy, the nightly one) keeps it. */
-// Named when it was the kitchen panel's own (kept, so a timer running across this change survives)
-const STORAGE_KEY = 'ha-dashboards:kitchen-timer';
+/** Often enough that a second never shows late. */
+const TICK_MS = 250;
 
-const readStoredTimer = () => restoreTimer(readStored(STORAGE_KEY), Date.now());
-
-function writeStoredTimer(state: TimerState) {
-	// Storage off: the timer still runs, just not across a reload
-	writeStored(STORAGE_KEY, storeTimer(state));
+/** Whole seconds left, ticking while it runs. */
+function useSecondsLeft(timer: HouseTimer): number {
+	return timerSecondsLeft(timer, useNow(timer.status === 'active', TICK_MS));
 }
 
-function playChime(contextRef: { current: AudioContext | null }) {
-	try {
-		const AudioCtx = window.AudioContext || window.webkitAudioContext;
-		if (!AudioCtx) return;
-		contextRef.current ??= new AudioCtx();
-		const ctx = contextRef.current;
-		if (ctx.state === 'suspended') ctx.resume();
+/** The time left in the header, in plain digits: a roll every second would be constant motion at the edge of the eye. */
+const HeaderClock: React.FC<{ timer: HouseTimer }> = ({ timer }) => (
+	<span className="font-mono tabular-nums">{formatClock(useSecondsLeft(timer))}</span>
+);
 
-		const osc = ctx.createOscillator();
-		const gain = ctx.createGain();
-		osc.type = 'sine';
-		osc.frequency.setValueAtTime(880, ctx.currentTime);
-		osc.frequency.exponentialRampToValueAtTime(440, ctx.currentTime + 0.8);
-		gain.gain.setValueAtTime(0.3, ctx.currentTime);
-		gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.8);
-		osc.connect(gain);
-		gain.connect(ctx.destination);
-		osc.start();
-		osc.stop(ctx.currentTime + 0.8);
-	} catch (err) {
-		console.warn('Audio chime unsupported or blocked', err);
-	}
-}
+/** A timer's clock, its digits rolling down, over how much of it is left. */
+const TimerClock: React.FC<{ timer: HouseTimer }> = ({ timer }) => {
+	const seconds = useSecondsLeft(timer);
+	return (
+		<>
+			<NumberFlowClock
+				seconds={seconds}
+				trend={timer.status === 'active' ? -1 : undefined}
+				className={`font-mono font-semibold text-3xl ${timer.status === 'paused' ? 'text-muted-foreground' : ''}`}
+			/>
+			<Progress className="col-span-2" value={timer.totalSeconds > 0 ? (seconds * 100) / timer.totalSeconds : 0} />
+		</>
+	);
+};
 
-/** The panel timer as the header and its dialog see it (`usePanelTimer`). */
-export interface PanelTimerControls {
-	/** Whole seconds left. */
-	seconds: number;
-	/** Counting down (not paused). */
-	running: boolean;
-	/** A countdown exists (running or paused). */
-	active: boolean;
-	/** Percent of the total still left, for the progress bar. */
-	progress: number;
-	/** Add minutes and (re)start it. */
-	add: (minutes: number) => void;
-	/** Pause or resume. */
-	toggle: () => void;
-	/** Clear it. */
-	reset: () => void;
-}
+/** One timer: what it's called, its clock, and what can be done with it. */
+const TimerRow: React.FC<{ timer: HouseTimer; list: TimerList | undefined; onAgain?: () => Promise<unknown> }> = ({
+	timer,
+	list,
+	onAgain,
+}) => {
+	const { callService } = useHassApi();
+	const busy = useBusy();
+	const act = (service: string, data: Record<string, unknown> = {}) =>
+		busy.run(service, () =>
+			callService('timer_list', service, { entity_id: timer.listId, timer_id: timer.id, ...data }),
+		);
+	const title = timerTitle(timer);
+	const open = isTimerOpen(timer);
+	const paused = timer.status === 'paused';
+	const status = open ? (paused ? 'Paused' : undefined) : 'Done';
+	// Whose it is, when it isn't the house's own: the satellite it was asked of
+	const detail = [status, list && !list.ours ? list.name : undefined].filter(Boolean).join(' · ');
+	return (
+		<li className="flex flex-col gap-3 rounded-tile border p-pad" aria-label={title}>
+			<div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2">
+				<div className="min-w-0">
+					<div className="truncate font-medium text-body">{title}</div>
+					{detail && (
+						<div className={`truncate text-sm ${open ? 'text-muted-foreground' : 'text-success'}`}>{detail}</div>
+					)}
+				</div>
+				{open && <TimerClock timer={timer} />}
+			</div>
+			<div className="flex gap-2 *:flex-1">
+				{open && listCan(list, 'pause') && (
+					<Button
+						size="md"
+						variant="secondary"
+						loading={busy.isBusy('pause_timer') || busy.isBusy('unpause_timer')}
+						onClick={() => act(paused ? 'unpause_timer' : 'pause_timer')}
+					>
+						{paused ? <Play /> : <Pause />}
+						{paused ? 'Resume' : 'Pause'}
+					</Button>
+				)}
+				{open && listCan(list, 'addTime') && (
+					<Button
+						size="md"
+						variant="secondary"
+						loading={busy.isBusy('add_time')}
+						onClick={() => act('add_time', { duration: { minutes: 1 } })}
+					>
+						<Plus />1 min
+					</Button>
+				)}
+				{open && listCan(list, 'cancel') && (
+					<Button size="md" variant="outline" loading={busy.isBusy('cancel_timer')} onClick={() => act('cancel_timer')}>
+						<X />
+						Cancel
+					</Button>
+				)}
+				{!open && onAgain && (
+					<Button
+						size="md"
+						variant="secondary"
+						loading={busy.isBusy('again')}
+						onClick={() => busy.run('again', onAgain)}
+					>
+						<RotateCcw />
+						Again
+					</Button>
+				)}
+				{!open && listCan(list, 'remove') && (
+					<Button size="md" variant="outline" loading={busy.isBusy('remove_timer')} onClick={() => act('remove_timer')}>
+						<Check />
+						Dismiss
+					</Button>
+				)}
+			</div>
+		</li>
+	);
+};
 
-/**
- * The panel timer's state, owned by the header so it keeps running (and announces, with a toast)
- * while its dialog is closed, and kept in the device's storage so it survives the panel reloading.
- */
-export function usePanelTimer(): PanelTimerControls {
-	const { getHass } = useHassApi();
-	// Picks up where the panel left off before a reload (one that ended meanwhile announces at once)
-	const [state, setState] = useState<TimerState>(readStoredTimer);
-	const [now, setNow] = useState(() => Date.now());
-	const audioRef = useRef<AudioContext | null>(null);
-	const running = isRunning(state);
-
-	useEffect(() => {
-		if (!running) return;
-		const timer = setInterval(() => setNow(Date.now()), 250);
-		return () => clearInterval(timer);
-	}, [running]);
-
-	useEffect(() => writeStoredTimer(state), [state]);
-
-	useEffect(() => {
-		if (!hasFinished(state, now)) return;
-		setState(IDLE_TIMER);
-		// Announced on the house's announcing speaker (script.play_announcement: pre-announce chime, then the house's voice),
-		// which carries across the room; the panel's own chime when the speaker is down or the call fails
-		const current = getHass();
-		// Where "the timer is done" is announced: the house's announcing speaker (the house settings)
-		const { announceSpeaker } = houseConfig();
-		const speaker = announceSpeaker && current?.states[announceSpeaker]?.state;
-		if (current && announceSpeaker && speaker && speaker !== 'unavailable' && speaker !== 'unknown') {
-			broadcastText(current, timerDoneMessage(state.totalMs), {
-				speakers: [announceSpeaker],
-				volume: ANNOUNCE_VOLUME,
-				chime: true,
-			}).catch(() => playChime(audioRef));
-		} else {
-			playChime(audioRef);
-		}
-		toast.success('Timer done', { description: 'Your timer has finished', duration: 15_000 });
-	}, [state, now]);
-
-	const seconds = secondsLeft(state, now);
-	return {
-		seconds,
-		running,
-		active: seconds > 0,
-		progress: state.totalMs > 0 ? (seconds * 1000 * 100) / state.totalMs : 0,
-		add: (minutes) => {
-			const at = Date.now();
-			setNow(at);
-			setState((prev) => addMinutes(prev, minutes, at));
-		},
-		toggle: () => {
-			const at = Date.now();
-			setNow(at);
-			setState((prev) => togglePause(prev, at));
-		},
-		reset: () => setState(IDLE_TIMER),
+/** Starts a timer: a length to tap or type, and a name if it wants one. */
+const NewTimer: React.FC<{ onStart: (seconds: number, name?: string) => Promise<unknown> }> = ({ onStart }) => {
+	const busy = useBusy();
+	const [name, setName] = useState('');
+	const [minutes, setMinutes] = useState('');
+	const typed = parseTimerMinutes(minutes);
+	const start = (key: string, seconds: number) => {
+		setName('');
+		setMinutes('');
+		return busy.run(key, () => onStart(seconds, name.trim() || undefined));
 	};
-}
+	return (
+		<form
+			className="flex flex-col gap-3"
+			onSubmit={(e) => {
+				e.preventDefault();
+				if (typed) start('typed', typed);
+			}}
+		>
+			<div className="flex gap-2">
+				<Input
+					className="h-11 flex-1"
+					aria-label="Name"
+					placeholder="Name (optional)"
+					maxLength={60}
+					value={name}
+					onInput={(e) => setName(e.currentTarget.value)}
+				/>
+				<Input
+					className="h-11 w-24"
+					aria-label="Minutes"
+					placeholder="Minutes"
+					inputMode="decimal"
+					aria-invalid={(minutes.trim() !== '' && !typed) || undefined}
+					value={minutes}
+					onInput={(e) => setMinutes(e.currentTarget.value)}
+				/>
+				<Button type="submit" size="md" disabled={!typed} loading={busy.isBusy('typed')}>
+					Start
+				</Button>
+			</div>
+			{/* A row the buttons share, never narrower than their content */}
+			<div className="flex gap-2 *:flex-1">
+				{PRESET_MINUTES.map((preset) => (
+					<Button
+						key={preset}
+						variant="secondary"
+						size="md"
+						loading={busy.isBusy(`${preset}`)}
+						onClick={() => start(`${preset}`, preset * 60)}
+					>
+						{`${preset} min`}
+					</Button>
+				))}
+			</div>
+		</form>
+	);
+};
 
-/** `PanelTimerDialog`'s props: the header's timer, and whether the dialog is open. */
-export interface PanelTimerDialogProps {
-	timer: PanelTimerControls;
+/** `TimersDialog`'s props: the lists and every timer in them, and whether the dialog is open. */
+export interface TimersDialogProps {
+	lists: TimerList[];
+	timers: HouseTimer[];
 	isOpen: boolean;
 	onClose: () => void;
 }
 
-/** The timer's dialog: the countdown, presets to add minutes, pause and reset. */
-export const PanelTimerDialog: React.FC<PanelTimerDialogProps> = ({ timer, isOpen, onClose }) => (
-	<Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-		<DialogContent>
-			<DialogHeader>
-				<DialogTitle>Timer</DialogTitle>
-				<DialogDescription>
-					{timer.active ? (timer.running ? 'Running' : 'Paused') : 'Tap a preset to start'}
-				</DialogDescription>
-			</DialogHeader>
+/** Every timer in the house, and starting another. */
+export const TimersDialog: React.FC<TimersDialogProps> = ({ lists, timers, isOpen, onClose }) => {
+	const { callService } = useHassApi();
+	const shown = timersToShow(timers, useNow(isOpen, 60_000));
+	// The house's own list first: a satellite rings a timer itself, in its own room
+	const target = lists.find((list) => list.available && listCan(list, 'create'));
+	const start = (listId: string, seconds: number, name?: string) =>
+		callService('timer_list', 'create_timer', { entity_id: listId, duration: { seconds }, ...(name && { name }) });
+	const running = shown.filter((timer) => timer.status === 'active').length;
+	return (
+		<Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+			<DialogContent size="detail">
+				<DialogHeader>
+					<DialogTitle>Timers</DialogTitle>
+					<DialogDescription>
+						{shown.length === 0 ? 'Tap a length to start one' : running === 1 ? '1 running' : `${running} running`}
+					</DialogDescription>
+				</DialogHeader>
+				{shown.length > 0 && (
+					<ul className="flex flex-col gap-2">
+						{shown.map((timer) => {
+							const list = lists.find((l) => l.entityId === timer.listId);
+							return (
+								<TimerRow
+									key={`${timer.listId} ${timer.id}`}
+									timer={timer}
+									list={list}
+									onAgain={
+										listCan(list, 'create') ? () => start(timer.listId, timer.createdSeconds, timer.name) : undefined
+									}
+								/>
+							);
+						})}
+					</ul>
+				)}
+				{target && <NewTimer onStart={(seconds, name) => start(target.entityId, seconds, name)} />}
+			</DialogContent>
+		</Dialog>
+	);
+};
 
-			<div className="flex flex-col gap-3 py-2">
-				<div
-					className={`text-center font-mono font-semibold text-6xl tabular-nums ${timer.active ? '' : 'text-muted-foreground'}`}
-				>
-					{/* Its digits roll down as it counts (a clock split in three, so 0:00 → 0:59 rolls down too) */}
-					<NumberFlowClock seconds={timer.seconds} trend={timer.running ? -1 : undefined} />
-				</div>
-				<Progress value={timer.progress} />
-			</div>
-
-			{/* Rows the buttons share, never narrower than their content (equal columns squeezed "+10m") */}
-			<div className="flex gap-2 *:flex-1">
-				{PRESET_MINUTES.map((minutes) => (
-					<Button key={minutes} variant="secondary" size="xl" onClick={() => timer.add(minutes)}>
-						+{minutes}m
-					</Button>
-				))}
-			</div>
-
-			{timer.active && (
-				<div className="flex gap-2 *:flex-1">
-					<Button size="xl" onClick={timer.toggle}>
-						{timer.running ? <Pause /> : <Play />}
-						{timer.running ? 'Pause' : 'Resume'}
-					</Button>
-					<Button variant="outline" size="xl" onClick={timer.reset}>
-						<RotateCcw />
-						Reset
-					</Button>
-				</div>
-			)}
-		</DialogContent>
-	</Dialog>
-);
-
-/** Header button with the live countdown, plus its dialog. Owns the timer so it survives the dialog closing. */
-export const PanelTimerAction: React.FC = () => {
-	const timer = usePanelTimer();
+const Timers: React.FC = () => {
+	const { lists, timers } = useTimers();
 	const [isOpen, setIsOpen] = useState(false);
+	const shown = timersToShow(timers, useNow(true, 60_000));
+	const open = shown.filter(isTimerOpen);
+	const next = open[0];
+	// One that finished stays said until it's dismissed (or an hour on), after its toast has gone
+	const done = shown.length > open.length;
+	const label =
+		open.length === 0
+			? done
+				? 'Timers: done'
+				: 'Timers'
+			: open.length === 1
+				? 'Timers: 1 set'
+				: `Timers: ${open.length} set`;
 	return (
 		<>
-			{/* A plain icon like the header's other buttons; while a timer is set, its countdown beside it */}
+			{/* A plain icon like the header's other buttons; while a timer is set, the next one's countdown
+			    beside it, and how many more there are */}
 			<Button
 				variant="secondary"
-				size={timer.active ? 'xl' : 'icon-xl'}
+				size={next || done ? 'xl' : 'icon-xl'}
 				onClick={() => setIsOpen(true)}
-				aria-label={timer.active ? `Timer: ${formatClock(timer.seconds)} left` : 'Timer'}
-				title="Timer"
+				aria-label={label}
+				title="Timers"
 			>
-				<Timer />
-				{/* Plain digits: a roll every second in the header would be constant motion at the edge of the eye */}
-				{timer.active && <span className="font-mono tabular-nums">{formatClock(timer.seconds)}</span>}
+				{next?.status === 'paused' ? <Pause /> : <Timer />}
+				{done && <span className="text-success">Done</span>}
+				{next && <HeaderClock timer={next} />}
+				{open.length > 1 && <span className="text-muted-foreground">+{open.length - 1}</span>}
 			</Button>
-			<PanelTimerDialog timer={timer} isOpen={isOpen} onClose={() => setIsOpen(false)} />
+			<TimersDialog lists={lists} timers={timers} isOpen={isOpen} onClose={() => setIsOpen(false)} />
 		</>
 	);
 };
+
+/** The header's Timers button and its dialog, in a house with a timer list (the `timers` module). */
+export const PanelTimerAction: React.FC = () => (useModule('timers') ? <Timers /> : null);

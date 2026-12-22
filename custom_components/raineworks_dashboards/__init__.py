@@ -45,13 +45,14 @@ type DashboardsConfigEntry = ConfigEntry[PanelsController]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 # Locks' fault sensors; bedtime's switches; the holiday sounds' mute; affirmations; the
-# thermostats' preset
+# thermostats' preset; the house's timers
 PLATFORMS = [
     Platform.BINARY_SENSOR,
     Platform.DATETIME,
     Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
+    Platform.TIMER_LIST,
 ]
 
 
@@ -138,7 +139,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardsConfigEntry) -
     # The setup tools, for assistants through Home Assistant's MCP server
     words = await hass.async_add_executor_job(load_module_words)
     entry.async_on_unload(async_register_llm_api(hass, words))
-    # Bedtime's switches; the holiday sounds' mute; the thermostats' preset
+    # Bedtime's switches; the holiday sounds' mute; the thermostats' preset; the timers
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 

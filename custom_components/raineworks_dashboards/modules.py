@@ -372,6 +372,15 @@ def _thermostat_preset(hass: Snapshot) -> str | None:
     return former if former in _states(hass) else None
 
 
+def _timer_lists(hass: Snapshot) -> list[str]:
+    """Home Assistant's timer lists: the house's own, and each voice satellite's."""
+    return [
+        entity_id
+        for entity_id in _states(hass)
+        if entity_id.startswith("timer_list.") and not _hidden(hass, entity_id)
+    ]
+
+
 def _diffusers(hass: Snapshot) -> list[str]:
     return [
         entity_id
@@ -526,6 +535,7 @@ _DETECT: dict[str, Detect] = {
         bool(house.get("thermostats")) or _has_domain(h, "climate")
     ),
     "thermostat_presets": lambda h, _, __: _thermostat_preset(h) is not None,
+    "timers": lambda h, _, __: bool(_timer_lists(h)),
     "covers": lambda h, _, __: bool(_window_covers(h)),
     "fans": lambda h, _, __: bool(_fans(h)),
     "diffusers": lambda h, _, __: bool(_diffusers(h)),

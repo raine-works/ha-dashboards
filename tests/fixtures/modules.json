@@ -19,6 +19,7 @@
 				"cameras": "missing",
 				"climate": "missing",
 				"thermostat_presets": "missing",
+				"timers": "missing",
 				"covers": "missing",
 				"fans": "missing",
 				"diffusers": "missing",
@@ -74,6 +75,11 @@
 						"entity_id": "cover.office",
 						"state": "open",
 						"attributes": { "device_class": "blind" }
+					},
+					"timer_list.house_timers": {
+						"entity_id": "timer_list.house_timers",
+						"state": "0",
+						"attributes": {}
 					},
 					"fan.tower": {
 						"entity_id": "fan.tower",
@@ -216,6 +222,7 @@
 				"cameras": "on",
 				"climate": "on",
 				"thermostat_presets": "on",
+				"timers": "on",
 				"covers": "on",
 				"fans": "on",
 				"diffusers": "on",
@@ -268,6 +275,7 @@
 				"cameras": "missing",
 				"climate": "missing",
 				"thermostat_presets": "on",
+				"timers": "missing",
 				"covers": "missing",
 				"fans": "missing",
 				"diffusers": "missing",
@@ -327,6 +335,7 @@
 				"cameras": "missing",
 				"climate": "missing",
 				"thermostat_presets": "missing",
+				"timers": "missing",
 				"covers": "missing",
 				"fans": "missing",
 				"diffusers": "missing",
@@ -353,6 +362,11 @@
 			"name": "hidden, wrong kinds and missing pieces",
 			"hass": {
 				"states": {
+					"timer_list.hidden": {
+						"entity_id": "timer_list.hidden",
+						"state": "0",
+						"attributes": {}
+					},
 					"cover.garage": {
 						"entity_id": "cover.garage",
 						"state": "closed",
@@ -446,6 +460,11 @@
 						"labels": [],
 						"hidden": true
 					},
+					"timer_list.hidden": {
+						"entity_id": "timer_list.hidden",
+						"labels": [],
+						"hidden": true
+					},
 					"fan.hidden": {
 						"entity_id": "fan.hidden",
 						"labels": [],
@@ -507,6 +526,7 @@
 				"cameras": "missing",
 				"climate": "missing",
 				"thermostat_presets": "missing",
+				"timers": "missing",
 				"covers": "missing",
 				"fans": "missing",
 				"diffusers": "missing",
@@ -623,6 +643,7 @@
 				"cameras": "missing",
 				"climate": "on",
 				"thermostat_presets": "missing",
+				"timers": "missing",
 				"covers": "off",
 				"fans": "missing",
 				"diffusers": "missing",
@@ -668,6 +689,7 @@
 				"cameras": "missing",
 				"climate": "missing",
 				"thermostat_presets": "missing",
+				"timers": "missing",
 				"covers": "missing",
 				"fans": "missing",
 				"diffusers": "missing",

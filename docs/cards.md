@@ -14,7 +14,7 @@ For desktops, laptops and phones (the Companion app included).
 - **Wide screens** (1024px and up): the header over Lighting, Security and Climate side by side,
   each column scrolling on its own. The header has three parts: the status (time, date, weather, and
   chips for open doors, notices, laundry and robot vacuums only while there are some), who's home (people and pets),
-  and three quick actions, Assist, Cameras and Music (after a panel's Timer), with To-do, Daily,
+  and three quick actions, Assist, Cameras and Music (after a panel's Timers), with To-do, Daily,
   Messages, TVs, Vacuum and Energy in More, which shows the to-do count.
 - **Lighting is rooms first**: a tile per room, by floor (what's on, its scene), in equal columns.
   A tap on a room opens it: its lights' switch at the top, then its scenes, colors, bedtime and a row
@@ -55,7 +55,7 @@ For a tablet on the wall. See [Wall panels](wall-panels.md).
 | :--- | :--- | :--- |
 | `name` | text | The panel's name ("Kitchen wall panel"): where an alarm was armed or disarmed when the tablet's user is shared |
 | `floor` | a floor id | Its floor's lights first |
-| `timer` | `true` | A countdown timer in the header, announced on the house's speaker when it ends |
+| `timer` | `true` | The house's timers in the header: the next one's countdown, and all of them in its dialog ([Timers](#timers)) |
 | `color_scheme` | `dark` (default), `light`, `auto` | |
 | `theme` | a theme id | This panel in that theme ([Themes](themes.md)) |
 | `motion` | `full`, `reduced` | `reduced` for a tablet that struggles, as for the Home card |
@@ -123,7 +123,7 @@ one file between your dashboards with `house: !include ../house.yaml`.
 
 ```yaml
 house:
-  announce_speaker: media_player.kitchen      # the kitchen timer, the daily brief's first pick
+  announce_speaker: media_player.kitchen      # the timers, the daily brief's first pick
   message_speakers: [media_player.kitchen]    # the Messages dialog's speakers (else every one that announces)
   message_tvs: [media_player.den_tv]          # the Messages dialog's TVs (else every Raineworks TV)
   weather: weather.home                       # else the first weather entity
@@ -180,6 +180,36 @@ covers the whole house. What a room's routine does beyond that (a fan turned on,
 next room) goes in `bedtime_routines`, so its confirm dialog lists it too. The routines themselves
 are your own automations, triggered by the Bedtime switches; the dialog lists the labeled things
 from the same labels the automations use.
+
+## Timers
+
+A wall panel with `timer: true` has the house's timers in its header: the next one counting down, how
+many more there are, and **Done** once one has finished. A tap opens them all.
+
+- **Any number at once**: tap a length or type the minutes, with a name if you like ("Pasta"). Each
+  can be paused, resumed, given another minute or cancelled on its own; a finished one stays for an
+  hour, to start again or dismiss.
+- **They're Home Assistant's**: the integration adds a timer list, **House timers**
+  (`timer_list.house_timers`), so every panel shows the same ones and they run on while a panel sleeps.
+  They're kept through a restart; one that ended while Home Assistant was down is announced if that was
+  in the last ten minutes.
+- **A finished one is announced** once, by name or length, on the house settings' `announce_speaker`,
+  in quiet hours too (set it in the integration's options: a card's YAML doesn't reach the integration).
+  With no speaker set, or with it offline, each panel chimes.
+- **By voice**: "set a pasta timer for ten minutes", asked of Assist on a dashboard, starts one here. A
+  voice satellite keeps a list of its own and rings itself; the panels show its timers too, by its name.
+
+An automation can start one, or act on one that ends:
+
+```yaml
+actions:
+  - action: timer_list.create_timer
+    target:
+      entity_id: timer_list.house_timers
+    data:
+      name: Dryer
+      duration: "01:00:00"
+```
 
 ## Thermostat presets
 

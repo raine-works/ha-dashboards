@@ -171,13 +171,15 @@ module, with its detection tested.
 
 ## The integration
 
-`custom_components/raineworks_dashboards` (Python 3.14, Home Assistant 2026.10+):
+`custom_components/raineworks_dashboards` (Python 3.14, Home Assistant 2026.12+):
 
 - `serve.py` / `bundle.py`: the served bundle and the admin-only upload
 - `websocket_api.py`, `household.py`: `raineworks_dashboards/info` (the household and house settings)
 - `panels.py`, `hardware.py`, `status_light.py`: wall panels as config subentries and their hardware
 - `switch.py`, `datetime.py`, `binary_sensor.py`, `sensor.py`: bedtime, the holiday mute, lock
   faults, affirmations
+- `select.py`, `thermostat_presets.py`: the thermostat presets (each a config subentry) and the select that sets them
+- `timer_list.py`: the house's timers, a Home Assistant timer list kept through restarts and announced as each ends
 - `notify.py`, `announce.py`, `speech.py`, `todo.py`, `printer.py`, `clips.py`, `sounds.py`, `chimes.py`: actions, the
   clip upload, and the announcements' chimes (the integration's, and the house's own uploaded in the options)
 - `llm_api.py`, `modules.py`: the setup tools, an LLM API Home Assistant's MCP server serves

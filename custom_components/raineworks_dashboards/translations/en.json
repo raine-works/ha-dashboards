@@ -64,7 +64,7 @@
 					"home_path": "Home dashboard"
 				},
 				"data_description": {
-					"announce_speaker": "Where the wall panel timer announces, and the Daily dialog's first speaker.",
+					"announce_speaker": "Where the house's timers announce that they're done, and the Daily dialog's first speaker.",
 					"weather": "Else the first weather entity.",
 					"thermostats": "The climate card's thermostats, in this order; else every thermostat.",
 					"tts_engine": "The house's voice for the intercom's typed messages and camera talkback; else the first text-to-speech entity.",

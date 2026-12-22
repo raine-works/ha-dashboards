@@ -42,6 +42,12 @@
 		"needs": "The integration's Thermostat presets option (or your own input_select.thermostat_preset, with an automation)"
 	},
 	{
+		"id": "timers",
+		"name": "Timers",
+		"description": "The house's timers and each voice satellite's, on a wall panel with `timer: true`",
+		"needs": "timer_list.* entities: the integration's own House timers, and voice satellites'"
+	},
+	{
 		"id": "covers",
 		"name": "Curtains & blinds",
 		"description": "Every curtain, blind and shade, with positions estimated while they move",

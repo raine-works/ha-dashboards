@@ -18,6 +18,7 @@ import {
 	FLOORS,
 	PRESET_SELECT,
 } from './house';
+import { createDemoTimers, TIMER_LIST } from './timers';
 
 type Data = Record<string, unknown>;
 
@@ -84,6 +85,8 @@ export function createDemoHass(onChange: (hass: HomeAssistant) => void) {
 		return {};
 	};
 
+	const timers = createDemoTimers((running) => update({ [TIMER_LIST]: () => ({ state: String(running) }) }));
+
 	/** What each action does to the demo house. */
 	const act = (domain: string, service: string, data: Data) => {
 		const on = (s: HassEntity) => (service === 'toggle' ? s.state !== 'on' : service === 'turn_on');
@@ -122,6 +125,7 @@ export function createDemoHass(onChange: (hass: HomeAssistant) => void) {
 			if (service === 'set_temperature') each({ entity_id: PRESET_SELECT }, () => ({ state: 'override' }));
 			return;
 		}
+		if (domain === 'timer_list') return timers.act(service, data);
 		if (domain === 'select') {
 			each(data, () => ({ state: String(data.option) }));
 			const zones = Object.keys(hass.states).filter((id) => id.startsWith('climate.'));
@@ -144,8 +148,9 @@ export function createDemoHass(onChange: (hass: HomeAssistant) => void) {
 		}
 	};
 
-	/** Answers to subscriptions (the to-do lists' items; nothing else streams in the demo). */
+	/** Answers to subscriptions (the to-do lists' items, the timers; nothing else streams in the demo). */
 	const subscribeMessage = async <T>(callback: (event: T) => void, message: Data) => {
+		if (message.type === 'timer_list/item/subscribe') return timers.subscribe((event) => callback(event as T));
 		if (message.type === 'todo/item/subscribe')
 			queueMicrotask(() => callback({ items: DEMO_TODO[String(message.entity_id)] ?? [] } as T));
 		if (message.type === 'persistent_notification/subscribe')
