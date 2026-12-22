@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { parseCssColor } from '../color';
 import { themeCss, themeEffects } from '../css';
 import { haTheme } from '../ha-theme';
@@ -28,6 +29,16 @@ describe('the preset themes', () => {
 		expect(css).toContain('--gradient-from: #ea9a7e;');
 		expect(themeEffects(raineworks)).toBe('edges glow');
 		expect(themeEffects(PRESET_THEMES[1]!)).toBe('');
+	});
+});
+
+describe('gradient edges', () => {
+	it("are on what to press and what's chosen, never a card or a tile", () => {
+		// One card on a page of tiles took the edge when hovered, and nothing else there did
+		const css = readFileSync(new URL('../../styles/theme.css', import.meta.url), 'utf8');
+		const rules = css.slice(css.indexOf('/* Theme effects:')).match(/[^{}]*data-effects~="edges"[^{]*/g) ?? [];
+		const slots = new Set(rules.flatMap((rule) => [...rule.matchAll(/data-slot="([a-z-]+)"/g)].map((m) => m[1])));
+		expect([...slots].sort()).toEqual(['button', 'tabs-trigger', 'toggle-group-item']);
 	});
 });
 

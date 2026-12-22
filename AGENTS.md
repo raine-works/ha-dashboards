@@ -74,7 +74,7 @@ chart and sidebar colors, and optional effects (a two-color gradient, edges, glo
 - **The dashboards**: the card writes the active theme's tokens into its ShadowRoot
   (`themes/css.ts`) and its effects as `data-effects` on the mount point, which the effect styles
   at the end of `styles/theme.css` key off (gradient edges on primary buttons, selected toggles and
-  active tabs; cards' edges on hover or focus; the glow; the header's hairline). The active theme
+  active tabs, never a card or a tile; the glow; the header's hairline). The active theme
   (`themes/catalog.ts`): a card's `theme` option, else the theme Home Assistant applies when it's
   one of ours, else the house theme.
 - **Home Assistant**: each theme becomes a full Home Assistant theme (`themes/ha-theme.ts`: hex
