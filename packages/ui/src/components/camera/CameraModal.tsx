@@ -6,7 +6,7 @@
 
 import { Check, History, Loader2, MessageSquareText, Pencil, Plus, Radio, VideoOff } from 'lucide-react';
 import type React from 'preact/compat';
-import { useEffect, useState } from 'preact/compat';
+import { lazy, Suspense, useEffect, useState } from 'preact/compat';
 import { useHassApi, useHassSelector } from '../../context/HassContext';
 import { type CameraWidget, cameraViewKey, freeSpot, MAX_WIDGETS } from '../../lib/camera-widgets';
 import { CAMERAS_WATCH, type CameraDevice, discoverCameras, findCamera, talkbackPresets } from '../../lib/cameras';
@@ -36,12 +36,16 @@ import {
 	useOpenDialogCount,
 } from '../ui';
 import { CameraClips } from './CameraClips';
-import { AddWidgetDialog, CameraWidgetLayer, EditWidgetDialog } from './CameraWidgets';
+import { CameraWidgetLayer } from './CameraWidgets';
 import { useCameraDetections } from './useCameraDetections';
 import { useCameraSnapshot } from './useCameraSnapshot';
 import { useCameraWidgets } from './useCameraWidgets';
 import { useFullscreen } from './useFullscreen';
 import { DETECTION_ICONS, WebRtcCamera } from './WebRtcCamera';
+
+// Only administrators open these: loaded as they start editing
+const AddWidgetDialog = lazy(() => import('./CameraWidgetDialogs').then((m) => ({ default: m.AddWidgetDialog })));
+const EditWidgetDialog = lazy(() => import('./CameraWidgetDialogs').then((m) => ({ default: m.EditWidgetDialog })));
 
 /** A new widget's id (`crypto.randomUUID` needs HTTPS, which a panel on the local network may not have). */
 const newWidgetId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -492,29 +496,33 @@ export const CameraModal: React.FC<CameraModalProps> = ({ isOpen, onClose, initi
 					</Tabs>
 				</div>
 
-				<AddWidgetDialog
-					open={addingWidget && editingWidgets}
-					view={view}
-					cameras={cameras}
-					onPick={addWidget}
-					onClose={() => setAddingWidget(false)}
-				/>
-				<EditWidgetDialog
-					widget={(editingWidgets && viewWidgets.find((w) => w.id === editedWidget)) || null}
-					cameras={cameras}
-					onRename={(widget, name) => {
-						changeWidget(widget, { name });
-						setEditedWidget(null);
-					}}
-					onRemove={(widget) => {
-						widgets.save(
-							view,
-							viewWidgets.filter((w) => w.id !== widget.id),
-						);
-						setEditedWidget(null);
-					}}
-					onClose={() => setEditedWidget(null)}
-				/>
+				{editingWidgets && (
+					<Suspense fallback={null}>
+						<AddWidgetDialog
+							open={addingWidget && editingWidgets}
+							view={view}
+							cameras={cameras}
+							onPick={addWidget}
+							onClose={() => setAddingWidget(false)}
+						/>
+						<EditWidgetDialog
+							widget={(editingWidgets && viewWidgets.find((w) => w.id === editedWidget)) || null}
+							cameras={cameras}
+							onRename={(widget, name) => {
+								changeWidget(widget, { name });
+								setEditedWidget(null);
+							}}
+							onRemove={(widget) => {
+								widgets.save(
+									view,
+									viewWidgets.filter((w) => w.id !== widget.id),
+								);
+								setEditedWidget(null);
+							}}
+							onClose={() => setEditedWidget(null)}
+						/>
+					</Suspense>
+				)}
 			</DialogContent>
 		</Dialog>
 	);

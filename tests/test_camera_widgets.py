@@ -122,12 +122,24 @@ async def test_saving_keeps_the_widgets_the_administrator_cannot_see(
     assert widgets.views == {"front_door": [GATE]}
 
 
+@pytest.mark.parametrize("entity_id", ["lock.front_door", "cover.garage_door"])
+async def test_locks_and_covers_can_be_widgets(
+    hass: HomeAssistant, setup, hass_ws_client: WebSocketGenerator, entity_id: str
+) -> None:
+    await setup()
+    admin = await hass_ws_client(hass)
+    widget = {**LAMP, "entity_id": entity_id}
+    saved = await _call(admin, type=SAVE, view="front_door", widgets=[widget])
+    assert saved["success"]
+    assert await _subscribe(admin) == {"front_door": [widget]}
+
+
 @pytest.mark.parametrize(
     "change",
     [
         {"view": "../secrets"},
         {"view": ""},
-        {"widgets": [{**LAMP, "entity_id": "lock.front_door"}]},
+        {"widgets": [{**LAMP, "entity_id": "climate.hall"}]},
         {"widgets": [{**LAMP, "entity_id": "light"}]},
         {"widgets": [{**LAMP, "x": 1.2}]},
         {"widgets": [{**LAMP, "y": -0.1}]},

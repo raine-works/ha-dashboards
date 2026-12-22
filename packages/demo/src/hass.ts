@@ -114,6 +114,9 @@ export function createDemoHass(onChange: (hass: HomeAssistant) => void, { camera
 			});
 		}
 		if (domain === 'lock') return each(data, () => ({ state: service === 'lock' ? 'locked' : 'unlocked' }));
+		// The house's script that locks a door once it's closed, which the demo's is
+		if (domain === 'script' && service === 'safe_lock_door')
+			return each({ entity_id: data.lock_entity }, () => ({ state: 'locked' }));
 		if (domain === 'cover') {
 			const position = service === 'open_cover' ? 100 : service === 'close_cover' ? 0 : Number(data.position ?? 0);
 			if (service === 'stop_cover') return;
