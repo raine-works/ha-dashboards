@@ -121,6 +121,7 @@ def snapshot(hass: HomeAssistant) -> dict[str, Any]:
         entry.entity_id: {
             "entity_id": entry.entity_id,
             "platform": entry.platform,
+            "translation_key": entry.translation_key,
             "labels": sorted(entry.labels),
             "hidden": entry.hidden_by is not None,
             "area_id": entry.area_id,

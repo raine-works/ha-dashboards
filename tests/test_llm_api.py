@@ -186,6 +186,21 @@ async def test_capability_report(
         )
 
 
+async def test_capability_report_sees_the_integrations_own(
+    hass: HomeAssistant, setup, hass_admin_user: User
+) -> None:
+    """The preset select, once the presets are turned on, and the house's timers."""
+    entry = await setup()
+    report = await _call(hass, hass_admin_user, "capability_report")
+    assert "Timers" in report["on"]
+    assert "Thermostat presets" not in report["on"]
+
+    hass.config_entries.async_update_entry(entry, options={"thermostat_presets": True})
+    await hass.async_block_till_done()
+    report = await _call(hass, hass_admin_user, "capability_report")
+    assert "Thermostat presets" in report["on"]
+
+
 @pytest.mark.parametrize(
     ("tool", "arg"),
     [("capability_report", "house_yaml"), ("check_house_settings", "yaml")],
