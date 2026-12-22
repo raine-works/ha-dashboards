@@ -1,5 +1,8 @@
 /**
- * The widgets on a camera's picture (a light, a switch, a lock, a cover, a scene or another camera each).
+ * The widgets on a camera's picture (a light, a switch, a lock, a cover, a scene or another camera each):
+ * a small icon where an administrator put it, or a named button in the row under the picture. An icon
+ * says nothing in words but a lock or cover that isn't shut; holding one shows its name, and never
+ * switches it.
  * What an administrator places them with is in `CameraWidgetDialogs.tsx`.
  *
  * @module
@@ -22,7 +25,7 @@ import {
 	Warehouse,
 } from 'lucide-react';
 import type React from 'preact/compat';
-import { useLayoutEffect, useRef, useState } from 'preact/compat';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/compat';
 import { useEntity, useHassApi, useHassSelector } from '../../context/HassContext';
 import { useBusy } from '../../hooks/useBusy';
 import { useOptimistic } from '../../hooks/useOptimistic';
@@ -35,10 +38,13 @@ import {
 	widgetView,
 } from '../../lib/camera-widgets';
 import type { CameraDevice } from '../../lib/cameras';
+import { LOCK_FAULTS_ENTITY, lockFaultEntity, lockFaultsIn } from '../../lib/security';
 import { cn } from '../../lib/utils';
-import { type DoorAction, type DoorView, isShading } from '../../lib/widget-doors';
+import { coverDoorView, type DoorAction, type DoorView, isShading, lockDoorView } from '../../lib/widget-doors';
 import { type Box, type LayoutWidget, layoutWidgets, type WidgetPlace } from '../../lib/widget-layout';
+import type { HomeAssistant } from '../../types/homeassistant';
 import { IconCurtains } from '../Icons';
+import { ChipRow } from '../ui';
 import { useDoorWidget } from './useDoorWidget';
 
 const KIND_ICONS: Record<Exclude<WidgetKind, 'cover'>, React.FC<{ className?: string }>> = {
@@ -85,13 +91,17 @@ const TONES = {
 	on: 'bg-primary text-primary-foreground',
 	warning: 'bg-warning text-warning-foreground',
 	alarm: 'bg-alarm text-alarm-foreground',
-	off: 'bg-black/60 text-white hover:bg-black/80',
+	off: 'bg-black/60 text-white',
 };
 
 /** A scene that's done at once still shows it ran for this long. */
 const SCENE_MIN_BUSY_MS = 600;
 /** How far an arrow key moves a widget, as a fraction of the picture. */
 const KEY_STEP = 0.02;
+/** How long a press is held to show a widget's name; lifting then isn't a tap. */
+const HOLD_MS = 350;
+/** How long the name stays once let go, since the finger was in the way. */
+const HOLD_LINGER_MS = 1200;
 /** How far a finger moves before it drags a widget rather than taps it, in pixels. */
 const DRAG_SLOP = 6;
 
@@ -101,6 +111,17 @@ const ARROWS: Record<string, Spot> = {
 	ArrowUp: { x: 0, y: -KEY_STEP },
 	ArrowDown: { x: 0, y: KEY_STEP },
 };
+
+/** Whether a lock or cover says its state: open, unlocked, jammed, on its way or offline, not shut as it should be. */
+const isLoud = (door: DoorView) => !!door.tone || door.moving || !door.action;
+
+/** A lock or cover as Home Assistant has it (its widget also knows what was just asked of it); null for the rest. */
+function doorIn(hass: HomeAssistant | null, entityId: string): DoorView | null {
+	const entity = hass?.states[entityId];
+	if (entityId.startsWith('cover.')) return coverDoorView(entity);
+	if (!hass || !entityId.startsWith('lock.')) return null;
+	return lockDoorView(entity, undefined, lockFaultsIn(hass.states, [entityId]).has(entityId));
+}
 
 /** What every widget on a picture shares. */
 interface WidgetLayerProps {
@@ -116,15 +137,23 @@ interface WidgetLayerProps {
 	onEdit: (widget: CameraWidget) => void;
 }
 
-/** A button's diameter: on a phone or desktop, on a wall panel, full screen (`size-11`, `size-12`, `size-14`). */
-const BUTTON = { default: 44, touch: 48, large: 56 };
+/**
+ * What a finger can tap and the icon drawn in its middle: on a phone or desktop, on a wall panel, full
+ * screen (`size-11` and `size-7`, `size-12` and `size-8`, `size-14` and `size-10`).
+ */
+const SIZES = {
+	default: { button: 44, mark: 28 },
+	touch: { button: 48, mark: 32 },
+	large: { button: 56, mark: 40 },
+};
 
-/** The picture as the widgets are laid out on it: its size, the room under it, its buttons' size and what's over it. */
+/** The picture as the widgets are laid out on it: its size, the room under it, its buttons' sizes and what's over it. */
 interface Measured {
 	width: number;
 	height: number;
 	below: number;
 	button: number;
+	mark: number;
 	obstacles: Box[];
 }
 
@@ -158,10 +187,25 @@ export const CameraWidgetLayer: React.FC<WidgetLayerProps & { widgets: CameraWid
 				const { id, entity_id, x, y } = widget;
 				const view = widgetView(widget, hass?.states[entity_id], cameras);
 				if (view.missing && !editing) return [];
-				const door = (view.kind === 'lock' || view.kind === 'cover') && !view.missing;
-				return [{ id, x, y, name: view.missing ? 'Missing' : view.name, lines: door ? 2 : 1 }];
+				const name = view.missing ? 'Missing' : view.name;
+				const door = view.missing ? null : doorIn(hass, entity_id);
+				const loud = !!door && isLoud(door);
+				return [
+					{
+						id,
+						x,
+						y,
+						caption: editing ? [name] : loud ? [door.state] : [],
+						// A lock or cover asks for its second tap here too
+						peek: door ? [name, 'Unlock? Tap again'] : [name],
+					},
+				];
 			}),
-		{ watch: (id) => widgets.some((widget) => widget.entity_id === id) },
+		{
+			watch: (id) =>
+				id === LOCK_FAULTS_ENTITY ||
+				widgets.some((widget) => widget.entity_id === id || lockFaultEntity(widget.entity_id) === id),
+		},
 	);
 
 	// Measured only at no zoom, when the controls are as they'll be again (zoomed, there's one more)
@@ -175,7 +219,7 @@ export const CameraWidgetLayer: React.FC<WidgetLayerProps & { widgets: CameraWid
 				width: picture.right - picture.left,
 				height: picture.bottom - picture.top,
 				below: Math.max(0, view.offsetHeight - picture.bottom),
-				button: large ? BUTTON.large : layer.closest('[data-touch]') ? BUTTON.touch : BUTTON.default,
+				...(large ? SIZES.large : layer.closest('[data-touch]') ? SIZES.touch : SIZES.default),
 				obstacles: over.map((element) => {
 					const box = boxIn(view, element);
 					return {
@@ -215,35 +259,21 @@ interface Drag {
 	spot: Spot;
 }
 
-const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget; place: WidgetPlace }> = ({
-	widget,
-	place,
-	cameras,
-	scale,
-	large,
-	editing,
-	onOpenCamera,
-	onMove,
-	onEdit,
-}) => {
+/** What a widget is and does, wherever it's drawn: over the picture or in the row under it. */
+function useWidget(
+	widget: CameraWidget,
+	{ cameras, editing, onOpenCamera, onEdit }: Pick<WidgetLayerProps, 'cameras' | 'editing' | 'onOpenCamera' | 'onEdit'>,
+) {
 	const { callService } = useHassApi();
 	const entity = useEntity(widget.entity_id);
 	const view = widgetView(widget, entity, cameras);
 	const on = useOptimistic(view.on);
 	const scene = useBusy();
 	const { view: door, asking, tap } = useDoorWidget(widget.entity_id, entity, view.name);
-	const [drag, setDrag] = useState<Drag | null>(null);
-	// The click the browser sends as a drag's finger lifts, which isn't a tap
-	const dragged = useRef(false);
-	if (view.missing && !editing) return null;
 
 	const { kind, name } = view;
 	const running = scene.isBusy('run');
 	const act = () => {
-		if (dragged.current) {
-			dragged.current = false;
-			return;
-		}
 		if (editing) return onEdit(widget);
 		if (kind === 'camera') return onOpenCamera(widget.entity_id);
 		if (kind === 'scene') {
@@ -261,10 +291,131 @@ const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget; pl
 		callService(kind, on.value ? 'turn_off' : 'turn_on', { entity_id: widget.entity_id });
 	};
 
+	const Icon = view.missing
+		? CircleHelp
+		: door
+			? doorIcon(widget.entity_id, entity?.attributes.device_class, door)
+			: widgetIcon(widget.entity_id, kind, undefined);
+	const spinning = running || (!!door?.moving && door.action !== 'stop');
+	const label = editing
+		? `Edit ${name}`
+		: kind === 'camera'
+			? `Show ${name}`
+			: kind === 'scene'
+				? `Run ${name}`
+				: door
+					? asking
+						? `Tap again to ${asking} ${name}`
+						: [`${name}: ${door.state}`, door.action && ACTION_WORDS[door.action]].filter(Boolean).join('. ')
+					: `${name} ${on.value ? 'on' : 'off'}`;
+	const tone: keyof typeof TONES = asking ? 'warning' : (door?.tone ?? (on.value ? 'on' : 'off'));
+	const toggles = !editing && (kind === 'light' || kind === 'switch');
+	return {
+		Icon,
+		spinning,
+		tone,
+		asking,
+		/** Its name, or what a second tap would do. */
+		title: asking ? `${ACTION_WORDS[asking]}? Tap again` : view.missing ? 'Missing' : name,
+		// Color alone doesn't say it
+		/** A lock's or cover's state in words; `loud` when it isn't shut as it should be. */
+		state: door && !asking && !editing && !view.missing ? door.state : undefined,
+		loud: !!door && isLoud(door),
+		/** Nothing to show: its entity is gone, and only an administrator placing them can remove it. */
+		hidden: view.missing && !editing,
+		/** What every way of drawing it puts on its button. */
+		button: {
+			type: 'button',
+			'data-slot': 'camera-widget',
+			disabled: !editing && !view.available,
+			'aria-label': label,
+			'aria-pressed': toggles ? on.value : undefined,
+			'aria-busy': spinning || undefined,
+			title: label,
+		} as const,
+		act,
+	};
+}
+
+/**
+ * The widgets kept under the picture, named, in a row that scrolls sideways. Renders nothing visible
+ * when this house has none of what they're for.
+ */
+export const CameraWidgetRow: React.FC<
+	Pick<WidgetLayerProps, 'cameras' | 'editing' | 'onOpenCamera' | 'onEdit'> & { widgets: CameraWidget[] }
+> = ({ widgets, ...shared }) => (
+	<ChipRow role="group" aria-label="Widgets under the picture" className="shrink-0 empty:hidden">
+		{widgets.map((widget) => (
+			<CameraWidgetChip key={widget.id} widget={widget} {...shared} />
+		))}
+	</ChipRow>
+);
+
+const CameraWidgetChip: React.FC<
+	Pick<WidgetLayerProps, 'cameras' | 'editing' | 'onOpenCamera' | 'onEdit'> & { widget: CameraWidget }
+> = ({ widget, ...shared }) => {
+	const { Icon, spinning, tone, title, state, hidden, button, act } = useWidget(widget, shared);
+	if (hidden) return null;
+	return (
+		<button
+			{...button}
+			onClick={act}
+			className={cn(
+				'flex h-11 touch:h-12 max-w-64 items-center gap-2 rounded-full border border-transparent px-4 font-medium text-sm outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50',
+				tone === 'off' ? 'bg-secondary text-secondary-foreground hover:bg-secondary/80' : TONES[tone],
+				shared.editing && 'border-info border-dashed',
+			)}
+		>
+			{spinning ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" /> : <Icon className="size-4" />}
+			<span className="truncate" aria-live={state ? 'polite' : undefined}>
+				{state ? `${title} · ${state}` : title}
+			</span>
+		</button>
+	);
+};
+
+const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget; place: WidgetPlace }> = ({
+	widget,
+	place,
+	cameras,
+	scale,
+	large,
+	editing,
+	onOpenCamera,
+	onMove,
+	onEdit,
+}) => {
+	const { Icon, spinning, tone, asking, title, state, loud, hidden, button, act } = useWidget(widget, {
+		cameras,
+		editing,
+		onOpenCamera,
+		onEdit,
+	});
+	const [drag, setDrag] = useState<Drag | null>(null);
+	const [held, setHeld] = useState(false);
+	const holding = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	// The click the browser sends as a drag's or a hold's finger lifts, which isn't a tap
+	const notATap = useRef(false);
+	useEffect(() => () => clearTimeout(holding.current), []);
+	if (hidden) return null;
+
 	const { x, y } = drag?.spot ?? place;
-	const startDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
-		if (!editing || drag || e.button !== 0) return;
-		dragged.current = false;
+	const startHold = () => {
+		clearTimeout(holding.current);
+		setHeld(false);
+		holding.current = setTimeout(() => {
+			notATap.current = true;
+			setHeld(true);
+		}, HOLD_MS);
+	};
+	const endHold = () => {
+		clearTimeout(holding.current);
+		if (held) holding.current = setTimeout(() => setHeld(false), HOLD_LINGER_MS);
+	};
+	const press = (e: React.PointerEvent<HTMLButtonElement>) => {
+		if (drag || e.button !== 0) return;
+		notATap.current = false;
+		if (!editing) return startHold();
 		const button = e.currentTarget as HTMLButtonElement;
 		button.setPointerCapture?.(e.pointerId);
 		const box = button.getBoundingClientRect();
@@ -285,57 +436,34 @@ const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget; pl
 		const point = { x: e.clientX - drag.hold.x, y: e.clientY - drag.hold.y };
 		setDrag({ ...drag, moved: true, spot: keepOnPicture(spotAt(point, picture.getBoundingClientRect())) });
 	};
-	const endDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
+	const lift = (e: React.PointerEvent<HTMLButtonElement>) => {
+		endHold();
 		if (drag?.pointer !== e.pointerId) return;
 		if (drag.moved) {
-			dragged.current = true;
+			notATap.current = true;
 			onMove(widget, drag.spot);
 		}
 		setDrag(null);
 	};
 	const moveByKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+		notATap.current = false;
 		const step = editing ? ARROWS[e.key] : undefined;
 		if (!step) return;
 		e.preventDefault();
-		dragged.current = false;
 		onMove(widget, keepOnPicture({ x: widget.x + step.x, y: widget.y + step.y }));
 	};
 
-	const Icon = view.missing
-		? CircleHelp
-		: door
-			? doorIcon(widget.entity_id, entity?.attributes.device_class, door)
-			: widgetIcon(widget.entity_id, kind, undefined);
-	const spinning = running || (!!door?.moving && door.action !== 'stop');
-	const toggles = !editing && (kind === 'light' || kind === 'switch');
-	const label = editing
-		? `Edit ${name}`
-		: kind === 'camera'
-			? `Show ${name}`
-			: kind === 'scene'
-				? `Run ${name}`
-				: door
-					? asking
-						? `Tap again to ${asking} ${name}`
-						: [`${name}: ${door.state}`, door.action && ACTION_WORDS[door.action]].filter(Boolean).join('. ')
-					: `${name} ${on.value ? 'on' : 'off'}`;
-	const tone = asking ? 'warning' : (door?.tone ?? (on.value ? 'on' : 'off'));
-	// A lock's or cover's state in words: color alone doesn't say it
-	const caption = asking ? `${ACTION_WORDS[asking]}? Tap again` : view.missing ? 'Missing' : name;
-	// Where there's no room for it, the caption comes up over what's around it: to ask, or while held or focused
-	const { side = 'below', shift = 0 } = place.caption ?? {};
+	const stays = !!asking || (!!place.caption && (editing || loud));
+	const { side, shift } = (!asking && place.caption) || place.peek;
 	return (
 		<button
-			type="button"
-			data-slot="camera-widget"
-			// Over video, so always dark, but for what's on
+			{...button}
+			data-held={held || undefined}
 			className={cn(
-				'group/widget pointer-events-auto absolute flex size-11 touch:size-12 items-center justify-center rounded-full border border-white/30 shadow-md outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-50',
-				!place.caption && 'hover:z-10 focus-visible:z-10 active:z-10',
+				'group/widget pointer-events-auto absolute flex size-11 touch:size-12 select-none items-center justify-center rounded-full outline-none [-webkit-touch-callout:none] hover:z-10 focus-visible:z-10 focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-50 data-held:z-10',
 				asking && 'z-10',
-				TONES[tone],
 				large && 'size-14 touch:size-14',
-				editing && 'cursor-grab touch-none border-2 border-info border-dashed',
+				editing && 'cursor-grab touch-none',
 				drag?.moved && 'z-10 cursor-grabbing',
 			)}
 			style={{
@@ -343,37 +471,60 @@ const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget; pl
 				top: `${y * 100}%`,
 				transform: `translate(-50%, -50%) scale(${1 / scale})`,
 			}}
-			disabled={!editing && !view.available}
-			aria-label={label}
-			aria-pressed={toggles ? on.value : undefined}
-			aria-busy={spinning || undefined}
-			title={label}
-			onClick={act}
-			onPointerDown={startDrag}
+			onClick={() => {
+				if (notATap.current) notATap.current = false;
+				else act();
+			}}
+			onPointerDown={press}
 			onPointerMove={moveDrag}
-			onPointerUp={endDrag}
-			onPointerCancel={() => setDrag(null)}
+			onPointerUp={lift}
+			onPointerLeave={endHold}
+			// A long press shows the name, not the browser's menu
+			onContextMenu={(e) => e.preventDefault()}
+			onPointerCancel={() => {
+				endHold();
+				setDrag(null);
+			}}
 			onKeyDown={moveByKey}
 		>
-			{spinning ? (
-				<Loader2 className="size-5 animate-spin motion-reduce:animate-none" />
-			) : (
-				<Icon className={large ? 'size-6' : 'size-5'} />
-			)}
+			{/* Over video, so always dark, but for what's on */}
 			<span
-				aria-live={door ? 'polite' : undefined}
 				className={cn(
-					'pointer-events-none absolute flex w-max max-w-32 flex-col rounded-sm bg-black/60 px-1.5 py-0.5 text-center text-white text-xs',
-					side === 'above' ? 'bottom-full mb-1' : 'top-full mt-1',
-					!place.caption && 'bg-black/80',
-					!place.caption &&
-						!asking &&
-						'opacity-0 group-hover/widget:opacity-100 group-focus-visible/widget:opacity-100 group-active/widget:opacity-100',
+					'flex size-7 touch:size-8 items-center justify-center rounded-full shadow-md transition-colors',
+					TONES[tone],
+					large && 'size-10 touch:size-10',
+					editing && 'border-2 border-info border-dashed',
+				)}
+			>
+				{spinning ? (
+					<Loader2 className={cn('size-4 animate-spin motion-reduce:animate-none', large && 'size-5')} />
+				) : (
+					<Icon className={large ? 'size-5' : 'size-4'} />
+				)}
+			</span>
+			<span
+				aria-live={state ? 'polite' : undefined}
+				className={cn(
+					'pointer-events-none absolute flex w-max max-w-32 flex-col rounded-sm bg-black/70 px-1.5 py-0.5 text-center text-white text-xs',
+					side === 'above' ? 'bottom-full' : 'top-full',
+					// By the icon, which is smaller than its button
+					stays && !asking && (side === 'above' ? '-mb-1' : '-mt-1'),
+					!stays &&
+						'opacity-0 group-hover/widget:opacity-100 group-focus-visible/widget:opacity-100 group-data-held/widget:opacity-100',
 				)}
 				style={{ left: `calc(50% + ${shift}px)`, transform: 'translateX(-50%)' }}
 			>
-				<span className="truncate">{caption}</span>
-				{door && !asking && !view.missing && <span className="truncate opacity-80">{door.state}</span>}
+				<span
+					className={cn(
+						'truncate',
+						state &&
+							stays &&
+							'hidden group-hover/widget:inline group-focus-visible/widget:inline group-data-held/widget:inline',
+					)}
+				>
+					{title}
+				</span>
+				{state && <span className="truncate">{state}</span>}
 			</span>
 		</button>
 	);

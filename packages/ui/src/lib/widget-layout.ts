@@ -1,8 +1,8 @@
 /**
  * Where a camera's widgets go on a picture of a given size. Each keeps its place on the picture
- * (`camera-widgets.ts`), but its button and name keep their size on the screen: what has room on a wall
+ * (`camera-widgets.ts`), but its button and words keep their size on the screen: what has room on a wall
  * panel overlaps on a phone. So buttons too close together are moved apart, just as far as it takes, and
- * a name shows only where nothing is in its way.
+ * words show only where nothing is in their way.
  *
  * @module
  */
@@ -14,9 +14,10 @@ export interface LayoutWidget {
 	/** Its center, as fractions of the picture. */
 	x: number;
 	y: number;
-	name: string;
-	/** The lines of its caption: a lock's or cover's has its state under its name. */
-	lines: 1 | 2;
+	/** The lines of words it always shows, where there's room; none for a widget that says nothing. */
+	caption: readonly string[];
+	/** The lines it can show while it's held, focused or asking, over whatever is around it. */
+	peek: readonly string[];
 }
 
 /** A box on the picture, in pixels at no zoom. */
@@ -34,8 +35,10 @@ export interface LayoutPicture {
 	height: number;
 	/** How far it's zoomed in: widgets keep their size, so there's more room between them. */
 	scale: number;
-	/** A button's diameter, in pixels. */
+	/** A button's diameter, in pixels: what a finger can tap. */
 	button: number;
+	/** The diameter of what's drawn in a button's middle, which words go by. */
+	mark: number;
 	/** The empty room under the picture in its view, in pixels: a caption may use it. */
 	below?: number;
 	/** What's over the picture (the viewer's controls, a second lens), to keep out of. */
@@ -49,27 +52,34 @@ export interface CaptionPlace {
 	shift: number;
 }
 
-/** Where a widget goes; no `caption` when there's no room for one. */
+/** Where a widget goes. */
 export interface WidgetPlace extends Spot {
+	/** Where its caption goes; none when it has none, or there's no room for it. */
 	caption?: CaptionPlace;
+	/** Where its words go while it's held: over it, clear of the finger, wherever they fit. */
+	peek: CaptionPlace;
 }
 
 /** Between two buttons, and between a button and what it keeps out of. */
 const BUTTON_GAP = 4;
-/** Between a button and its caption (`mt-1`). */
+/** Between what's drawn and its caption. */
 const CAPTION_GAP = 4;
 /** A caption's widest (`max-w-32`), its padding, and about what a letter takes (`text-xs`). */
 const CAPTION_MAX = 128;
 const CAPTION_PADDING = 12;
 const LETTER = 6.8;
-/** A state's room under a name ("Unavailable"). */
-const STATE_LETTERS = 9;
 const LINE = 16;
 const CAPTION_EDGES = 4;
 /** Moving one button can bring it onto the next: this many rounds settle a full picture. */
 const ROUNDS = 120;
 /** Closer than this is touching, not overlapping. */
 const SLACK = 0.01;
+
+/** The room some lines of words take. */
+const wordsBox = (lines: readonly string[]) => ({
+	wide: Math.min(CAPTION_MAX, Math.max(...lines.map((line) => line.length)) * LETTER + CAPTION_PADDING),
+	tall: lines.length * LINE + CAPTION_EDGES,
+});
 
 const overlaps = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 const clamp = (value: number, low: number, high: number) =>
@@ -137,10 +147,11 @@ function placeButtons(
  * widgets than the picture has room for, they're spread as well as they can be.
  */
 export function layoutWidgets(widgets: readonly LayoutWidget[], picture: LayoutPicture): Record<string, WidgetPlace> {
-	const { scale, button } = picture;
+	const { scale, button, mark } = picture;
 	const width = picture.width * scale;
 	const height = picture.height * scale;
-	if (!width || !height) return Object.fromEntries(widgets.map(({ id, x, y }) => [id, { x, y }]));
+	if (!width || !height)
+		return Object.fromEntries(widgets.map(({ id, x, y }) => [id, { x, y, peek: { side: 'above', shift: 0 } }]));
 	const obstacles = (picture.obstacles ?? []).map((box) => ({
 		left: box.left * scale,
 		top: box.top * scale,
@@ -148,7 +159,7 @@ export function layoutWidgets(widgets: readonly LayoutWidget[], picture: LayoutP
 		bottom: box.bottom * scale,
 	}));
 	const spots = placeButtons(widgets, width, height, button, obstacles);
-	const half = button / 2;
+	const half = mark / 2;
 	const taken: Box[] = [
 		...obstacles,
 		...spots.map(({ x, y }) => ({ left: x - half, right: x + half, top: y - half, bottom: y + half })),
@@ -156,11 +167,10 @@ export function layoutWidgets(widgets: readonly LayoutWidget[], picture: LayoutP
 
 	const captions: (CaptionPlace | undefined)[] = widgets.map(() => undefined);
 	const placeCaption = (index: number) => {
-		const { name, lines } = widgets[index];
+		const { caption } = widgets[index];
+		if (!caption.length) return;
 		const { x, y } = spots[index];
-		const letters = lines === 2 ? Math.max(name.length, STATE_LETTERS) : name.length;
-		const wide = Math.min(CAPTION_MAX, letters * LETTER + CAPTION_PADDING);
-		const tall = lines * LINE + CAPTION_EDGES;
+		const { wide, tall } = wordsBox(caption);
 		const middle = clamp(x, wide / 2, width - wide / 2);
 		for (const side of ['below', 'above'] as const) {
 			const top = side === 'below' ? y + half + CAPTION_GAP : y - half - CAPTION_GAP - tall;
@@ -176,9 +186,15 @@ export function layoutWidgets(widgets: readonly LayoutWidget[], picture: LayoutP
 			return;
 		}
 	};
-	// A lock's or cover's state matters more than a lamp's name
-	const order = widgets.map((_, index) => index).sort((a, b) => widgets[b].lines - widgets[a].lines);
-	for (const index of order) placeCaption(index);
+	widgets.forEach((_, index) => {
+		placeCaption(index);
+	});
+	const peekOf = (index: number): CaptionPlace => {
+		const { x, y } = spots[index];
+		const { wide, tall } = wordsBox(widgets[index].peek);
+		const fits = y - button / 2 - CAPTION_GAP - tall >= 0;
+		return { side: fits ? 'above' : 'below', shift: clamp(x, wide / 2, width - wide / 2) - x };
+	};
 
 	return Object.fromEntries(
 		widgets.map(({ id }, index) => [
@@ -186,6 +202,7 @@ export function layoutWidgets(widgets: readonly LayoutWidget[], picture: LayoutP
 			{
 				x: spots[index].x / width,
 				y: spots[index].y / height,
+				peek: peekOf(index),
 				...(captions[index] && { caption: captions[index] }),
 			},
 		]),

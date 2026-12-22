@@ -35,6 +35,8 @@ export interface CameraWidget {
 	y: number;
 	/** Its own name; the entity's when it has none. */
 	name?: string;
+	/** In the row under the picture, not on it. It keeps its place for when it's put back. */
+	under?: boolean;
 }
 
 /** A place on the picture, as fractions of its width and height. */
@@ -72,7 +74,15 @@ export function parseCameraWidgets(views: unknown): CameraWidgets {
 			const y = finiteNumber(item?.y);
 			if (!id || !entityId || x === undefined || y === undefined || !widgetKind(entityId)) return [];
 			const name = trimmedString(item?.name);
-			return [{ id, entity_id: entityId, ...keepOnPicture({ x, y }), ...(name && { name }) }];
+			return [
+				{
+					id,
+					entity_id: entityId,
+					...keepOnPicture({ x, y }),
+					...(name && { name }),
+					...(item?.under === true && { under: true }),
+				},
+			];
 		});
 	}
 	return parsed;
@@ -93,6 +103,12 @@ export function spotAt(
 ): Spot {
 	if (!picture.width || !picture.height) return { x: 0.5, y: 0.5 };
 	return { x: (point.x - picture.left) / picture.width, y: (point.y - picture.top) / picture.height };
+}
+
+/** A new widget for an entity: a scene, which is nowhere in the picture, starts under it. */
+export function newWidget(id: string, entityId: string, widgets: readonly CameraWidget[]): CameraWidget {
+	const under = widgetKind(entityId) === 'scene' || entityId.endsWith('_stateful_scene');
+	return { id, entity_id: entityId, ...freeSpot(widgets.filter((w) => !w.under)), ...(under && { under }) };
 }
 
 /** Where a new widget goes: the middle, or the first place out from it no other widget is on. */

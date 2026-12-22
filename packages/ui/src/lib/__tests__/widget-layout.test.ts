@@ -1,23 +1,23 @@
 import { describe, expect, it } from 'bun:test';
 import { type LayoutPicture, type LayoutWidget, layoutWidgets } from '../widget-layout';
 
-const PHONE: LayoutPicture = { width: 317, height: 178, scale: 1, button: 44 };
-const DESKTOP: LayoutPicture = { width: 916, height: 515, scale: 1, button: 44 };
+const PHONE: LayoutPicture = { width: 317, height: 178, scale: 1, button: 44, mark: 28 };
+const DESKTOP: LayoutPicture = { width: 916, height: 515, scale: 1, button: 44, mark: 28 };
 
 const widget = (id: string, x: number, y: number, extra: Partial<LayoutWidget> = {}): LayoutWidget => ({
 	id,
 	x,
 	y,
-	name: 'Porch light',
-	lines: 1,
+	caption: ['Porch light'],
+	peek: ['Porch light'],
 	...extra,
 });
 const PORCH = [
 	widget('entry', 0.71, 0.4),
-	widget('living', 0.55, 0.52, { name: 'Living room lamp' }),
-	widget('driveway', 0.14, 0.6, { name: 'Driveway' }),
-	widget('lock', 0.71, 0.66, { name: 'Front door', lines: 2 }),
-	widget('movie', 0.38, 0.32, { name: 'Movie night' }),
+	widget('living', 0.55, 0.52, { caption: ['Living room lamp'] }),
+	widget('driveway', 0.14, 0.6, { caption: ['Driveway'] }),
+	widget('lock', 0.71, 0.66, { caption: ['Unlocked'] }),
+	widget('movie', 0.38, 0.32, { caption: ['Movie night'] }),
 ];
 
 /** Each widget's button in pixels on the screen, and the smallest distance between two. */
@@ -95,26 +95,33 @@ describe('layoutWidgets', () => {
 	});
 
 	it("uses the empty room under a phone's picture for a name", () => {
-		const low = [widget('lock', 0.5, 0.8, { lines: 2 }), widget('lamp', 0.5, 0.5)];
+		const low = [widget('lock', 0.5, 0.8, { caption: ['Unlocked'] }), widget('lamp', 0.5, 0.53)];
 		expect(layoutWidgets(low, PHONE).lock.caption).toBeUndefined();
 		expect(layoutWidgets(low, { ...PHONE, below: 80 }).lock.caption?.side).toBe('below');
 	});
 
-	it("names a lock, whose state it says, before a lamp that's in the way", () => {
-		// Room for one name, under the picture
-		const places = layoutWidgets([widget('lamp', 0.4, 0.5), widget('lock', 0.6, 0.5, { lines: 2 })], {
-			...PHONE,
-			height: 90,
-			below: 20,
-		});
-		expect(places.lock.caption?.side).toBe('below');
-		expect(places.lamp.caption).toBeUndefined();
+	it('keeps no room for a widget that says nothing', () => {
+		const spots = [widget('dot', 0.4, 0.5, { caption: [] }), widget('lock', 0.6, 0.5, { caption: ['Unlocked'] })];
+		const places = layoutWidgets(spots, PHONE);
+		expect(places.dot.caption).toBeUndefined();
+		expect(places.lock.caption).toBeDefined();
+	});
+
+	it("puts a held widget's words over it, under it at the top, and on the picture at the sides", () => {
+		const places = layoutWidgets(
+			[widget('middle', 0.5, 0.6), widget('top', 0.5, 0.08), widget('left', 0.02, 0.6), widget('right', 0.98, 0.6)],
+			PHONE,
+		);
+		expect(places.middle.peek).toEqual({ side: 'above', shift: 0 });
+		expect(places.top.peek.side).toBe('below');
+		expect(places.left.peek.shift).toBeGreaterThan(0);
+		expect(places.right.peek.shift).toBeLessThan(0);
 	});
 
 	it('does its best with more than fit, and waits for a picture with a size', () => {
 		const many = Array.from({ length: 24 }, (_, i) => widget(`${i}`, 0.5, 0.5));
 		const { spots } = measure(many, { ...PHONE, width: 262, height: 147 });
 		for (const { x, y } of spots) expect(Number.isFinite(x) && Number.isFinite(y)).toBe(true);
-		expect(layoutWidgets([widget('a', 0.3, 0.4)], { ...PHONE, width: 0 })).toEqual({ a: { x: 0.3, y: 0.4 } });
+		expect(layoutWidgets([widget('a', 0.3, 0.4)], { ...PHONE, width: 0 })).toMatchObject({ a: { x: 0.3, y: 0.4 } });
 	});
 });

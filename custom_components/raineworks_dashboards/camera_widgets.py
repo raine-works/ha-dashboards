@@ -14,7 +14,8 @@ A view is a camera by the prefix its entities share (`front_door`, whichever
 resolution channel shows; `lib/camera-widgets.ts` has the same rule), or its
 package lens (`front_door/package`), whose picture is another one. A widget's
 place is a fraction of the picture (0 to 1 from its left and top), so it stays
-on the same thing in the picture at any size. Tapping a widget calls Home
+on the same thing in the picture at any size; one kept `under` the picture, in the
+row there, has a place too, for when it's put back. Tapping a widget calls Home
 Assistant's own actions as the person who tapped it: nothing here acts for them.
 """
 
@@ -89,6 +90,8 @@ WIDGETS = vol.All(
             vol.Optional("name"): vol.All(
                 str, vol.Strip, vol.Length(min=1, max=MAX_NAME)
             ),
+            # In the row under the picture, not on it
+            vol.Optional("under"): bool,
         }
     ],
     vol.Length(max=MAX_WIDGETS),

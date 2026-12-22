@@ -56,7 +56,9 @@ export const AddWidgetDialog: React.FC<{
 		<DialogContent size="detail">
 			<DialogHeader>
 				<DialogTitle>Add Widget</DialogTitle>
-				<DialogDescription>Pick what it's for, then drag it into place</DialogDescription>
+				<DialogDescription>
+					Pick what it's for, then drag it into place. Scenes start under the picture
+				</DialogDescription>
 			</DialogHeader>
 			{open && <WidgetPicker view={view} cameras={cameras} onPick={onPick} />}
 		</DialogContent>
@@ -141,20 +143,20 @@ const ChoiceRow: React.FC<{ choice: WidgetChoice; onPick: (entityId: string) => 
 	);
 };
 
-/** A placed widget's own name, and taking it off the picture. */
+/** A placed widget's own name, whether it's on the picture or under it, and removing it. */
 export const EditWidgetDialog: React.FC<{
 	/** The widget being edited (null: closed). */
 	widget: CameraWidget | null;
 	cameras: CameraDevice[];
-	/** Its new name; undefined goes back to the entity's. */
-	onRename: (widget: CameraWidget, name: string | undefined) => void;
+	/** Its new name (undefined goes back to the entity's) and whether it's under the picture. */
+	onSave: (widget: CameraWidget, change: Pick<CameraWidget, 'name' | 'under'>) => void;
 	onRemove: (widget: CameraWidget) => void;
 	onClose: () => void;
-}> = ({ widget, cameras, onRename, onRemove, onClose }) => (
+}> = ({ widget, cameras, onSave, onRemove, onClose }) => (
 	<Dialog open={!!widget} onOpenChange={(open) => !open && onClose()}>
 		<DialogContent size="detail">
 			{widget && (
-				<EditWidgetFields key={widget.id} widget={widget} cameras={cameras} onRename={onRename} onRemove={onRemove} />
+				<EditWidgetFields key={widget.id} widget={widget} cameras={cameras} onSave={onSave} onRemove={onRemove} />
 			)}
 		</DialogContent>
 	</Dialog>
@@ -163,10 +165,11 @@ export const EditWidgetDialog: React.FC<{
 const EditWidgetFields: React.FC<{
 	widget: CameraWidget;
 	cameras: CameraDevice[];
-	onRename: (widget: CameraWidget, name: string | undefined) => void;
+	onSave: (widget: CameraWidget, change: Pick<CameraWidget, 'name' | 'under'>) => void;
 	onRemove: (widget: CameraWidget) => void;
-}> = ({ widget, cameras, onRename, onRemove }) => {
+}> = ({ widget, cameras, onSave, onRemove }) => {
 	const [name, setName] = useState(widget.name ?? '');
+	const [under, setUnder] = useState(!!widget.under);
 	const entity = useEntity(widget.entity_id);
 	const { name: ownName, missing } = widgetView({ entity_id: widget.entity_id }, entity, cameras);
 	const id = useId();
@@ -175,7 +178,7 @@ const EditWidgetFields: React.FC<{
 			className="contents"
 			onSubmit={(e: Event) => {
 				e.preventDefault();
-				onRename(widget, name.trim() || undefined);
+				onSave(widget, { name: name.trim() || undefined, under: under || undefined });
 			}}
 		>
 			<DialogHeader>
@@ -197,6 +200,27 @@ const EditWidgetFields: React.FC<{
 					enterKeyHint="done"
 					className="h-12 text-base md:text-base"
 				/>
+			</div>
+			<div className="flex flex-col gap-2">
+				<span id={`${id}-place`} className="font-medium text-sm">
+					Place
+				</span>
+				<div role="radiogroup" aria-labelledby={`${id}-place`} className="flex gap-2">
+					{[false, true].map((value) => (
+						<Button
+							key={String(value)}
+							type="button"
+							role="radio"
+							aria-checked={value === under}
+							variant={value === under ? 'default' : 'outline'}
+							size="xl"
+							onClick={() => setUnder(value)}
+							className="flex-1"
+						>
+							{value ? 'Under it' : 'On the picture'}
+						</Button>
+					))}
+				</div>
 			</div>
 			<DialogFooter>
 				<Button type="button" variant="outline" size="xl" onClick={() => onRemove(widget)} className="sm:mr-auto">
