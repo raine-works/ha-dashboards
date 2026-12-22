@@ -1,9 +1,13 @@
 """Each lock's fault sensor: on when its last lock failed, off once it locks."""
 
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import (
+    area_registry as ar,
+    device_registry as dr,
+    entity_registry as er,
+)
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.raineworks_dashboards.binary_sensor import is_fault
 
@@ -72,10 +76,11 @@ async def test_a_failed_lock_then_a_good_one(
 
 async def test_in_the_locks_area(hass: HomeAssistant, lock: str, setup) -> None:
     registry = er.async_get(hass)
+    area = ar.async_get(hass).async_create("Entry")
     device_id = registry.async_get(lock).device_id
-    dr.async_get(hass).async_update_device(device_id, area_id="entry")
+    dr.async_get(hass).async_update_device(device_id, area_id=area.id)
     await setup()
-    assert registry.async_get(FAULT).area_id == "entry"
+    assert registry.async_get(FAULT).area_id == area.id
 
 
 async def test_a_locked_lock_has_no_fault_whatever_was_kept(

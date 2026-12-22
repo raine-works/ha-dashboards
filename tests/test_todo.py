@@ -2,7 +2,7 @@
 
 from homeassistant.core import Context, HomeAssistant, SupportsResponse
 import pytest
-from pytest_homeassistant_custom_component.common import async_mock_service
+from pytest_homeassistant.common import async_mock_service
 
 from custom_components.raineworks_dashboards.push import async_preferences
 from custom_components.raineworks_dashboards.todo import description, due_label
