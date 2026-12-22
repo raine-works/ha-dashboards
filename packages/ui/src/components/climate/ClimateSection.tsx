@@ -277,7 +277,7 @@ const ClimateSectionContent: React.FC = () => {
 									className="w-full flex-wrap"
 								>
 									{presetOptions.map((option) => (
-										<ToggleGroupItem key={option} value={option} className="basis-1/5">
+										<ToggleGroupItem key={option} value={option} className="min-w-fit basis-1/5 touch:min-w-fit">
 											{capitalize(option)}
 										</ToggleGroupItem>
 									))}
