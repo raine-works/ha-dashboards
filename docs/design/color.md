@@ -48,8 +48,10 @@ from the page and only the hairline separated them.
 
 ## The brand gradient
 
-- Decoration only: the primary button's edge, a selected toggle's edge, the focus edge, the glow
-  under the main action, one hairline per page, the sidebar's selection.
+- Decoration only: the primary button's edge, a selected toggle's edge, the glow under the main
+  action, one hairline per page, the sidebar's selection.
+- **Never a surface**: no card, tile or row gets a gradient edge, hovered or focused. Hover is a
+  tile's fill; focus is the ring.
 - **Never a state**: not success, not "on", not selected-as-meaning.
 - **Never text.** Where text must be tinted, the teal ink `#1f7f92` (4.66:1 on white).
 - **One gradient element in view.**

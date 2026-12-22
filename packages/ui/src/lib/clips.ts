@@ -152,6 +152,27 @@ export function clipFilters(camera: BrowseItem): ClipFilter[] {
 export const clipListId = (cameraBrowseId: string, filter: ClipFilter, days: ClipRange) =>
 	`${cameraBrowseId}:${filter}:recent:${days}`;
 
+/** The media source id of one event's clip, on the NVR that a camera's browse id names. */
+export const eventClipId = (cameraBrowseId: string, eventId: string) =>
+	`${cameraBrowseId.split(':browse')[0]}:event:${eventId}`;
+
+/** Whether looking an event up failed because it's still happening (Home Assistant's "Event is still ongoing"). */
+export const isOngoingEvent = (err: unknown) =>
+	/still ongoing/i.test(String((err as { message?: unknown } | undefined)?.message ?? ''));
+
+/** The shortest range of the clip list that reaches back to `start` (the longest for anything older). */
+export function clipRangeFor(start: Date, now = new Date()): ClipRange {
+	const days = (now.getTime() - start.getTime()) / 86_400_000;
+	return CLIP_RANGES.find((range) => days < range.days)?.days ?? 30;
+}
+
+/**
+ * Whether two clips are the same event: by id, else by its time and type (Protect knows an event by
+ * two ids, and the list needn't use the one a notification had).
+ */
+export const isSameClip = (a: Clip, b: Clip) =>
+	a.id === b.id || (a.start.getTime() === b.start.getTime() && a.label === b.label);
+
 /** A clip's thumbnail path to sign (Protect returns a 360px square whatever size is asked for). */
 export const clipThumbnailPath = (thumbnail: string) => thumbnail.split('?')[0];
 

@@ -1102,13 +1102,13 @@ ha-camera-stream {
 
 /* Theme effects: a theme with a gradient (Raineworks) puts `data-effects="edges glow"` on the
    mount point (themes/css.ts). Ported from raineworks.com: the gradient is decoration, on what to
-   press and what's chosen, never a status. @property doesn't work in a ShadowRoot, so the edges
+   press and what's chosen, never a status and never a surface (a card or a tile gets no edge, hovered
+   or not, so they all behave alike). @property doesn't work in a ShadowRoot, so the edges
    fade in with opacity rather than a registered mix. */
 @layer components {
 	[data-effects~="edges"]
 		:is(
 			[data-slot="button"][data-variant="default"]:not([data-size^="icon"]),
-			[data-slot="card"],
 			[data-slot="toggle-group-item"][data-state="on"],
 			[data-slot="tabs-trigger"][data-state="active"]
 		) {
@@ -1117,7 +1117,6 @@ ha-camera-stream {
 	[data-effects~="edges"]
 		:is(
 			[data-slot="button"][data-variant="default"]:not([data-size^="icon"]),
-			[data-slot="card"],
 			[data-slot="toggle-group-item"][data-state="on"],
 			[data-slot="tabs-trigger"][data-state="active"]
 		)::before {
@@ -1138,13 +1137,6 @@ ha-camera-stream {
 		pointer-events: none;
 		transition: opacity 200ms;
 	}
-	/* Cards are plain until hovered or something in them is focused */
-	[data-effects~="edges"] [data-slot="card"]::before {
-		opacity: 0;
-	}
-	[data-effects~="edges"] [data-slot="card"]:is(:hover, :focus-within)::before {
-		opacity: 1;
-	}
 	/* The header, a hairline of the gradient along its bottom */
 	[data-effects~="edges"] [data-panel-header]::after {
 		content: "";
@@ -1161,9 +1153,6 @@ ha-camera-stream {
 		);
 		opacity: 0.7;
 		pointer-events: none;
-	}
-	[data-effects~="edges"] [data-panel-header]::before {
-		display: none;
 	}
 	/* A glow under what to press (not the icon buttons a light's own color fills), brighter as
 	   it's pressed or focused; with the focus ring, never instead of it */

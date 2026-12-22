@@ -1,17 +1,18 @@
 /**
- * The cameras card: a snapshot of every camera, each opening its live view.
+ * The cameras: a snapshot of each, opening its live view. A group like the doors' and garage's (the
+ * same label, no card of its own), its pictures standing free as the rooms' tiles do.
  *
  * @module
  */
 
-import { Cctv } from 'lucide-react';
 import type React from 'preact/compat';
 import { useState } from 'preact/compat';
 import { useHassSelector } from '../../context/HassContext';
 import { CAMERAS_WATCH, discoverCameras } from '../../lib/cameras';
 import { cn } from '../../lib/utils';
 import { CameraModal, CameraThumbnail } from '../camera';
-import { Button, Card } from '../ui';
+import { SectionGroup } from '../layout/Section';
+import { Button } from '../ui';
 
 const ALL = 'all';
 
@@ -32,14 +33,15 @@ export const CamerasCard: React.FC<{ compact?: boolean; onViewAll?: () => void }
 	if (cameras.length === 0) return null;
 
 	return (
-		<Card className={cn('shrink-0 gap-3', compact ? 'gap-2 p-3' : 'p-4')}>
-			<div className="flex items-center gap-2">
-				<Cctv className="size-5 text-muted-foreground" />
-				<span className="min-w-0 flex-1 truncate font-semibold">Cameras</span>
+		<SectionGroup
+			label="Cameras"
+			actions={
 				<Button variant="outline" size="sm" onClick={onViewAll ?? (() => setSelected(ALL))}>
 					View all
 				</Button>
-			</div>
+			}
+			className="shrink-0"
+		>
 			<div className={cn('grid gap-3', cameras.length > 1 && 'grid-cols-2', compact && 'gap-2')}>
 				{cameras.map((camera) => (
 					<CameraThumbnail key={camera.id} camera={camera} dim={false} onSelect={() => setSelected(camera.entityId)} />
@@ -52,6 +54,6 @@ export const CamerasCard: React.FC<{ compact?: boolean; onViewAll?: () => void }
 				initialCamera={selected && selected !== ALL ? selected : undefined}
 				onClose={() => setSelected(null)}
 			/>
-		</Card>
+		</SectionGroup>
 	);
 };

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'bun:test';
 import {
 	type BrowseItem,
+	type Clip,
 	clipFileName,
 	clipFilters,
 	clipListId,
+	clipRangeFor,
 	clipThumbnailPath,
 	downloadClip,
+	eventClipId,
 	findProtectCamera,
 	formatClipClock,
 	formatClipDay,
@@ -14,6 +17,8 @@ import {
 	frameTimes,
 	groupClipsByDay,
 	isCompleteMp4,
+	isOngoingEvent,
+	isSameClip,
 	nextClipSpeed,
 	toClip,
 	toClips,
@@ -79,6 +84,34 @@ describe('toClips', () => {
 			],
 		});
 		expect(clips.map((c) => c.label)).toEqual(['Ring', 'Package']);
+	});
+});
+
+describe("a link's event", () => {
+	it("is looked up on its camera's NVR", () => {
+		expect(eventClipId(`${NVR}:browse:6a82`, 'ring-1')).toBe(`${NVR}:event:ring-1`);
+	});
+
+	it("knows Home Assistant's answer for one still happening from any other failure", () => {
+		expect(isOngoingEvent({ code: 'browse_media_failed', message: 'Event is still ongoing' })).toBe(true);
+		expect(isOngoingEvent(new Error('Unexpected identifier: x'))).toBe(false);
+		expect(isOngoingEvent(undefined)).toBe(false);
+	});
+
+	it('opens the list on the shortest range that reaches it', () => {
+		const now = new Date(2026, 9, 18, 12);
+		expect(clipRangeFor(new Date(2026, 9, 18, 9), now)).toBe(1);
+		expect(clipRangeFor(new Date(2026, 9, 15), now)).toBe(7);
+		expect(clipRangeFor(new Date(2026, 8, 25), now)).toBe(30);
+		expect(clipRangeFor(new Date(2026, 1, 1), now)).toBe(30);
+	});
+
+	it('is the same clip in the list under another id', () => {
+		const clip = (title: string, id: string) => toClip(event(title, id)) as Clip;
+		const ring = clip('10/18/26 21:24:14 10s Ring Event', 'uuid');
+		expect(isSameClip(ring, clip('10/18/26 21:24:14 10s Ring Event', 'hex'))).toBe(true);
+		expect(isSameClip(ring, clip('10/18/26 21:24:14 10s Motion Event', 'hex'))).toBe(false);
+		expect(isSameClip(ring, clip('10/18/26 21:30:00 10s Ring Event', 'hex'))).toBe(false);
 	});
 });
 

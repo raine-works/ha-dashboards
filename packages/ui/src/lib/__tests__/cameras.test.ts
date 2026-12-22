@@ -9,10 +9,12 @@ import {
 	findCamera,
 	isCameraRecording,
 	linkedCamera,
+	linkedEvent,
 	PACKAGE_ACTIVE_MS,
 	PACKAGE_CLOCK_SKEW_MS,
 	snapshotUrl,
 	talkbackPresets,
+	visitorStillThere,
 } from '../cameras';
 import { touches } from '../hass-store';
 
@@ -200,6 +202,49 @@ describe('linkedCamera', () => {
 		expect(linkedCamera('')).toBeUndefined();
 		expect(linkedCamera('?camera=light.kitchen')).toBeUndefined();
 		expect(linkedCamera('?camera=camera.x<script>')).toBeUndefined();
+	});
+});
+
+describe('linkedEvent', () => {
+	it("reads the event's id beside the camera", () => {
+		expect(linkedEvent('?camera=camera.porch&event=01a2b3c4-0000-7430-8f9e-0123456789ab')).toBe(
+			'01a2b3c4-0000-7430-8f9e-0123456789ab',
+		);
+	});
+
+	it('ignores none, and anything that could reach past the event in a media source id', () => {
+		expect(linkedEvent('?camera=camera.porch')).toBeUndefined();
+		expect(linkedEvent('?event=')).toBeUndefined();
+		expect(linkedEvent('?event=None:browse/all')).toBeUndefined();
+	});
+});
+
+describe('visitorStillThere', () => {
+	const at = (seconds: number) => new Date(Date.UTC(2026, 9, 18, 12, 0, seconds)).toISOString();
+	const states = (person: string, since: number, rang = 'ring-1') => ({
+		'binary_sensor.porch_person_detected': {
+			...entity('binary_sensor.porch_person_detected', '', person),
+			last_changed: at(since),
+		},
+		'event.porch_doorbell': {
+			...entity('event.porch_doorbell', '', at(60)),
+			attributes: { event_id: rang },
+		},
+	});
+
+	it('is whoever rang, seen from before the ring or just after it', () => {
+		expect(visitorStillThere(states('on', 50), 'porch', 'ring-1')).toBe(true);
+		expect(visitorStillThere(states('on', 75), 'porch', 'ring-1')).toBe(true);
+	});
+
+	it('is not once they have gone, for the next visitor, or for an older ring', () => {
+		expect(visitorStillThere(states('off', 50), 'porch', 'ring-1')).toBe(false);
+		expect(visitorStillThere(states('on', 600), 'porch', 'ring-1')).toBe(false);
+		expect(visitorStillThere(states('on', 50, 'ring-2'), 'porch', 'ring-1')).toBe(false);
+	});
+
+	it('is not for a camera that detects no people', () => {
+		expect(visitorStillThere({}, 'porch', 'ring-1')).toBe(false);
 	});
 });
 

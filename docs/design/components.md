@@ -13,7 +13,8 @@ A screen's group (Lighting, Security, Climate): the one `SectionHeader` (a neutr
 its actions), then its content on one surface. **No second header inside a section**: a group in it
 gets a plain overline ("Doors", "Garage", "Main floor"), with the group's own actions at its end
 (Open all / Close all). Replaces today's cards-with-headers inside
-sections (Thermostats, Scent, Curtains, Fan, Cameras).
+sections (Thermostats, Scent, Curtains, Fan, Cameras). The cameras' pictures stand free under
+their label, as the rooms' tiles do.
 
 ### Tile
 

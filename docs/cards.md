@@ -34,7 +34,8 @@ For desktops, laptops and phones (the Companion app included).
 - No scrollbars: lists and columns scroll by touch, wheel or keyboard without a bar, and the page's
   own is hidden while a dashboard is on it.
 - Links: `?view=security` (or `lights`, `climate`, `music`, `cameras`) opens a tab, `?camera=<entity>`
-  opens a camera, `?brief=1` the daily brief, `?todo=<list>&item=<uid>` a to-do item, `?vacuum=<entity>`
+  opens a camera (add `&event=<UniFi Protect event id>`, a doorbell ring's `event_id`, to open that
+  event's clip once it's over and the live view only while it's still happening), `?brief=1` the daily brief, `?todo=<list>&item=<uid>` a to-do item, `?vacuum=<entity>`
   a robot vacuum (its problem push opens it).
 
 | Option | | |

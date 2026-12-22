@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from 'preact/compat';
 import { useHassApi, useHassReady } from '../../context/HassContext';
+import { visitorStillThere } from '../../lib/cameras';
 import {
 	type BrowseItem,
 	type Clip,
@@ -14,8 +15,11 @@ import {
 	type ClipRange,
 	clipFilters,
 	clipListId,
+	eventClipId,
 	findProtectCamera,
+	isOngoingEvent,
 	PROTECT_ROOT,
+	toClip,
 	toClips,
 } from '../../lib/clips';
 import type { HomeAssistant } from '../../types/homeassistant';
@@ -93,6 +97,49 @@ export function useCameraClips(cameraId: string, filter: ClipFilter, days: ClipR
 	}, [ready, cameraId, filter, days, version]);
 
 	return { ...state, reload: () => setVersion((v) => v + 1) };
+}
+
+/**
+ * What a link's event opens: `finding` until that's known, `live` while it's still happening (or the
+ * camera keeps no clips), its `clip` once it's over, or the camera's `clips` when it can't be found.
+ */
+export type LinkedEventState = { show: 'finding' | 'live' | 'clips' } | { show: 'clip'; clip: Clip };
+
+async function findEvent(hass: HomeAssistant, cameraId: string, eventId: string): Promise<LinkedEventState> {
+	if (visitorStillThere(hass.states, cameraId, eventId)) return { show: 'live' };
+	try {
+		const camera = await protectCamera(hass, cameraId);
+		if (!camera) return { show: 'live' };
+		const clip = toClip(await browse(hass, eventClipId(camera.browseId, eventId)));
+		return clip ? { show: 'clip', clip } : { show: 'clips' };
+	} catch (err) {
+		if (isOngoingEvent(err)) return { show: 'live' };
+		console.error('Could not find the clip a link asked for', err);
+		return { show: 'clips' };
+	}
+}
+
+/**
+ * What to open for the event a link is about (a doorbell's ring), decided once: the picture doesn't
+ * change under whoever's watching when the event ends. Live without an event, or a camera.
+ */
+export function useLinkedEvent(cameraId: string | undefined, eventId: string | undefined): LinkedEventState {
+	const { getHass } = useHassApi();
+	const ready = useHassReady();
+	const [state, setState] = useState<LinkedEventState>({ show: 'finding' });
+
+	useEffect(() => {
+		const hass = getHass();
+		if (!ready || !hass || !cameraId || !eventId) return;
+		let active = true;
+		setState({ show: 'finding' });
+		findEvent(hass, cameraId, eventId).then((found) => active && setState(found));
+		return () => {
+			active = false;
+		};
+	}, [ready, cameraId, eventId]);
+
+	return cameraId && eventId ? state : { show: 'live' };
 }
 
 /** A signed URL for a clip's MP4 (valid for a day), from `media_source/resolve_media`. */
