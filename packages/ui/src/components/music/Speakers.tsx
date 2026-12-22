@@ -17,6 +17,7 @@ import {
 	joinableSpeakers,
 	MEDIA_FEATURE,
 	type MusicPlayer as Player,
+	showsLiveSong,
 	speakerGroups,
 	supports,
 } from '../../lib/music';
@@ -37,7 +38,8 @@ const LeaderBadge: React.FC = () => (
 function playerStatus(player: Player, players: Player[], state: Player['state'], starting = false): string {
 	if (player.leader) return `Following ${players.find((p) => p.entityId === player.leader)?.name ?? 'the group'}`;
 	if (state === 'unavailable') return 'Offline';
-	if (state === 'playing') return player.title ?? 'Playing';
+	if (state === 'playing')
+		return showsLiveSong(player) ? `${player.title} · ${player.liveInput?.name}` : (player.title ?? 'Playing');
 	if (starting) return 'Starting…';
 	// A pause shows as idle on these speakers; the track stays loaded
 	if (hasMedia({ ...player, state })) return `Paused · ${player.title}`;

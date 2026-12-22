@@ -144,9 +144,11 @@ house:
     fallback: tts.google_translate_en_com
   live_inputs:                                # inputs a speaker can play (a turntable)
     - name: Turntable
+      kind: turntable                                 # its icon and words: turntable (the default), cd, cassette, radio, computer or other
       client_id: sensor.turntable_sendspin_client_id  # the device's Sendspin client ID: plays sendspin://audio_source/<it>
       signal: binary_sensor.turntable_signal
     - name: Tape
+      kind: cassette
       uri: sendspin://audio_source/abc123             # or a fixed Music Assistant URI
   bedtime_routines:                           # a room's bedtime extras, beyond what its labels say
     switch.bedroom_bedtime:
@@ -162,6 +164,9 @@ house:
 - A bedtime step's `kind` sets its icon: `rooms`, `lights`, `media`, `speaker`, `fan`, `covers`,
   `locks`, `climate`, `alert` or `panels`. Its `actions` name the actions your automation runs, so a
   test can check the list stays true.
+- A live input's `kind` is what's plugged into it (**Type** in the integration's Live input options). Music shows its
+  icon, turning for a turntable or a CD player; once Music Assistant names the song (its Song Recognition provider),
+  the cover, title and artist show, with the icon on the cover's corner.
 - Module ids are in [Modules](reference/modules.md).
 
 ## Bedtime

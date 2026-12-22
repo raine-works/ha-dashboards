@@ -200,7 +200,8 @@ async def test_live_input_by_client_id(hass: HomeAssistant, setup) -> None:
     await hass.config_entries.options.async_configure(
         result["flow_id"],
         {
-            "name": " Turntable ",
+            "name": " CD player ",
+            "kind": "cd",
             "client_id": "sensor.a1s_sendspin_client_id",
             "signal": "binary_sensor.a1s_audio_signal",
         },
@@ -208,7 +209,8 @@ async def test_live_input_by_client_id(hass: HomeAssistant, setup) -> None:
     await hass.async_block_till_done()
     assert entry.options[CONF_HOUSE]["live_inputs"] == [
         {
-            "name": "Turntable",
+            "name": "CD player",
+            "kind": "cd",
             "client_id": "sensor.a1s_sendspin_client_id",
             "signal": "binary_sensor.a1s_audio_signal",
         },

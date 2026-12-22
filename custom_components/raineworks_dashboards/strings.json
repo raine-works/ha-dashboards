@@ -140,11 +140,13 @@
 				"description": "A live input music can play on any speaker, such as a turntable on a Sendspin source. Pick the sensor with its device's Sendspin client ID (the A1S firmware's \"Sendspin Client ID\"): the dashboards play `sendspin://audio_source/` followed by that ID, and follow the device if its ID changes. Or give a fixed Music Assistant URI instead. Clear both to remove the input.",
 				"data": {
 					"name": "Name",
+					"kind": "Type",
 					"client_id": "Sendspin client ID sensor",
 					"uri": "Music Assistant URI",
 					"signal": "Signal"
 				},
 				"data_description": {
+					"kind": "What's plugged into the input. The music player shows its icon, on the corner of the cover once the song is recognised.",
 					"client_id": "Wins over the URI.",
 					"signal": "On while audio reaches the input (the record is playing); its button is off while this is unavailable."
 				}
