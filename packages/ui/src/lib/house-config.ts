@@ -49,7 +49,7 @@ export interface HouseTts {
  * `modules` are always there (empty when unset), the rest optional.
  */
 export interface HouseConfig {
-	/** The speaker that announces for the house (the kitchen timer, the Daily dialog's first pick). */
+	/** The speaker that announces for the house (the timers, the Daily dialog's first pick). */
 	announceSpeaker?: string;
 	/** The weather entity; else the first `weather.*`. */
 	weather?: string;
@@ -67,6 +67,11 @@ export interface HouseConfig {
 	tts: HouseTts;
 	/** The birthdays calendar; else the one named "Birthdays". */
 	birthdayCalendar?: string;
+	/**
+	 * The Music Assistant speakers the music player lists, in this order; none = the ones labeled
+	 * Household Speaker, else every one.
+	 */
+	musicSpeakers?: string[];
 	/** The speakers the Messages dialog offers; none = every speaker that plays announcements. */
 	messageSpeakers?: string[];
 	/** The TVs the Messages dialog offers; none = every Raineworks TV. */
@@ -166,6 +171,7 @@ export function parseHouseConfig(raw: unknown): HouseConfig {
 			fallback: entityOf(tts.fallback, 'tts'),
 		},
 		birthdayCalendar: entityOf(config.birthday_calendar, 'calendar'),
+		musicSpeakers: entities(config.music_speakers, 'media_player'),
 		messageSpeakers: entities(config.message_speakers, 'media_player'),
 		messageTvs: entities(config.message_tvs, 'media_player'),
 		bedtimeRoutines: routines,

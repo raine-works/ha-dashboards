@@ -98,7 +98,7 @@ views:
       - type: custom:wall-panel-dashboard
         name: Kitchen wall panel   # says where an alarm was armed or disarmed
         floor: main_floor          # this floor's lights first
-        timer: true                # a countdown timer in the header
+        timer: true                # the house's timers in the header
 ```
 
 Any tablet works: a panel's hardware is found on its device (a light for status, a button or switch

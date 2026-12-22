@@ -37,6 +37,7 @@ async def _open(hass: HomeAssistant, entry, step: str):
         "house",
         "chimes",
         "bedtime",
+        "thermostat_presets",
         "laundry",
         "live_input",
     ]
@@ -165,6 +166,26 @@ async def test_house_and_laundry_keep_each_other_and_general(
             }
         },
     }
+
+
+async def test_music_speakers_are_picked_ordered_and_cleared(
+    hass: HomeAssistant, hass_ws_client, setup
+) -> None:
+    """The picked speakers reach the dashboards in their order; none picked, the key
+    goes, and the dashboards list every speaker again."""
+    entry = await setup()
+    client = await hass_ws_client(hass)
+
+    async def saved(user_input: dict) -> dict:
+        result = await _open(hass, entry, "house")
+        await hass.config_entries.options.async_configure(result["flow_id"], user_input)
+        await hass.async_block_till_done()
+        await client.send_json_auto_id({"type": "raineworks_dashboards/info"})
+        return (await client.receive_json())["result"]["house"]
+
+    picked = ["media_player.office", "media_player.attic"]
+    assert (await saved({"music_speakers": picked}))["music_speakers"] == picked
+    assert "music_speakers" not in await saved({"music_speakers": []})
 
 
 async def test_live_input_by_client_id(hass: HomeAssistant, setup) -> None:

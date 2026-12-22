@@ -38,8 +38,14 @@
 	{
 		"id": "thermostat_presets",
 		"name": "Thermostat presets",
-		"description": "A house-wide Home / Away / Sleep preset over the thermostats",
-		"needs": "input_select.thermostat_preset and script.adjust_thermostat_temperature, with the preset automation"
+		"description": "A house-wide preset over the thermostats: Home, Away, Sleep and your own",
+		"needs": "The integration's Thermostat presets option (or your own input_select.thermostat_preset, with an automation)"
+	},
+	{
+		"id": "timers",
+		"name": "Timers",
+		"description": "The house's timers and each voice satellite's, on a wall panel with `timer: true`",
+		"needs": "timer_list.* entities: the integration's own House timers, and voice satellites'"
 	},
 	{
 		"id": "covers",

@@ -24,7 +24,8 @@ house:
 | Alarm | `alarm` | Arm and disarm with a PIN pad, exit and entry countdowns, and the arming check | The Alarmo integration (an alarm_control_panel and the alarmo.arm action) |
 | Cameras | `cameras` | Live views (WebRTC), snapshots, smart detections, talkback and recorded clips | camera.* entities; UniFi Protect for detections, talkback and clips |
 | Thermostats | `climate` | Each thermostat's setpoint and mode | climate.* entities (house.yaml `thermostats` to pick and name them) |
-| Thermostat presets | `thermostat_presets` | A house-wide Home / Away / Sleep preset over the thermostats | input_select.thermostat_preset and script.adjust_thermostat_temperature, with the preset automation |
+| Thermostat presets | `thermostat_presets` | A house-wide preset over the thermostats: Home, Away, Sleep and your own | The integration's Thermostat presets option (or your own input_select.thermostat_preset, with an automation) |
+| Timers | `timers` | The house's timers and each voice satellite's, on a wall panel with `timer: true` | timer_list.* entities: the integration's own House timers, and voice satellites' |
 | Curtains & blinds | `covers` | Every curtain, blind and shade, with positions estimated while they move | cover.* entities with device class curtain, blind, shade or shutter |
 | Fans | `fans` | Every fan: speed, oscillation and presets | fan.* entities |
 | Scent diffusers | `diffusers` | Whole-home diffusers: oil, fragrance and Quick scent | The EverScent integration (raine-works/ha-everscent) |

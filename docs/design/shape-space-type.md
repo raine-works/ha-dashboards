@@ -166,7 +166,7 @@ Fills first, then hairlines, shadows only for what floats.
 - Ambient motion only for alerts and what's playing; one or two things moving on a screen at most.
   A number rolls when it changes because someone changed it or it's news (a setpoint, the
   temperature, a level), never a count, never steadily at the edge of the screen: the header's timer and live
-  power count in plain digits, the Timer dialog's clock rolls. A countdown that's an alert (the
+  power count in plain digits, the Timers dialog's clocks roll. A countdown that's an alert (the
   alarm's exit and entry delay) rolls where the eye already is. See
   [NumberFlow](components.md#numberflow).
 - Reduced motion (`prefers-reduced-motion`, or a card set to `motion: reduced`, through the

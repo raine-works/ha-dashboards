@@ -10,7 +10,7 @@ import { WallPanel } from './WallPanel';
  *   - type: custom:wall-panel-dashboard
  *     name: Kitchen wall panel   # who armed or disarmed the alarm, where the shared user can't say
  *     floor: main_floor          # its lights first
- *     timer: true                # a countdown timer in the header
+ *     timer: true                # the house's timers in the header
  */
 export const wallPanel: Omit<PanelElementOptions, 'stylesKey'> = {
 	tag: 'wall-panel-dashboard',

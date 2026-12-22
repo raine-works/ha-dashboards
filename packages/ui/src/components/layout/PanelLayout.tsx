@@ -17,7 +17,7 @@ export { SectionHeader } from './SectionHeader';
 
 /** What a dashboard puts in the shared layout: its content, header extras, and which overlays it mounts. */
 export interface PanelLayoutProps {
-	/** Panel-specific header buttons (e.g. the kitchen timer). */
+	/** Panel-specific header buttons (e.g. the timers). */
 	actions?: React.ReactNode;
 	/** The TV dialog's Remote tab (the Home dashboard; the wall panels leave it out). */
 	tvRemote?: boolean;

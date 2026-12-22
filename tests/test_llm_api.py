@@ -17,7 +17,7 @@ from homeassistant.helpers import (
     label_registry as lr,
     llm,
 )
-from mcp.shared.memory import create_connected_server_and_client_session
+from mcp import Client
 import probatio
 import pytest
 
@@ -184,6 +184,21 @@ async def test_capability_report(
                 tool_name="capability_report", tool_args={"house_yaml": "a: ["}
             )
         )
+
+
+async def test_capability_report_sees_the_integrations_own(
+    hass: HomeAssistant, setup, hass_admin_user: User
+) -> None:
+    """The preset select, once the presets are turned on, and the house's timers."""
+    entry = await setup()
+    report = await _call(hass, hass_admin_user, "capability_report")
+    assert "Timers" in report["on"]
+    assert "Thermostat presets" not in report["on"]
+
+    hass.config_entries.async_update_entry(entry, options={"thermostat_presets": True})
+    await hass.async_block_till_done()
+    report = await _call(hass, hass_admin_user, "capability_report")
+    assert "Thermostat presets" in report["on"]
 
 
 @pytest.mark.parametrize(
@@ -394,19 +409,21 @@ async def test_through_home_assistants_mcp_server(
     """An assistant connected to Home Assistant's MCP server lists and calls them."""
     from homeassistant.components.mcp_server.server import create_server  # noqa: PLC0415
 
-    server = await create_server(hass, [LLM_API_ID], _context(hass_admin_user))
-    async with create_connected_server_and_client_session(server) as session:
+    server = await create_server(
+        hass, [LLM_API_ID], _context(hass_admin_user), False, "http://localhost"
+    )
+    async with Client(server) as session:
         tools = {tool.name: tool for tool in (await session.list_tools()).tools}
-        assert tools["create_dashboard"].inputSchema["required"] == [
+        assert tools["create_dashboard"].input_schema["required"] == [
             "title",
             "url_path",
             "card",
         ]
-        assert tools["integration_status"].annotations.readOnlyHint is True
+        assert tools["integration_status"].annotations.read_only_hint is True
         result = await session.call_tool(
             "check_house_settings", {"yaml": "weather: weather.home\n"}
         )
-        assert not result.isError
+        assert not result.is_error
         assert json.loads(result.content[0].text) == {
             "understood": ["weather"],
             "ignored": [],

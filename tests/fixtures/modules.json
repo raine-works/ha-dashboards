@@ -19,6 +19,7 @@
 				"cameras": "missing",
 				"climate": "missing",
 				"thermostat_presets": "missing",
+				"timers": "missing",
 				"covers": "missing",
 				"fans": "missing",
 				"diffusers": "missing",
@@ -74,6 +75,11 @@
 						"entity_id": "cover.office",
 						"state": "open",
 						"attributes": { "device_class": "blind" }
+					},
+					"timer_list.house_timers": {
+						"entity_id": "timer_list.house_timers",
+						"state": "0",
+						"attributes": {}
 					},
 					"fan.tower": {
 						"entity_id": "fan.tower",
@@ -216,6 +222,7 @@
 				"cameras": "on",
 				"climate": "on",
 				"thermostat_presets": "on",
+				"timers": "on",
 				"covers": "on",
 				"fans": "on",
 				"diffusers": "on",
@@ -239,9 +246,127 @@
 			}
 		},
 		{
+			"name": "the integration's thermostat preset, renamed",
+			"hass": {
+				"states": {
+					"select.house_climate": {
+						"entity_id": "select.house_climate",
+						"state": "Home",
+						"attributes": {}
+					}
+				},
+				"entities": {
+					"select.house_climate": {
+						"entity_id": "select.house_climate",
+						"labels": [],
+						"hidden": false,
+						"platform": "raineworks_dashboards",
+						"translation_key": "thermostat_preset"
+					}
+				},
+				"config": {}
+			},
+			"house": {},
+			"states": {
+				"lighting": "missing",
+				"bedtime": "missing",
+				"security": "missing",
+				"alarm": "missing",
+				"cameras": "missing",
+				"climate": "missing",
+				"thermostat_presets": "on",
+				"timers": "missing",
+				"covers": "missing",
+				"fans": "missing",
+				"diffusers": "missing",
+				"weather": "missing",
+				"calendar": "missing",
+				"todo": "missing",
+				"notifications": "on",
+				"people": "missing",
+				"pets": "missing",
+				"vacuums": "missing",
+				"music": "missing",
+				"tvs": "missing",
+				"messages": "missing",
+				"printer": "missing",
+				"laundry": "missing",
+				"energy": "on",
+				"daily": "missing",
+				"assist": "on",
+				"holidays": "on",
+				"guest_wifi": "missing"
+			}
+		},
+		{
+			"name": "a preset select that isn't the integration's, and one that's gone",
+			"hass": {
+				"states": {
+					"select.thermostat_preset": {
+						"entity_id": "select.thermostat_preset",
+						"state": "Home",
+						"attributes": {}
+					}
+				},
+				"entities": {
+					"select.thermostat_preset": {
+						"entity_id": "select.thermostat_preset",
+						"labels": [],
+						"hidden": false,
+						"platform": "other",
+						"translation_key": "thermostat_preset"
+					},
+					"select.gone": {
+						"entity_id": "select.gone",
+						"labels": [],
+						"hidden": false,
+						"platform": "raineworks_dashboards",
+						"translation_key": "thermostat_preset"
+					}
+				},
+				"config": {}
+			},
+			"house": {},
+			"states": {
+				"lighting": "missing",
+				"bedtime": "missing",
+				"security": "missing",
+				"alarm": "missing",
+				"cameras": "missing",
+				"climate": "missing",
+				"thermostat_presets": "missing",
+				"timers": "missing",
+				"covers": "missing",
+				"fans": "missing",
+				"diffusers": "missing",
+				"weather": "missing",
+				"calendar": "missing",
+				"todo": "missing",
+				"notifications": "on",
+				"people": "missing",
+				"pets": "missing",
+				"vacuums": "missing",
+				"music": "missing",
+				"tvs": "missing",
+				"messages": "missing",
+				"printer": "missing",
+				"laundry": "missing",
+				"energy": "on",
+				"daily": "missing",
+				"assist": "on",
+				"holidays": "on",
+				"guest_wifi": "missing"
+			}
+		},
+		{
 			"name": "hidden, wrong kinds and missing pieces",
 			"hass": {
 				"states": {
+					"timer_list.hidden": {
+						"entity_id": "timer_list.hidden",
+						"state": "0",
+						"attributes": {}
+					},
 					"cover.garage": {
 						"entity_id": "cover.garage",
 						"state": "closed",
@@ -335,6 +460,11 @@
 						"labels": [],
 						"hidden": true
 					},
+					"timer_list.hidden": {
+						"entity_id": "timer_list.hidden",
+						"labels": [],
+						"hidden": true
+					},
 					"fan.hidden": {
 						"entity_id": "fan.hidden",
 						"labels": [],
@@ -396,6 +526,7 @@
 				"cameras": "missing",
 				"climate": "missing",
 				"thermostat_presets": "missing",
+				"timers": "missing",
 				"covers": "missing",
 				"fans": "missing",
 				"diffusers": "missing",
@@ -512,6 +643,7 @@
 				"cameras": "missing",
 				"climate": "on",
 				"thermostat_presets": "missing",
+				"timers": "missing",
 				"covers": "off",
 				"fans": "missing",
 				"diffusers": "missing",
@@ -557,6 +689,7 @@
 				"cameras": "missing",
 				"climate": "missing",
 				"thermostat_presets": "missing",
+				"timers": "missing",
 				"covers": "missing",
 				"fans": "missing",
 				"diffusers": "missing",
@@ -675,6 +808,7 @@
 					"fallback": "tts.google"
 				},
 				"birthday_calendar": "calendar.birthdays",
+				"music_speakers": ["media_player.den", "media_player.kitchen"],
 				"message_speakers": ["media_player.kitchen", " media_player.den "],
 				"message_tvs": ["media_player.den_tv"],
 				"bedtime_routines": {
@@ -729,6 +863,7 @@
 					"fallback": "tts.google"
 				},
 				"birthdayCalendar": "calendar.birthdays",
+				"musicSpeakers": ["media_player.den", "media_player.kitchen"],
 				"messageSpeakers": ["media_player.kitchen", "media_player.den"],
 				"messageTvs": ["media_player.den_tv"],
 				"bedtimeRoutines": {
@@ -755,6 +890,7 @@
 					"guest_wifi_qr",
 					"tts",
 					"birthday_calendar",
+					"music_speakers",
 					"message_speakers",
 					"message_tvs"
 				],
@@ -773,6 +909,7 @@
 				"tts": { "streaming": "yes", "engine": "tts." },
 				"bedtime_routines": ["switch.den_bedtime"],
 				"modules": ["holidays"],
+				"music_speakers": ["media_player.kitchen", "switch.den"],
 				"message_speakers": ["media_player.kitchen", "light.kitchen"],
 				"message_tvs": "media_player.den_tv",
 				"unknown_setting": true,
@@ -783,6 +920,7 @@
 				"laundry": {},
 				"liveInputs": [],
 				"tts": { "streaming": false },
+				"musicSpeakers": ["media_player.kitchen"],
 				"messageSpeakers": ["media_player.kitchen"],
 				"bedtimeRoutines": {},
 				"modules": {}
@@ -799,6 +937,7 @@
 					"tts",
 					"bedtime_routines",
 					"modules",
+					"music_speakers",
 					"message_speakers",
 					"message_tvs",
 					"unknown_setting"

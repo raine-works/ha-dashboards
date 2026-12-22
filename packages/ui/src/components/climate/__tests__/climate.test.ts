@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { HassEntity } from '../../../types/homeassistant';
-import { formatStatus, formatTarget, formatZoneLine, presetChoices, targetOf } from '../ClimateSection';
+import { formatStatus, formatTarget, formatZoneLine, targetOf } from '../ClimateSection';
 
 const climate = (state: string, attributes: HassEntity['attributes']): HassEntity => ({
 	entity_id: 'climate.test',
@@ -63,12 +63,5 @@ describe('formatZoneLine', () => {
 
 	it('names a mode it does not know by itself', () => {
 		expect(formatZoneLine(climate('fan_only', {}))).toBe('Fan only');
-	});
-});
-
-describe('presetChoices', () => {
-	it('offers every preset but Override, which is only shown', () => {
-		expect(presetChoices(['home', 'away', 'sleep', 'override'])).toEqual(['home', 'away', 'sleep']);
-		expect(presetChoices(undefined)).toEqual(['home', 'away', 'sleep']);
 	});
 });

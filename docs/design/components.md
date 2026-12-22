@@ -147,7 +147,7 @@ Where it rolls:
 | Temperatures | The header's, the Weather dialog's and the Daily brief's; a thermostat's setpoint |
 | Levels | A pet's food and water, a person's phone battery, a curtain's position and a fan's speed (in their dialogs) |
 | Power | The Energy dialog's Using now and Always on |
-| Countdowns | The alarm's exit and entry delay, the Timer dialog's clock |
+| Countdowns | The alarm's exit and entry delay, the Timers dialog's clocks |
 
 Where it doesn't:
 

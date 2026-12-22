@@ -57,11 +57,11 @@ export const DeviceRow: React.FC<DeviceRowProps> = ({
 }) => {
 	const text = (
 		<>
-			<span className="truncate font-medium text-body">{name}</span>
+			<span className="max-w-full truncate font-medium text-body">{name}</span>
 			{status && (
 				<span
 					className={cn(
-						'truncate text-caption touch:text-sm',
+						'max-w-full truncate text-caption touch:text-sm',
 						statusTone === 'warning' ? 'text-warning' : statusTone === 'alarm' ? 'text-alarm' : 'text-muted-foreground',
 					)}
 				>

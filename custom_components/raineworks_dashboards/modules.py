@@ -21,6 +21,8 @@ from pathlib import Path
 import re
 from typing import Any
 
+from .const import DOMAIN
+
 MODULES_FILE = Path(__file__).parent / "modules.json"
 
 HOUSEHOLD_LIGHT_LABEL = "household_light"
@@ -200,6 +202,7 @@ def parse_house_config(raw: Any) -> dict[str, Any]:
                 }
             ),
             "birthdayCalendar": _entity_of(config.get("birthday_calendar"), "calendar"),
+            "musicSpeakers": _entities(config.get("music_speakers"), "media_player"),
             "messageSpeakers": _entities(
                 config.get("message_speakers"), "media_player"
             ),
@@ -243,6 +246,9 @@ def check_house_settings(raw: Any) -> dict[str, list[str]]:
         and count(raw.get("live_inputs")) > 0,
         "tts": "engine" in tts or "voice" in tts,
         "birthday_calendar": "birthdayCalendar" in house,
+        "music_speakers": len(house.get("musicSpeakers", []))
+        == count(raw.get("music_speakers"))
+        and count(raw.get("music_speakers")) > 0,
         "message_speakers": len(house.get("messageSpeakers", []))
         == count(raw.get("message_speakers"))
         and count(raw.get("message_speakers")) > 0,
@@ -353,6 +359,29 @@ def _fans(hass: Snapshot) -> list[str]:
         entity_id
         for entity_id in _states(hass)
         if entity_id.startswith("fan.") and not _hidden(hass, entity_id)
+    ]
+
+
+def _thermostat_preset(hass: Snapshot) -> str | None:
+    """The integration's Thermostat preset select, else the helper from before it."""
+    for entity_id, entry in _registry(hass).items():
+        if (
+            entity_id.startswith("select.")
+            and entry.get("platform") == DOMAIN
+            and entry.get("translation_key") == "thermostat_preset"
+            and entity_id in _states(hass)
+        ):
+            return entity_id
+    former = "input_select.thermostat_preset"
+    return former if former in _states(hass) else None
+
+
+def _timer_lists(hass: Snapshot) -> list[str]:
+    """Home Assistant's timer lists: the house's own, and each voice satellite's."""
+    return [
+        entity_id
+        for entity_id in _states(hass)
+        if entity_id.startswith("timer_list.") and not _hidden(hass, entity_id)
     ]
 
 
@@ -509,9 +538,8 @@ _DETECT: dict[str, Detect] = {
     "climate": lambda h, house, _: (
         bool(house.get("thermostats")) or _has_domain(h, "climate")
     ),
-    "thermostat_presets": lambda h, _, __: (
-        "input_select.thermostat_preset" in _states(h)
-    ),
+    "thermostat_presets": lambda h, _, __: _thermostat_preset(h) is not None,
+    "timers": lambda h, _, __: bool(_timer_lists(h)),
     "covers": lambda h, _, __: bool(_window_covers(h)),
     "fans": lambda h, _, __: bool(_fans(h)),
     "diffusers": lambda h, _, __: bool(_diffusers(h)),
