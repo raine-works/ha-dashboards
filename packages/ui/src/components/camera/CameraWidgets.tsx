@@ -129,6 +129,20 @@ interface Measured {
 }
 
 /**
+ * An element's box inside `view` (positioned, around it), as laid out: transforms don't count, so neither
+ * a zoom still easing out nor the dialog's opening changes it, as they do `getBoundingClientRect()`.
+ */
+function boxIn(view: HTMLElement, element: HTMLElement): Box {
+	let [left, top] = [0, 0];
+	for (let at: HTMLElement | null = element; at && at !== view; at = at.offsetParent as HTMLElement | null) {
+		const parent = at.offsetParent;
+		left += at.offsetLeft + (parent?.clientLeft ?? 0);
+		top += at.offsetTop + (parent?.clientTop ?? 0);
+	}
+	return { left, top, right: left + element.offsetWidth, bottom: top + element.offsetHeight };
+}
+
+/**
  * A camera's widgets, each at its place; put it over the picture, filling it. On a small picture
  * they're moved apart and out of what's over it (anything marked `data-over-picture` in the same view).
  */
@@ -150,19 +164,20 @@ export const CameraWidgetLayer: React.FC<WidgetLayerProps & { widgets: CameraWid
 		{ watch: (id) => widgets.some((widget) => widget.entity_id === id) },
 	);
 
-	// Measured with the picture at rest: zooming moves it under what's over it, which mustn't shuffle the widgets
+	// Measured only at no zoom, when the controls are as they'll be again (zoomed, there's one more)
 	useLayoutEffect(() => {
-		const view = layer?.closest('[data-slot="camera-view"]');
+		const view = layer?.closest<HTMLElement>('[data-slot="camera-view"]');
 		if (!layer || !view || zoomed) return;
+		const over = [...view.querySelectorAll<HTMLElement>('[data-over-picture]')];
 		const measure = () => {
-			const picture = layer.getBoundingClientRect();
+			const picture = boxIn(view, layer);
 			const next: Measured = {
-				width: picture.width,
-				height: picture.height,
-				below: Math.max(0, view.getBoundingClientRect().bottom - picture.bottom),
+				width: picture.right - picture.left,
+				height: picture.bottom - picture.top,
+				below: Math.max(0, view.offsetHeight - picture.bottom),
 				button: large ? BUTTON.large : layer.closest('[data-touch]') ? BUTTON.touch : BUTTON.default,
-				obstacles: [...view.querySelectorAll('[data-over-picture]')].map((element) => {
-					const box = element.getBoundingClientRect();
+				obstacles: over.map((element) => {
+					const box = boxIn(view, element);
 					return {
 						left: box.left - picture.left,
 						top: box.top - picture.top,
@@ -176,7 +191,7 @@ export const CameraWidgetLayer: React.FC<WidgetLayerProps & { widgets: CameraWid
 		measure();
 		const observer = new ResizeObserver(measure);
 		observer.observe(layer);
-		for (const element of view.querySelectorAll('[data-over-picture]')) observer.observe(element);
+		for (const element of over) observer.observe(element);
 		return () => observer.disconnect();
 	}, [layer, zoomed, large, editing]);
 
