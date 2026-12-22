@@ -123,8 +123,10 @@ export interface WebRtcCameraProps {
 	 * `contain` shows it, never the bars beside it, so a place in percent stays on the same thing in the picture.
 	 */
 	overlay?: (scale: number) => React.ReactNode;
-	/** More controls, before the corner's own. */
+	/** More controls, before the corner's own: a group that goes above them where there's no room beside them. */
 	controls?: React.ReactNode;
+	/** Layout classes for the corner's controls (a `max-w-*`, to keep them off a second lens). */
+	controlsClassName?: string;
 }
 
 /** Each smart detection's icon, for its badge. */
@@ -154,6 +156,7 @@ export const WebRtcCamera: React.FC<WebRtcCameraProps> = ({
 	fullscreen = false,
 	overlay,
 	controls,
+	controlsClassName,
 }) => {
 	const { getHass } = useHassApi();
 	const connection = useHassConnection();
@@ -592,51 +595,60 @@ export const WebRtcCamera: React.FC<WebRtcCameraProps> = ({
 			{/* Bottom Controls Cluster */}
 			{showControls && (
 				<div
-					data-over-picture
 					className={cn(
-						'absolute right-3 bottom-3 z-20 flex items-center gap-2',
+						'pointer-events-none absolute right-3 bottom-3 z-20 flex flex-wrap items-center justify-end gap-2',
 						fullscreen && 'right-4 bottom-[max(--spacing(4),env(safe-area-inset-bottom))] gap-3',
+						controlsClassName,
 					)}
 				>
-					{controls}
-					{/* Zoomed in: how far, and a tap back out (double-tapping the video does it too) */}
-					{zoom.zoom.scale > 1 && (
-						<Button
-							variant="secondary"
-							size={fullscreen ? '2xl' : 'lg'}
-							onClick={zoom.reset}
-							title="Zoom out"
-							aria-label={`Zoomed ${formatZoom(zoom.zoom.scale)}; zoom out`}
-							className="tabular-nums"
+					{controls && (
+						<div
+							data-over-picture
+							className={cn('pointer-events-auto flex flex-wrap justify-end gap-2', fullscreen && 'gap-3')}
 						>
-							<ZoomOut />
-							{formatZoom(zoom.zoom.scale)}
-						</Button>
+							{controls}
+						</div>
 					)}
-					<Button
-						variant={isMuted ? 'secondary' : 'default'}
-						size={fullscreen ? 'icon-2xl' : 'icon-lg'}
-						onClick={toggleMute}
-						title={isMuted ? 'Unmute live audio' : 'Mute live audio'}
-						aria-label={isMuted ? 'Unmute live audio' : 'Mute live audio'}
-					>
-						{isMuted ? <VolumeX /> : <Volume2 />}
-					</Button>
-
-					{onFullscreen && (
+					<div data-over-picture className={cn('pointer-events-auto flex gap-2', fullscreen && 'gap-3')}>
+						{/* Zoomed in: how far, and a tap back out (double-tapping the video does it too) */}
+						{zoom.zoom.scale > 1 && (
+							<Button
+								variant="secondary"
+								size={fullscreen ? '2xl' : 'lg'}
+								onClick={zoom.reset}
+								title="Zoom out"
+								aria-label={`Zoomed ${formatZoom(zoom.zoom.scale)}; zoom out`}
+								className="tabular-nums"
+							>
+								<ZoomOut />
+								{formatZoom(zoom.zoom.scale)}
+							</Button>
+						)}
 						<Button
-							variant="secondary"
+							variant={isMuted ? 'secondary' : 'default'}
 							size={fullscreen ? 'icon-2xl' : 'icon-lg'}
-							onClick={() => {
-								zoom.reset();
-								onFullscreen();
-							}}
-							title={fullscreen ? 'Exit full screen' : 'Full screen'}
-							aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
+							onClick={toggleMute}
+							title={isMuted ? 'Unmute live audio' : 'Mute live audio'}
+							aria-label={isMuted ? 'Unmute live audio' : 'Mute live audio'}
 						>
-							{fullscreen ? <Minimize /> : <Maximize />}
+							{isMuted ? <VolumeX /> : <Volume2 />}
 						</Button>
-					)}
+
+						{onFullscreen && (
+							<Button
+								variant="secondary"
+								size={fullscreen ? 'icon-2xl' : 'icon-lg'}
+								onClick={() => {
+									zoom.reset();
+									onFullscreen();
+								}}
+								title={fullscreen ? 'Exit full screen' : 'Full screen'}
+								aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
+							>
+								{fullscreen ? <Minimize /> : <Maximize />}
+							</Button>
+						)}
+					</div>
 				</div>
 			)}
 		</div>

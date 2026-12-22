@@ -266,6 +266,9 @@ porch, the driveway's camera at the gate. Everyone who opens the camera sees and
 - **A scene** runs (a Stateful Scenes switch turns on and off).
 - **A camera** changes the viewer to that camera (a doorbell's package camera, to that lens).
 
+**The eye** in the live view's corner hides the widgets, for a clear picture, and shows them again. Each
+device remembers its own choice, for every camera; editing always shows them.
+
 **An administrator** places them, in the Cameras dialog: the pencil in the live view's corner, then
 **Add** to pick what one is for, drag it into place (or move it with the arrow keys), tap it to name or
 remove it, and **Done**. Each change is saved as it's made, for the whole house. A camera has up to

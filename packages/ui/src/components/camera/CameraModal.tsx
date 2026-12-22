@@ -4,7 +4,7 @@
  * @module
  */
 
-import { Check, History, Loader2, MessageSquareText, Pencil, Plus, Radio, VideoOff } from 'lucide-react';
+import { Check, Eye, EyeOff, History, Loader2, MessageSquareText, Pencil, Plus, Radio, VideoOff } from 'lucide-react';
 import type React from 'preact/compat';
 import { lazy, Suspense, useEffect, useState } from 'preact/compat';
 import { useHassApi, useHassSelector } from '../../context/HassContext';
@@ -12,6 +12,7 @@ import { type CameraWidget, cameraViewKey, freeSpot, MAX_WIDGETS } from '../../l
 import { CAMERAS_WATCH, type CameraDevice, discoverCameras, findCamera, talkbackPresets } from '../../lib/cameras';
 import { HOLIDAY_MESSAGES } from '../../lib/holidayMessages';
 import { serviceErrorMessage } from '../../lib/service-calls';
+import { readStored, writeStored } from '../../lib/storage';
 import { speakWithFallback } from '../../lib/tts';
 import { cn } from '../../lib/utils';
 import { encodeWavDataUri } from '../../lib/wav';
@@ -50,6 +51,9 @@ const CameraWidgetLayer = lazy(() => import('./CameraWidgets').then((m) => ({ de
 // Only administrators open these: loaded as they start editing
 const AddWidgetDialog = lazy(() => import('./CameraWidgetDialogs').then((m) => ({ default: m.AddWidgetDialog })));
 const EditWidgetDialog = lazy(() => import('./CameraWidgetDialogs').then((m) => ({ default: m.EditWidgetDialog })));
+
+/** Whether this device shows the widgets: `0` once they're hidden here. */
+const SHOW_WIDGETS_KEY = 'ha-dashboards:camera-widgets';
 
 /** A new widget's id (`crypto.randomUUID` needs HTTPS, which a panel on the local network may not have). */
 const newWidgetId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -212,6 +216,7 @@ export const CameraModal: React.FC<CameraModalProps> = ({
 	// The widgets on the picture: the view an administrator is placing them on, and what they've opened
 	const isAdmin = useHassSelector((hass) => !!hass?.user?.is_admin, { watch: [] });
 	const widgets = useCameraWidgets(isOpen);
+	const [showWidgets, setShowWidgets] = useState(() => readStored(SHOW_WIDGETS_KEY) !== '0');
 	const [editingView, setEditingView] = useState<string | null>(null);
 	const [addingWidget, setAddingWidget] = useState(false);
 	const [editedWidget, setEditedWidget] = useState<string | null>(null);
@@ -275,6 +280,10 @@ export const CameraModal: React.FC<CameraModalProps> = ({
 	const canEditWidgets = isAdmin && widgets.supported;
 	// Another camera, or full screen (where the picker couldn't show), ends the editing
 	const editingWidgets = canEditWidgets && editingView === view && !liveFull.fullscreen;
+	const toggleWidgets = () => {
+		setShowWidgets(!showWidgets);
+		writeStored(SHOW_WIDGETS_KEY, showWidgets ? '0' : null);
+	};
 	const changeWidget = (widget: CameraWidget, change: Partial<CameraWidget>) =>
 		widgets.save(
 			view,
@@ -403,7 +412,8 @@ export const CameraModal: React.FC<CameraModalProps> = ({
 									fullscreen={liveFull.fullscreen}
 									className={cn(liveFull.fullscreen && 'rounded-none border-0')}
 									overlay={(scale) =>
-										viewWidgets.length > 0 && (
+										viewWidgets.length > 0 &&
+										(showWidgets || editingWidgets) && (
 											<ErrorBoundary name="Camera widgets" variant="inline">
 												<Suspense fallback={null}>
 													<CameraWidgetLayer
@@ -423,6 +433,7 @@ export const CameraModal: React.FC<CameraModalProps> = ({
 											</ErrorBoundary>
 										)
 									}
+									controlsClassName={pipEntity ? 'max-md:max-w-[calc(100%-8.5rem)]' : undefined}
 									controls={
 										editingWidgets ? (
 											<>
@@ -441,17 +452,32 @@ export const CameraModal: React.FC<CameraModalProps> = ({
 												</Button>
 											</>
 										) : (
-											canEditWidgets &&
-											!liveFull.fullscreen && (
-												<Button
-													variant="secondary"
-													size="icon-lg"
-													onClick={() => setEditingView(view)}
-													title="Edit widgets"
-													aria-label="Edit widgets"
-												>
-													<Pencil />
-												</Button>
+											(viewWidgets.length > 0 || (canEditWidgets && !liveFull.fullscreen)) && (
+												<>
+													{viewWidgets.length > 0 && (
+														<Button
+															variant="secondary"
+															size={liveFull.fullscreen ? 'icon-2xl' : 'icon-lg'}
+															onClick={toggleWidgets}
+															aria-pressed={showWidgets}
+															title={showWidgets ? 'Hide widgets' : 'Show widgets'}
+															aria-label="Widgets on the picture"
+														>
+															{showWidgets ? <Eye /> : <EyeOff />}
+														</Button>
+													)}
+													{canEditWidgets && !liveFull.fullscreen && (
+														<Button
+															variant="secondary"
+															size="icon-lg"
+															onClick={() => setEditingView(view)}
+															title="Edit widgets"
+															aria-label="Edit widgets"
+														>
+															<Pencil />
+														</Button>
+													)}
+												</>
 											)
 										)
 									}
