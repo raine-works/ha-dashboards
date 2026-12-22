@@ -239,6 +239,117 @@
 			}
 		},
 		{
+			"name": "the integration's thermostat preset, renamed",
+			"hass": {
+				"states": {
+					"select.house_climate": {
+						"entity_id": "select.house_climate",
+						"state": "Home",
+						"attributes": {}
+					}
+				},
+				"entities": {
+					"select.house_climate": {
+						"entity_id": "select.house_climate",
+						"labels": [],
+						"hidden": false,
+						"platform": "raineworks_dashboards",
+						"translation_key": "thermostat_preset"
+					}
+				},
+				"config": {}
+			},
+			"house": {},
+			"states": {
+				"lighting": "missing",
+				"bedtime": "missing",
+				"security": "missing",
+				"alarm": "missing",
+				"cameras": "missing",
+				"climate": "missing",
+				"thermostat_presets": "on",
+				"covers": "missing",
+				"fans": "missing",
+				"diffusers": "missing",
+				"weather": "missing",
+				"calendar": "missing",
+				"todo": "missing",
+				"notifications": "on",
+				"people": "missing",
+				"pets": "missing",
+				"vacuums": "missing",
+				"music": "missing",
+				"tvs": "missing",
+				"messages": "missing",
+				"printer": "missing",
+				"laundry": "missing",
+				"energy": "on",
+				"daily": "missing",
+				"assist": "on",
+				"holidays": "on",
+				"guest_wifi": "missing"
+			}
+		},
+		{
+			"name": "a preset select that isn't the integration's, and one that's gone",
+			"hass": {
+				"states": {
+					"select.thermostat_preset": {
+						"entity_id": "select.thermostat_preset",
+						"state": "Home",
+						"attributes": {}
+					}
+				},
+				"entities": {
+					"select.thermostat_preset": {
+						"entity_id": "select.thermostat_preset",
+						"labels": [],
+						"hidden": false,
+						"platform": "other",
+						"translation_key": "thermostat_preset"
+					},
+					"select.gone": {
+						"entity_id": "select.gone",
+						"labels": [],
+						"hidden": false,
+						"platform": "raineworks_dashboards",
+						"translation_key": "thermostat_preset"
+					}
+				},
+				"config": {}
+			},
+			"house": {},
+			"states": {
+				"lighting": "missing",
+				"bedtime": "missing",
+				"security": "missing",
+				"alarm": "missing",
+				"cameras": "missing",
+				"climate": "missing",
+				"thermostat_presets": "missing",
+				"covers": "missing",
+				"fans": "missing",
+				"diffusers": "missing",
+				"weather": "missing",
+				"calendar": "missing",
+				"todo": "missing",
+				"notifications": "on",
+				"people": "missing",
+				"pets": "missing",
+				"vacuums": "missing",
+				"music": "missing",
+				"tvs": "missing",
+				"messages": "missing",
+				"printer": "missing",
+				"laundry": "missing",
+				"energy": "on",
+				"daily": "missing",
+				"assist": "on",
+				"holidays": "on",
+				"guest_wifi": "missing"
+			}
+		},
+		{
 			"name": "hidden, wrong kinds and missing pieces",
 			"hass": {
 				"states": {

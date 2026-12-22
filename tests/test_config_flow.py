@@ -37,6 +37,7 @@ async def _open(hass: HomeAssistant, entry, step: str):
         "house",
         "chimes",
         "bedtime",
+        "thermostat_presets",
         "laundry",
         "live_input",
     ]

@@ -19,6 +19,7 @@
 					"house": "House",
 					"chimes": "Chimes",
 					"bedtime": "Bedtime",
+					"thermostat_presets": "Thermostat presets",
 					"laundry": "Laundry",
 					"live_input": "Live input"
 				}
@@ -120,6 +121,18 @@
 					"bedtime_ends": "Every room's bedtime turns off then (and so Home Bedtime)."
 				}
 			},
+			"thermostat_presets": {
+				"title": "Thermostat presets",
+				"description": "One tap sets every thermostat: Home, Away, Sleep, and any you add. Each has its setpoints for Heat, Cool and Auto, and is changed, added or deleted on this integration's page, under Thermostat presets. Turning them on adds the Thermostat preset select, which the dashboards and your automations pick from; if you keep thermostats in step with an automation of your own, turn that one off.",
+				"data": {
+					"thermostat_presets": "Use thermostat presets",
+					"preset_thermostats": "Thermostats"
+				},
+				"data_description": {
+					"thermostat_presets": "Off, the presets are kept but nothing sets the thermostats. A house without any starts with Home, Away and Sleep.",
+					"preset_thermostats": "The ones the presets set. Leave it empty for the House settings' thermostats, or every thermostat when there are none there."
+				}
+			},
 			"live_input": {
 				"title": "Live input",
 				"description": "A live input music can play on any speaker, such as a turntable on a Sendspin source. Pick the sensor with its device's Sendspin client ID (the A1S firmware's \"Sendspin Client ID\"): the dashboards play `sendspin://audio_source/` followed by that ID, and follow the device if its ID changes. Or give a fixed Music Assistant URI instead. Clear both to remove the input.",
@@ -190,6 +203,59 @@
 			"error": {
 				"name_blank": "Give the panel a name.",
 				"name_taken": "Another wall panel has that name. A card finds its panel by name, so each needs its own."
+			}
+		},
+		"thermostat_preset": {
+			"initiate_flow": {
+				"user": "Add thermostat preset"
+			},
+			"entry_type": "Thermostat preset",
+			"step": {
+				"user": {
+					"title": "Thermostat preset",
+					"description": "What each thermostat is set to in the mode it is in.",
+					"data": {
+						"name": "Name",
+						"heat": "Heat",
+						"cool": "Cool",
+						"auto_low": "Auto: heat to",
+						"auto_high": "Auto: cool to"
+					},
+					"data_description": {
+						"name": "As the dashboards show it.",
+						"heat": "The setpoint of a thermostat in Heat.",
+						"cool": "The setpoint of a thermostat in Cool.",
+						"auto_low": "The low end of the range of a thermostat in Auto.",
+						"auto_high": "The high end. Some thermostats refuse a range narrower than about 6 °F (3.5 °C)."
+					}
+				},
+				"reconfigure": {
+					"title": "Thermostat preset",
+					"description": "The preset that is on is applied again once you change it.",
+					"data": {
+						"name": "Name",
+						"heat": "Heat",
+						"cool": "Cool",
+						"auto_low": "Auto: heat to",
+						"auto_high": "Auto: cool to"
+					},
+					"data_description": {
+						"name": "As the dashboards show it.",
+						"heat": "The setpoint of a thermostat in Heat.",
+						"cool": "The setpoint of a thermostat in Cool.",
+						"auto_low": "The low end of the range of a thermostat in Auto.",
+						"auto_high": "The high end. Some thermostats refuse a range narrower than about 6 °F (3.5 °C)."
+					}
+				}
+			},
+			"abort": {
+				"reconfigure_successful": "The preset was updated.",
+				"presets_off": "Turn the presets on first: Configure, Thermostat presets."
+			},
+			"error": {
+				"name_blank": "Give the preset a name.",
+				"name_taken": "Another preset has that name (Override is taken too).",
+				"range": "Has to be above the low end."
 			}
 		}
 	},
@@ -445,6 +511,14 @@
 		"sensor": {
 			"affirmation": {
 				"name": "Daily affirmation"
+			}
+		},
+		"select": {
+			"thermostat_preset": {
+				"name": "Thermostat preset",
+				"state": {
+					"override": "Override"
+				}
 			}
 		}
 	}

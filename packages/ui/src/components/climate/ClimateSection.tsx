@@ -12,7 +12,13 @@ import { useEntity, useHassApi, useHassSelector } from '../../context/HassContex
 import { useHouseConfig } from '../../context/HouseConfig';
 import { ModuleGate, useModule } from '../../context/Modules';
 import { useOptimistic } from '../../hooks/useOptimistic';
-import { discoverThermostats, stepSetpoint } from '../../lib/climate';
+import {
+	discoverThermostatPreset,
+	discoverThermostats,
+	OVERRIDE_PRESET,
+	presetChoices,
+	stepSetpoint,
+} from '../../lib/climate';
 import { capitalize } from '../../lib/text';
 import { cn } from '../../lib/utils';
 import type { HassEntity } from '../../types/homeassistant';
@@ -38,10 +44,6 @@ import {
 	ToggleGroupItem,
 } from '../ui';
 
-const PRESET_ENTITY = 'input_select.thermostat_preset';
-/** The preset's state while the thermostats match no preset (set by hand): shown, never picked. */
-export const OVERRIDE_PRESET = 'override';
-
 const HVAC_MODES = [
 	{ id: 'off', label: 'Off' },
 	{ id: 'heat', label: 'Heat' },
@@ -49,10 +51,6 @@ const HVAC_MODES = [
 	// Dual setpoint mode is "heat_cool" in Home Assistant
 	{ id: 'heat_cool', label: 'Auto' },
 ];
-
-/** The presets to pick from: the helper's options without Override. */
-export const presetChoices = (options: string[] | undefined): string[] =>
-	(options ?? ['home', 'away', 'sleep']).filter((option) => option !== OVERRIDE_PRESET);
 
 /** A thermostat's target (`targetOf`): off, a range in Auto, one setpoint, or none it reports. */
 export type Target =
@@ -224,10 +222,14 @@ const ZoneControl: React.FC<{ entityId: string; name: string }> = ({ entityId, n
 /** House thermostats (preset + per-zone setpoint and mode), then every diffuser, every curtain and blind, and every fan. */
 const ClimateSectionContent: React.FC = () => {
 	const { callService } = useHassApi();
-	const presetSelect = useEntity(PRESET_ENTITY);
+	// The integration's preset select, else the house's own helper (the thermostat_presets module)
+	const presetEntity =
+		useHassSelector((hass) => (hass ? discoverThermostatPreset(hass) : undefined), {
+			watch: ['select', 'input_select'],
+		}) ?? '';
+	const presetSelect = useEntity(presetEntity);
 	const preset = useOptimistic(presetSelect?.state ?? '');
 	const presetOptions = presetChoices(presetSelect?.attributes?.options as string[] | undefined);
-	// The house-wide preset needs its helper and automation (the thermostat_presets module)
 	const presets = useModule('thermostat_presets');
 	const thermostats = useModule('climate');
 	const hasDiffusers = useModule('diffusers');
@@ -256,8 +258,9 @@ const ClimateSectionContent: React.FC = () => {
 						surface
 						className="shrink-0"
 					>
-						{/* House-wide preset, applied to every zone by automation.thermostat_sync_temperatures_to_preset_and_mode,
-						    which also selects the preset the zones match when set by hand, else Override (none lit here) */}
+						{/* House-wide preset, which the integration (or the house's own automation) applies to every zone; set by
+						    hand, it selects the preset the zones match, else Override (none lit here). A house's own presets make
+						    more than fit a row: they wrap */}
 						{presets && (
 							<div className="py-3!">
 								<ToggleGroup
@@ -266,12 +269,15 @@ const ClimateSectionContent: React.FC = () => {
 									value={preset.value}
 									onValueChange={(option) => {
 										preset.set(option);
-										callService('input_select', 'select_option', { entity_id: PRESET_ENTITY, option });
+										callService(presetEntity.slice(0, presetEntity.indexOf('.')), 'select_option', {
+											entity_id: presetEntity,
+											option,
+										});
 									}}
-									className="w-full"
+									className="w-full flex-wrap"
 								>
 									{presetOptions.map((option) => (
-										<ToggleGroupItem key={option} value={option}>
+										<ToggleGroupItem key={option} value={option} className="basis-1/5">
 											{capitalize(option)}
 										</ToggleGroupItem>
 									))}

@@ -73,6 +73,27 @@ const HOUSES: { name: string; hass: House; house?: unknown }[] = [
 		},
 	},
 	{
+		name: "the integration's thermostat preset, renamed",
+		hass: {
+			states: states(state('select.house_climate', {}, 'Home')),
+			entities: entries(
+				entry('select.house_climate', { platform: 'raineworks_dashboards', translation_key: 'thermostat_preset' }),
+			),
+			config: {},
+		},
+	},
+	{
+		name: "a preset select that isn't the integration's, and one that's gone",
+		hass: {
+			states: states(state('select.thermostat_preset', {}, 'Home')),
+			entities: entries(
+				entry('select.thermostat_preset', { platform: 'other', translation_key: 'thermostat_preset' }),
+				entry('select.gone', { platform: 'raineworks_dashboards', translation_key: 'thermostat_preset' }),
+			),
+			config: {},
+		},
+	},
+	{
 		name: 'hidden, wrong kinds and missing pieces',
 		hass: {
 			states: states(

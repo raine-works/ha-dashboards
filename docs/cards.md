@@ -181,6 +181,39 @@ next room) goes in `bedtime_routines`, so its confirm dialog lists it too. The r
 are your own automations, triggered by the Bedtime switches; the dialog lists the labeled things
 from the same labels the automations use.
 
+## Thermostat presets
+
+One tap puts every thermostat on Home, Away, Sleep or a preset of your own. Turn them on in the
+integration's options (**Configure → Thermostat presets**): the house gets the three presets and a
+**Thermostat preset** select, which the Climate section shows over the thermostats and your
+automations pick from.
+
+```yaml
+actions:
+  - action: select.select_option
+    target:
+      entity_id: select.thermostat_preset
+    data:
+      option: Away
+```
+
+- **Change, add or delete a preset** on the integration's page, under Thermostat presets: its name,
+  its setpoint in Heat and in Cool, and its range in Auto. Changing the one that's on applies it.
+- **Each thermostat gets the setpoint for the mode it's in**, and the new mode's when it's switched to
+  Heat, Cool or Auto. One that's off, or in a mode without a setpoint, is left alone; one that was
+  offline when the preset was picked gets it once it's back.
+- **Set by hand**, the thermostats select the preset they all match, or **Override** (the option
+  `override`) when they match none. While it's on, a mode change brings no preset back.
+- **Which thermostats**: the ones picked in the options, else the house settings' `thermostats` there
+  (not a card's YAML, which the integration doesn't see), else every one.
+- A thermostat may refuse a narrow Auto range; Home Assistant's log says so, and the select shows
+  Override.
+
+**Coming from a helper of your own.** The dashboards still show an `input_select.thermostat_preset`
+that an automation of yours applies, while the house has no select. Turning the presets on takes over
+the preset it's on. Then turn that automation off, and point the automations that pick a preset at the
+select: its options are the presets' names as you typed them (`Away`, not `away`).
+
 ## Robot vacuums
 
 Every robot vacuum in Home Assistant shows on every card (a Matter vacuum such as a Matic, a

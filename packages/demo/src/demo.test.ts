@@ -23,6 +23,17 @@ describe('the demo house', () => {
 		expect(updates).toBe(3);
 	});
 
+	it('puts the thermostats on a preset, each for its mode, and shows Override once one is set by hand', async () => {
+		const demo = createDemoHass(() => {});
+		const pick = (option: string) =>
+			demo.get().callService('select', 'select_option', { entity_id: 'select.thermostat_preset', option });
+		await pick('Sleep');
+		expect(demo.get().states['climate.downstairs']?.attributes.temperature).toBe(67);
+		expect(demo.get().states['climate.upstairs']?.attributes.target_temp_low).toBe(64);
+		await demo.get().callService('climate', 'set_temperature', { entity_id: 'climate.downstairs', temperature: 74 });
+		expect(demo.get().states['select.thermostat_preset']?.state).toBe('override');
+	});
+
 	it('has the core modules and none of the optional integrations', () => {
 		const report = moduleReport({ hass: createDemoHass(() => {}).get() as ModuleHass, house: parseHouseConfig({}) });
 		const on = report.filter((r) => r.state === 'on').map((r) => r.id);
@@ -31,6 +42,7 @@ describe('the demo house', () => {
 				'lighting',
 				'security',
 				'climate',
+				'thermostat_presets',
 				'covers',
 				'fans',
 				'weather',

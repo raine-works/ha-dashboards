@@ -38,3 +38,9 @@ CONF_BEDTIME_ROOMS = "bedtime_rooms"
 CONF_BEDTIME_ENDS = "bedtime_ends"
 DEFAULT_BEDTIME_ENDS = "09:00:00"
 BEDTIME_LABEL = "bedtime"
+
+# Thermostat presets (options): whether the house has them, and the thermostats they
+# set (else the dashboards'). Each preset is a subentry of this type.
+CONF_THERMOSTAT_PRESETS = "thermostat_presets"
+CONF_PRESET_THERMOSTATS = "preset_thermostats"
+SUBENTRY_THERMOSTAT_PRESET = "thermostat_preset"

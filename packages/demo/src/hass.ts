@@ -7,7 +7,17 @@
  */
 
 import type { HassEntity, HomeAssistant } from '@app/ui/types';
-import { AREAS, DEMO_DEVICES, DEMO_ENTITIES, DEMO_TODO, DEMO_VACUUM_AREAS, demoStates, FLOORS } from './house';
+import {
+	AREAS,
+	DEMO_DEVICES,
+	DEMO_ENTITIES,
+	DEMO_PRESETS,
+	DEMO_TODO,
+	DEMO_VACUUM_AREAS,
+	demoStates,
+	FLOORS,
+	PRESET_SELECT,
+} from './house';
 
 type Data = Record<string, unknown>;
 
@@ -17,6 +27,7 @@ const SERVICES: Record<string, string[]> = {
 	lock: ['lock', 'unlock'],
 	cover: ['open_cover', 'close_cover', 'stop_cover', 'set_cover_position'],
 	climate: ['set_temperature', 'set_hvac_mode'],
+	select: ['select_option'],
 	fan: ['turn_on', 'turn_off', 'set_percentage', 'oscillate'],
 	todo: ['add_item', 'update_item', 'remove_item'],
 	persistent_notification: ['dismiss', 'dismiss_all'],
@@ -65,6 +76,14 @@ export function createDemoHass(onChange: (hass: HomeAssistant) => void) {
 	const each = (data: Data, change: (s: HassEntity) => Partial<HassEntity>) =>
 		update(Object.fromEntries(ids(data).map((id) => [id, change])));
 
+	/** What the preset that's on sets a thermostat in `mode` to (nothing when it's off, or on Override). */
+	const presetSetpoints = (mode: string): Record<string, unknown> => {
+		const preset = DEMO_PRESETS[hass.states[PRESET_SELECT]?.state ?? ''];
+		if (preset && (mode === 'heat' || mode === 'cool')) return { temperature: preset[mode] };
+		if (preset && mode === 'heat_cool') return { target_temp_low: preset.auto[0], target_temp_high: preset.auto[1] };
+		return {};
+	};
+
 	/** What each action does to the demo house. */
 	const act = (domain: string, service: string, data: Data) => {
 		const on = (s: HassEntity) => (service === 'toggle' ? s.state !== 'on' : service === 'turn_on');
@@ -93,12 +112,21 @@ export function createDemoHass(onChange: (hass: HomeAssistant) => void) {
 				attributes: { current_position: position },
 			}));
 		}
-		if (domain === 'climate')
-			return each(data, (s) =>
+		if (domain === 'climate') {
+			each(data, (s) =>
 				service === 'set_hvac_mode'
-					? { state: String(data.hvac_mode) }
+					? { state: String(data.hvac_mode), attributes: presetSetpoints(String(data.hvac_mode)) }
 					: { state: s.state, attributes: Object.fromEntries(Object.entries(data).filter(([k]) => k !== 'entity_id')) },
 			);
+			// Set by hand: no preset's setpoints any more
+			if (service === 'set_temperature') each({ entity_id: PRESET_SELECT }, () => ({ state: 'override' }));
+			return;
+		}
+		if (domain === 'select') {
+			each(data, () => ({ state: String(data.option) }));
+			const zones = Object.keys(hass.states).filter((id) => id.startsWith('climate.'));
+			return each({ entity_id: zones }, (s) => ({ attributes: presetSetpoints(s.state) }));
+		}
 		if (domain === 'fan') {
 			if (service === 'set_percentage')
 				return each(data, () => ({

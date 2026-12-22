@@ -15,6 +15,7 @@ from homeassistant.config_entries import (
     OptionsFlow,
     SubentryFlowResult,
 )
+from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
     AreaSelector,
@@ -26,6 +27,9 @@ from homeassistant.helpers.selector import (
     EntitySelectorConfig,
     FileSelector,
     FileSelectorConfig,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -45,18 +49,30 @@ from .const import (
     CONF_HOUSE,
     CONF_HOUSEHOLD_GROUP,
     CONF_MOTION,
+    CONF_PRESET_THERMOSTATS,
     CONF_RELOAD,
     CONF_SERVE_BUNDLE,
     CONF_STATUS_LIGHT,
+    CONF_THERMOSTAT_PRESETS,
     CONF_WAKE,
     DEFAULT_BEDTIME_ENDS,
     DOMAIN,
     MOTION_FULL,
     MOTION_REDUCED,
+    SUBENTRY_THERMOSTAT_PRESET,
     SUBENTRY_WALL_PANEL,
 )
 from .household import warden_groups
 from .themes import CONF_THEME, DEFAULT_THEME, KEEP_HA_THEME
+from .thermostat_presets import (
+    AUTO_HIGH,
+    AUTO_LOW,
+    OVERRIDE,
+    SETPOINTS,
+    UNIT,
+    preset_subentries,
+    setpoints_in,
+)
 
 # The household option's "no group" choice: every person with a device tracker
 TRACKERS = "__trackers__"
@@ -83,8 +99,11 @@ class DashboardsConfigFlow(ConfigFlow, domain=DOMAIN):
     def async_get_supported_subentry_types(
         cls, config_entry: ConfigEntry
     ) -> dict[str, type[ConfigSubentryFlow]]:
-        """Wall panels, each with its hardware."""
-        return {SUBENTRY_WALL_PANEL: WallPanelSubentryFlow}
+        """Wall panels, each with its hardware, and thermostat presets."""
+        return {
+            SUBENTRY_WALL_PANEL: WallPanelSubentryFlow,
+            SUBENTRY_THERMOSTAT_PRESET: ThermostatPresetSubentryFlow,
+        }
 
     @staticmethod
     @callback
@@ -95,7 +114,8 @@ class DashboardsConfigFlow(ConfigFlow, domain=DOMAIN):
 
 class DashboardsOptionsFlow(OptionsFlow):
     """General (the bundle, the household, what the status lights follow), the house
-    (what discovery can't tell), the chimes, bedtime, the laundry and the live input."""
+    (what discovery can't tell), the chimes, bedtime, the thermostat presets, the
+    laundry and the live input."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -108,6 +128,7 @@ class DashboardsOptionsFlow(OptionsFlow):
                 "house",
                 "chimes",
                 "bedtime",
+                "thermostat_presets",
                 "laundry",
                 "live_input",
             ],
@@ -428,6 +449,33 @@ class DashboardsOptionsFlow(OptionsFlow):
         }
         return self.async_show_form(step_id="bedtime", data_schema=vol.Schema(schema))
 
+    async def async_step_thermostat_presets(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Whether the house has thermostat presets, and which thermostats they set."""
+        options = self.config_entry.options
+        if user_input is not None:
+            return self._save(
+                {
+                    CONF_THERMOSTAT_PRESETS: user_input[CONF_THERMOSTAT_PRESETS],
+                    CONF_PRESET_THERMOSTATS: user_input.get(CONF_PRESET_THERMOSTATS)
+                    or [],
+                }
+            )
+        schema = {
+            vol.Required(
+                CONF_THERMOSTAT_PRESETS,
+                default=bool(options.get(CONF_THERMOSTAT_PRESETS)),
+            ): BooleanSelector(),
+            vol.Optional(
+                CONF_PRESET_THERMOSTATS,
+                description=_suggested(options.get(CONF_PRESET_THERMOSTATS)),
+            ): EntitySelector(EntitySelectorConfig(domain="climate", multiple=True)),
+        }
+        return self.async_show_form(
+            step_id="thermostat_presets", data_schema=vol.Schema(schema)
+        )
+
     async def async_step_laundry(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -598,5 +646,97 @@ class WallPanelSubentryFlow(ConfigSubentryFlow):
             data_schema=_panel_schema(
                 user_input or {"name": subentry.title, **subentry.data}
             ),
+            errors=errors,
+        )
+
+
+class ThermostatPresetSubentryFlow(ConfigSubentryFlow):
+    """Add or change a thermostat preset: its name, and its setpoints for each mode."""
+
+    def _schema(self, data: dict[str, Any]) -> vol.Schema:
+        """The form, in Home Assistant's temperature unit."""
+        unit = self.hass.config.units.temperature_unit
+        low, high = (4, 38) if unit == UnitOfTemperature.CELSIUS else (40, 100)
+        degrees = NumberSelector(
+            NumberSelectorConfig(
+                min=low,
+                max=high,
+                step=0.5,
+                unit_of_measurement=unit,
+                mode=NumberSelectorMode.BOX,
+            )
+        )
+        return vol.Schema(
+            {
+                vol.Required("name", default=data.get("name", "")): TextSelector(),
+                **{
+                    vol.Required(key, default=data.get(key, vol.UNDEFINED)): degrees
+                    for key in SETPOINTS
+                },
+            }
+        )
+
+    def _errors(
+        self, name: str, user_input: dict[str, Any], keep: str | None = None
+    ) -> dict[str, str]:
+        """What's wrong with a preset, by field: a name that's blank, another
+        preset's or Override's (they're one select's options), or an Auto range
+        that isn't one."""
+        errors = {}
+        taken = {OVERRIDE} | {
+            sub.title.casefold()
+            for sub in preset_subentries(self._get_entry())
+            if sub.subentry_id != keep
+        }
+        if not name:
+            errors["name"] = "name_blank"
+        elif name.casefold() in taken:
+            errors["name"] = "name_taken"
+        if user_input[AUTO_LOW] >= user_input[AUTO_HIGH]:
+            errors[AUTO_HIGH] = "range"
+        return errors
+
+    def _data(self, user_input: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **{key: user_input[key] for key in SETPOINTS},
+            UNIT: self.hass.config.units.temperature_unit,
+        }
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Add one."""
+        if not self._get_entry().options.get(CONF_THERMOSTAT_PRESETS):
+            return self.async_abort(reason="presets_off")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            name = user_input["name"].strip()
+            if not (errors := self._errors(name, user_input)):
+                return self.async_create_entry(title=name, data=self._data(user_input))
+        return self.async_show_form(
+            step_id="user", data_schema=self._schema(user_input or {}), errors=errors
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Change one."""
+        subentry = self._get_reconfigure_subentry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            name = user_input["name"].strip()
+            errors = self._errors(name, user_input, keep=subentry.subentry_id)
+            if not errors:
+                return self.async_update_and_abort(
+                    self._get_entry(),
+                    subentry,
+                    title=name,
+                    data=self._data(user_input),
+                )
+        unit = self.hass.config.units.temperature_unit
+        current = {"name": subentry.title, **setpoints_in(subentry.data, unit)}
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self._schema(user_input or current),
             errors=errors,
         )
