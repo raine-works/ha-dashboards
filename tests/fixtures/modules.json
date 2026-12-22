@@ -797,8 +797,10 @@
 					{
 						"name": "Radio",
 						"client_id": "sensor.radio_client_id",
-						"uri": "x://ignored"
+						"uri": "x://ignored",
+						"kind": "radio"
 					},
+					{ "name": "Discs", "uri": "x://discs", "kind": "laserdisc" },
 					{ "name": "Wrong id", "client_id": "binary_sensor.nope" }
 				],
 				"tts": {
@@ -854,7 +856,12 @@
 						"signal": "binary_sensor.signal"
 					},
 					{ "name": "Tape", "uri": "x://tape" },
-					{ "name": "Radio", "clientId": "sensor.radio_client_id" }
+					{
+						"name": "Radio",
+						"clientId": "sensor.radio_client_id",
+						"kind": "radio"
+					},
+					{ "name": "Discs", "uri": "x://discs" }
 				],
 				"tts": {
 					"engine": "tts.grok",

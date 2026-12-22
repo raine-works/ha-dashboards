@@ -32,6 +32,8 @@ TV_PLATFORM = "googletv"
 DIFFUSER_PLATFORM = "everscent"
 PRINTER_PLATFORM = "escpos_printer"
 WINDOW_COVER_CLASSES = ("curtain", "blind", "shade", "shutter")
+# What can be plugged into a live input (LIVE_INPUT_KINDS in lib/house-config.ts)
+LIVE_INPUT_KINDS = ("turntable", "cd", "cassette", "radio", "computer", "other")
 BEDTIME_STEP_KINDS = (
     "rooms",
     "lights",
@@ -166,9 +168,17 @@ def parse_house_config(raw: Any) -> dict[str, Any]:
         uri = None if client_id else _text(item.get("uri"))
         if name and (client_id or uri):
             signal = _entity_of(item.get("signal"), "binary_sensor")
+            kind = item.get("kind")
+            kind = kind if kind in LIVE_INPUT_KINDS else None
             live_inputs.append(
                 _without_none(
-                    {"name": name, "uri": uri, "clientId": client_id, "signal": signal}
+                    {
+                        "name": name,
+                        "uri": uri,
+                        "clientId": client_id,
+                        "signal": signal,
+                        "kind": kind,
+                    }
                 )
             )
     modules = {

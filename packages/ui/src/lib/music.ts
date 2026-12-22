@@ -6,7 +6,7 @@
  * @module
  */
 import type { HassEntity, HomeAssistant } from '../types/homeassistant';
-import { houseConfig } from './house-config';
+import { houseConfig, type LiveInputKind } from './house-config';
 import { labelInUse } from './labels';
 import { callForResponse } from './service-calls';
 import { formatClock } from './time';
@@ -41,7 +41,7 @@ export interface MusicPlayer {
 	name: string;
 	/** Its playback state. */
 	state: PlaybackState;
-	/** What's playing: the track, the live input's name, or "TV audio". */
+	/** What's playing: the track, the live input's name (until its song is recognised), or "TV audio". */
 	title?: string;
 	/** The track's artist. */
 	artist?: string;
@@ -110,7 +110,25 @@ export interface LiveInput {
 	uri: string;
 	/** Binary sensor that's on while audio reaches the input (the record is playing). */
 	signal?: string;
+	/** What's plugged into it; unset = a turntable (`liveInputKind`). */
+	kind?: LiveInputKind;
 }
+
+/** What's plugged into a live input: a turntable unless the house settings say otherwise. */
+export const liveInputKind = (input: Pick<LiveInput, 'kind'>): LiveInputKind => input.kind ?? 'turntable';
+
+const SIGNAL_TEXT: Record<LiveInputKind, { on: string; off: string }> = {
+	turntable: { on: 'Record playing', off: 'No signal yet: drop the needle' },
+	cd: { on: 'CD playing', off: 'No signal yet: press play on the CD player' },
+	cassette: { on: 'Tape playing', off: 'No signal yet: press play on the tape deck' },
+	radio: { on: 'Radio playing', off: 'No signal yet: turn the radio on' },
+	computer: { on: 'Computer playing', off: 'No signal yet: play something on the computer' },
+	other: { on: 'Playing', off: 'No signal yet' },
+};
+
+/** What a live input's signal says, in its kind's words ("Record playing", "No signal yet: drop the needle"). */
+export const liveSignalText = (input: Pick<LiveInput, 'kind'>, on: boolean): string =>
+	SIGNAL_TEXT[liveInputKind(input)][on ? 'on' : 'off'];
 
 /** A live input as the house settings give it (`live_inputs`): by client ID entity or by URI. */
 export interface LiveInputSetting {
@@ -120,6 +138,8 @@ export interface LiveInputSetting {
 	/** A sensor whose state is the device's Sendspin client ID (the firmware's "Sendspin Client ID"). */
 	clientId?: string;
 	signal?: string;
+	/** What's plugged into it. */
+	kind?: LiveInputKind;
 }
 
 /** The URI Music Assistant (2.11 and later) plays a Sendspin device's line-in by, before its client ID. */
@@ -155,7 +175,12 @@ export function resolveLiveInput(
 		const id = stateOf(setting.clientId)?.trim();
 		uri = id && !isUnavailable(id) ? `${SENDSPIN_SOURCE_URI}${id}` : '';
 	}
-	return { name: setting.name, uri, ...(setting.signal && { signal: setting.signal }) };
+	return {
+		name: setting.name,
+		uri,
+		...(setting.signal && { signal: setting.signal }),
+		...(setting.kind && { kind: setting.kind }),
+	};
 }
 
 /**
@@ -168,19 +193,20 @@ export const liveInputs = (states?: Record<string, HassEntity>): LiveInput[] =>
 const AUDIO_SOURCE_URI = '://audio_source/';
 
 /**
- * The live input a player is on, from its content URI, among `inputs` (an unknown one keeps Music
- * Assistant's name).
+ * The live input a player is on, from its content URI, among `inputs`. An unknown one keeps `name`,
+ * Music Assistant's name for it, and is of kind `other`.
  */
 export function liveInputFor(
 	contentId: string | undefined,
-	title: string | undefined,
+	name: string | undefined,
 	inputs: LiveInput[] = liveInputs(),
 ): LiveInput | undefined {
 	if (!contentId?.includes(AUDIO_SOURCE_URI)) return undefined;
 	return (
 		inputs.find((input) => input.uri !== '' && input.uri === contentId) ?? {
-			name: title ?? 'Live input',
+			name: name ?? 'Live input',
 			uri: contentId,
+			kind: 'other',
 		}
 	);
 }
@@ -265,6 +291,29 @@ export function discoverMusicPlayers(
 	);
 }
 
+/**
+ * The song recognised in a live input (Music Assistant's Song Recognition provider), undefined until
+ * there is one. Music Assistant shows an input that reports nothing by its own name, which Home
+ * Assistant has as `source`, so any other title is a song's.
+ */
+function recognisedSong(
+	a: HassEntity['attributes'],
+	input: LiveInput,
+): Pick<MusicPlayer, 'title' | 'artist' | 'album'> | undefined {
+	const title = text(a.media_title);
+	const source = text(a.source);
+	if (!title || !source || title === source || title === input.name) return undefined;
+	return { title, artist: text(a.media_artist), album: text(a.media_album_name) };
+}
+
+/** Whether a player shows a song recognised in its live input, rather than just the input. */
+export const showsLiveSong = (player: Pick<MusicPlayer, 'liveInput' | 'title'>): boolean =>
+	!!player.liveInput && player.title !== player.liveInput.name;
+
+/** Who a player plays, and the live input a recognised song comes from ("Miles Davis · Turntable"). */
+export const playingByline = (player: Pick<MusicPlayer, 'artist' | 'liveInput' | 'title'>): string =>
+	[player.artist, showsLiveSong(player) && player.liveInput?.name].filter(Boolean).join(' · ');
+
 /** A string with something in it, else undefined. */
 const text = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
 
@@ -278,16 +327,20 @@ export function toMusicPlayer(entity: HassEntity, inputs: LiveInput[] = liveInpu
 	const groupMembers = members.length > 1 ? members : [];
 	const updated = text(a.media_position_updated_at);
 	const repeat = a.repeat === 'all' || a.repeat === 'one' ? a.repeat : 'off';
-	const liveInput = liveInputFor(text(a.media_content_id), text(a.media_title), inputs);
+	const liveInput = liveInputFor(text(a.media_content_id), text(a.source) ?? text(a.media_title), inputs);
+	// Until a song is recognised, an input's "artist" is the player it's plugged into: left out
+	const playing = liveInput
+		? (recognisedSong(a, liveInput) ?? { title: liveInput.name })
+		: { title: text(a.media_title), artist: text(a.media_artist), album: text(a.media_album_name) };
 	const tvAudio = isTvAudio(a);
 	const features = num(a.supported_features) ?? 0;
 	return {
 		entityId: entity.entity_id,
 		name: text(a.friendly_name) ?? entity.entity_id.replace('media_player.', '').replace(/_/g, ' '),
 		state: STATES.has(entity.state as PlaybackState) ? (entity.state as PlaybackState) : 'unavailable',
-		title: tvAudio ? 'TV audio' : (liveInput?.name ?? text(a.media_title)),
-		artist: text(a.media_artist),
-		album: text(a.media_album_name),
+		title: tvAudio ? 'TV audio' : playing.title,
+		artist: playing.artist,
+		album: playing.album,
 		artwork: text(a.entity_picture_local) ?? text(a.entity_picture),
 		duration: num(a.media_duration),
 		volume: Math.round((num(a.volume_level) ?? 0) * 100),

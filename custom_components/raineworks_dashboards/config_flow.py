@@ -63,6 +63,7 @@ from .const import (
     SUBENTRY_WALL_PANEL,
 )
 from .household import warden_groups
+from .modules import LIVE_INPUT_KINDS
 from .themes import CONF_THEME, DEFAULT_THEME, KEEP_HA_THEME
 from .thermostat_presets import (
     AUTO_HIGH,
@@ -516,8 +517,9 @@ class DashboardsOptionsFlow(OptionsFlow):
     async def async_step_live_input(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """The live input music can play (a turntable): its name, the sensor with its
-        device's Sendspin client ID (or a fixed Music Assistant URI), and its signal.
+        """The live input music can play (a turntable): its name, what it is,
+        the sensor with its device's Sendspin client ID (or a fixed Music Assistant
+        URI), and its signal.
         Edits the first of the house's live inputs and keeps any others."""
         house = self._house()
         inputs = [i for i in house.get("live_inputs") or [] if isinstance(i, dict)]
@@ -525,6 +527,7 @@ class DashboardsOptionsFlow(OptionsFlow):
         if user_input is not None:
             edited = {
                 "name": (user_input.get("name") or "").strip() or "Turntable",
+                "kind": user_input.get("kind") or None,
                 "client_id": user_input.get("client_id") or None,
                 "uri": (user_input.get("uri") or "").strip() or None,
                 "signal": user_input.get("signal") or None,
@@ -539,6 +542,17 @@ class DashboardsOptionsFlow(OptionsFlow):
                 "name", description=_suggested(current.get("name") or "Turntable")
             ): TextSelector(),
             vol.Optional(
+                "kind", description=_suggested(current.get("kind") or "turntable")
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        SelectOptionDict(value=kind, label=LIVE_INPUT_LABELS[kind])
+                        for kind in LIVE_INPUT_KINDS
+                    ],
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Optional(
                 "client_id", description=_suggested(current.get("client_id"))
             ): EntitySelector(EntitySelectorConfig(domain="sensor")),
             vol.Optional("uri", description=_suggested(current.get("uri"))): (
@@ -552,6 +566,16 @@ class DashboardsOptionsFlow(OptionsFlow):
             step_id="live_input", data_schema=vol.Schema(schema)
         )
 
+
+# What's plugged into a live input, as its form names it
+LIVE_INPUT_LABELS = {
+    "turntable": "Turntable",
+    "cd": "CD player",
+    "cassette": "Tape deck",
+    "radio": "Radio",
+    "computer": "Computer",
+    "other": "Something else",
+}
 
 LAUNDRY_PARTS = ("machine_state", "job_state", "time_remaining")
 

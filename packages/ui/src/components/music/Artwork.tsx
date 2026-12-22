@@ -4,10 +4,23 @@
  * @module
  */
 
-import { Disc3, type LucideIcon, MicVocal, Music, Newspaper, RadioReceiver, Tv } from 'lucide-react';
+import {
+	AudioLines,
+	CassetteTape,
+	Disc,
+	Disc3,
+	Laptop,
+	type LucideIcon,
+	MicVocal,
+	Music,
+	Newspaper,
+	RadioReceiver,
+	Tv,
+} from 'lucide-react';
 import type React from 'preact/compat';
 import { useState } from 'preact/compat';
-import { fullSizeCover, type MediaKind, type MusicPlayer } from '../../lib/music';
+import type { LiveInputKind } from '../../lib/house-config';
+import { fullSizeCover, type LiveInput, liveInputKind, type MediaKind, type MusicPlayer } from '../../lib/music';
 import { cn } from '../../lib/utils';
 
 /** Placeholder art for each kind of media, when there's no cover or it doesn't load. */
@@ -18,9 +31,26 @@ export const MEDIA_ICONS: Record<MediaKind, LucideIcon> = {
 	brief: Newspaper,
 };
 
-/** A player's placeholder: a TV for the TV's sound, the record for a live input (the turntable), else by what it plays. */
+/** The icon of what's plugged into a live input. */
+const LIVE_INPUT_ICONS: Record<LiveInputKind, LucideIcon> = {
+	turntable: Disc3,
+	cd: Disc,
+	cassette: CassetteTape,
+	radio: RadioReceiver,
+	computer: Laptop,
+	other: AudioLines,
+};
+
+/** A live input's icon, by what's plugged into it. */
+export const liveInputIcon = (input: Pick<LiveInput, 'kind'>): LucideIcon => LIVE_INPUT_ICONS[liveInputKind(input)];
+
+/** Whether a player's placeholder turns while it plays: a live input's record or CD does. */
+export const artSpins = (player: Pick<MusicPlayer, 'liveInput'>): boolean =>
+	!!player.liveInput && ['turntable', 'cd'].includes(liveInputKind(player.liveInput));
+
+/** A player's placeholder: a TV for the TV's sound, a live input's own icon, else by what it plays. */
 export const playerArtIcon = (player: Pick<MusicPlayer, 'kind' | 'liveInput' | 'tvAudio'>): LucideIcon =>
-	player.tvAudio ? Tv : player.liveInput ? Disc3 : MEDIA_ICONS[player.kind];
+	player.tvAudio ? Tv : player.liveInput ? liveInputIcon(player.liveInput) : MEDIA_ICONS[player.kind];
 
 // Smaller than this is a site icon (radio stations' favicons), not cover art: show the placeholder
 const MIN_COVER_PX = 64;
@@ -40,15 +70,18 @@ function useFailedImage(src?: string) {
 
 /**
  * Cover art, or an icon (a music note by default) when there is none, it fails to load, or it's a
- * tiny site icon; the icon, faint, shows behind the cover while it loads. `spin` turns the icon like a record (a playing live input's turntable).
+ * tiny site icon; the icon, faint, shows behind the cover while it loads. `spin` turns the icon like a
+ * record (a playing turntable or CD player); `badge` keeps the icon on the cover's corner, for the cover
+ * of a song recognised in a live input.
  */
 export const Artwork: React.FC<{
 	src?: string;
 	round?: boolean;
 	fallback?: LucideIcon;
 	spin?: boolean;
+	badge?: boolean;
 	className?: string;
-}> = ({ src: given, round, fallback: Fallback = Music, spin, className }) => {
+}> = ({ src: given, round, fallback: Fallback = Music, spin, badge, className }) => {
 	const src = fullSizeCover(given);
 	const { failed, onError, onLoad } = useFailedImage(src);
 	return (
@@ -75,6 +108,15 @@ export const Artwork: React.FC<{
 						onError={onError}
 						onLoad={onLoad}
 					/>
+					{/* Bottom left: the small covers' playing bars are bottom right */}
+					{badge && (
+						<span
+							aria-hidden
+							className="absolute bottom-[5%] left-[5%] flex size-1/4 min-h-4 min-w-4 items-center justify-center rounded-full bg-background/85 p-[3%] text-foreground shadow-md"
+						>
+							<Fallback className={cn('size-full', spin && 'animate-record-spin motion-reduce:animate-none')} />
+						</span>
+					)}
 				</>
 			) : (
 				<Fallback className={cn('size-2/5', spin && 'animate-record-spin motion-reduce:animate-none')} />

@@ -15,6 +15,7 @@ import {
 	currentPosition,
 	MEDIA_FEATURE,
 	type MusicPlayer as Player,
+	playingByline,
 	speakerNames,
 	supports,
 } from '../../lib/music';
@@ -30,7 +31,7 @@ import {
 	DialogTitle,
 	Progress,
 } from '../ui';
-import { ArtBackdrop, Artwork, PlayingBars, playerArtIcon } from './Artwork';
+import { ArtBackdrop, Artwork, artSpins, PlayingBars, playerArtIcon } from './Artwork';
 import { MusicPlayer, type MusicTab } from './MusicPlayer';
 import { showPartyMode } from './PartyModeHost';
 import { useMusicActive, useMusicControls, useMusicPlayers, useShownState, useStoredPlayer } from './useMusic';
@@ -90,9 +91,9 @@ export const MusicDialog: React.FC<MusicDialogProps> = ({ isOpen, onClose, initi
 
 export { useMusicActive };
 
-/** "Knox · Library + Kitchen" */
+/** "Knox · Library + Kitchen"; a song from a live input, "Knox · Turntable · Library". */
 const byline = (player: Player, players: Player[]) =>
-	[player.artist, speakerNames(player, players)].filter(Boolean).join(' · ');
+	[playingByline(player), speakerNames(player, players)].filter(Boolean).join(' · ');
 
 /** The cover with bouncing bars over it while playing. */
 const CoverWithBars: React.FC<{ player: Player; playing: boolean; className?: string }> = ({
@@ -104,7 +105,8 @@ const CoverWithBars: React.FC<{ player: Player; playing: boolean; className?: st
 		<Artwork
 			src={player.artwork}
 			fallback={playerArtIcon(player)}
-			spin={!!player.liveInput && playing}
+			spin={artSpins(player) && playing}
+			badge={!!player.liveInput}
 			className="size-full"
 		/>
 		{playing && (
@@ -144,7 +146,7 @@ export const MusicButton: React.FC<{ size?: ButtonProps['size']; onOpen?: () => 
 					size="tile"
 					onClick={show}
 					aria-label={`Music: ${active.title} on ${active.name}${actives.length > 1 ? `, ${actives.length} playing` : ''}`}
-					title={`${active.title}${active.artist ? ` · ${active.artist}` : ''} on ${speakerNames(active, players)}`}
+					title={`${[active.title, playingByline(active)].filter(Boolean).join(' · ')} on ${speakerNames(active, players)}`}
 					className={cn('min-w-0 xl:flex-row xl:gap-3 xl:pr-4 xl:pl-2', className)}
 				>
 					<span className="relative size-6 shrink-0 xl:size-10">
@@ -170,7 +172,7 @@ export const MusicButton: React.FC<{ size?: ButtonProps['size']; onOpen?: () => 
 					size={size}
 					onClick={show}
 					aria-label={`Music: ${active.title} on ${active.name}${actives.length > 1 ? `, ${actives.length} playing` : ''}`}
-					title={`${active.title}${active.artist ? ` · ${active.artist}` : ''} on ${speakerNames(active, players)}`}
+					title={`${[active.title, playingByline(active)].filter(Boolean).join(' · ')} on ${speakerNames(active, players)}`}
 					className={cn(
 						'min-w-0 gap-3',
 						xl ? 'pr-4 pl-1.5 max-xl:size-12' : 'pr-3 pl-1 max-xl:size-10',

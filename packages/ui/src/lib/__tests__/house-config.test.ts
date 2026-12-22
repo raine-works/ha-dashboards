@@ -96,6 +96,19 @@ describe('parseHouseConfig live inputs', () => {
 		]);
 	});
 
+	it('reads what is plugged into an input, ignoring a kind it does not know', () => {
+		const { liveInputs } = parseHouseConfig({
+			live_inputs: [
+				{ name: 'Discs', uri: 'x://discs', kind: 'cd' },
+				{ name: 'Player', uri: 'x://player', kind: 'laserdisc' },
+			],
+		});
+		expect(liveInputs).toEqual([
+			{ name: 'Discs', uri: 'x://discs', kind: 'cd' },
+			{ name: 'Player', uri: 'x://player' },
+		]);
+	});
+
 	it('ignores a client ID that is not a sensor, falling back to the URI', () => {
 		const { liveInputs } = parseHouseConfig({
 			live_inputs: [

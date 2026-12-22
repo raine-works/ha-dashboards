@@ -12,6 +12,11 @@ import { BEDTIME_STEP_KINDS, type BedtimeRoutine, type BedtimeStepKind } from '.
 import { deepEqual } from './hass-store';
 import type { LiveInputSetting } from './music';
 
+/** What can be plugged into a live input, as the house settings' `kind` names it. */
+export const LIVE_INPUT_KINDS = ['turntable', 'cd', 'cassette', 'radio', 'computer', 'other'] as const;
+/** What's plugged into a live input: its icon and its words follow it. */
+export type LiveInputKind = (typeof LIVE_INPUT_KINDS)[number];
+
 /** A washer's or dryer's sensors (SmartThings: machine state, job state, time remaining). */
 export interface ApplianceEntities {
 	/** What the header calls it ("Washer"). */
@@ -162,7 +167,10 @@ export function parseHouseConfig(raw: unknown): HouseConfig {
 			const uri = clientId ? undefined : text(input.uri);
 			if (!name || (!clientId && !uri)) return [];
 			const signal = entityOf(input.signal, 'binary_sensor');
-			return [{ name, ...(uri && { uri }), ...(clientId && { clientId }), ...(signal && { signal }) }];
+			const kind = LIVE_INPUT_KINDS.find((k) => k === input.kind);
+			return [
+				{ name, ...(uri && { uri }), ...(clientId && { clientId }), ...(signal && { signal }), ...(kind && { kind }) },
+			];
 		}),
 		tts: {
 			engine: entityOf(tts.engine, 'tts'),

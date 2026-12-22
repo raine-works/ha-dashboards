@@ -88,6 +88,7 @@ A live input music can play on any speaker, such as a turntable on a Sendspin so
 | Option | Key | What it does |
 | :--- | :--- | :--- |
 | Name | `name` |  |
+| Type | `kind` | What's plugged into the input. The music player shows its icon, on the corner of the cover once the song is recognised. |
 | Sendspin client ID sensor | `client_id` | Wins over the URI. |
 | Music Assistant URI | `uri` |  |
 | Signal | `signal` | On while audio reaches the input (the record is playing); its button is off while this is unavailable. |

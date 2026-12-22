@@ -26,15 +26,19 @@ import {
 	isSpeaker,
 	joinableSpeakers,
 	liveInputFor,
+	liveInputKind,
 	liveInputs,
+	liveSignalText,
 	MEDIA_FEATURE,
 	mediaKindOf,
 	nextRepeat,
+	playingByline,
 	type QueueEntry,
 	queueIsCurrent,
 	resolveLiveInput,
 	resumePosition,
 	SPEAKER_LABEL,
+	showsLiveSong,
 	speakerGroups,
 	speakerNames,
 	supports,
@@ -522,6 +526,46 @@ describe('live inputs', () => {
 		expect(p.title).toBe('Sendspin Source (A1S Sendspin Source)');
 	});
 
+	const recognised = (attributes: Record<string, unknown>, uri = turntable.uri) =>
+		toMusicPlayer(
+			player('media_player.kitchen', 'playing', {
+				media_content_id: uri,
+				source: 'Line-in',
+				media_title: 'So What',
+				media_artist: 'Miles Davis',
+				media_album_name: 'Kind of Blue',
+				...attributes,
+			}),
+		);
+
+	it('shows the song recognised in an input, and the input it comes from', () => {
+		const p = recognised({});
+		expect([p.title, p.artist, p.album]).toEqual(['So What', 'Miles Davis', 'Kind of Blue']);
+		expect(p.liveInput).toEqual(turntable);
+		expect(showsLiveSong(p)).toBe(true);
+		expect(playingByline(p)).toBe('Miles Davis · Turntable');
+	});
+
+	it("shows the input until a song is recognised, not the player it's plugged into as the artist", () => {
+		const p = recognised({ media_title: 'Line-in', media_artist: 'Library', media_album_name: undefined });
+		expect([p.title, p.artist]).toEqual(['Turntable', undefined]);
+		expect(showsLiveSong(p)).toBe(false);
+		expect(playingByline(p)).toBe('');
+	});
+
+	it("names an input the settings don't have by Music Assistant's name, never by its song", () => {
+		const p = recognised({}, 'sendspin://audio_source/other');
+		expect(p.title).toBe('So What');
+		expect(p.liveInput).toEqual({ name: 'Line-in', uri: 'sendspin://audio_source/other', kind: 'other' });
+	});
+
+	it("words its signal by what's plugged in, a turntable unless set", () => {
+		expect(liveInputKind(turntable)).toBe('turntable');
+		expect(liveSignalText(turntable, true)).toBe('Record playing');
+		expect(liveSignalText({ kind: 'cd' }, true)).toBe('CD playing');
+		expect(liveSignalText({ kind: 'other' }, false)).toBe('No signal yet');
+	});
+
 	it('leaves queue playback alone', () => {
 		const p = live('spotify--x://track/1');
 		expect(p.liveInput).toBeUndefined();
@@ -917,6 +961,10 @@ describe('live inputs by client ID', () => {
 	it('has no URI while the client ID entity has no value', () => {
 		for (const state of [undefined, '', 'unavailable', 'unknown'])
 			expect(resolveLiveInput(setting, () => state).uri).toBe('');
+	});
+
+	it('keeps what is plugged into it', () => {
+		expect(resolveLiveInput({ ...setting, kind: 'cd' }, () => 'id').kind).toBe('cd');
 	});
 
 	it('keeps a fixed URI when set by URI', () => {

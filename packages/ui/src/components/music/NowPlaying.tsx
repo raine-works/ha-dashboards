@@ -7,7 +7,6 @@
 import {
 	Album,
 	ChevronRight,
-	Disc3,
 	ListMusic,
 	ListX,
 	Loader2,
@@ -42,11 +41,13 @@ import {
 	groupVolume,
 	hasMedia,
 	type LiveInput,
+	liveSignalText,
 	MEDIA_FEATURE,
 	type MediaItem,
 	type MusicPlayer as Player,
 	type QueueSummary,
 	queueIsCurrent,
+	showsLiveSong,
 	speakerNames,
 	supports,
 } from '../../lib/music';
@@ -56,7 +57,7 @@ import { cn } from '../../lib/utils';
 import { HolidayPeek } from '../holiday/HolidayEgg';
 import { TvDialog, useSpeakerTv } from '../tv/TvDialog';
 import { Button, Card, ChipRow, ConfirmButton, Slider } from '../ui';
-import { ArtBackdrop, Artwork, PlayingBars, playerArtIcon } from './Artwork';
+import { ArtBackdrop, Artwork, artSpins, liveInputIcon, PlayingBars, playerArtIcon } from './Artwork';
 import { PickBusyContext, TileGrid } from './Browse';
 import { PartyButton } from './PartyButton';
 import { usePlayingPlaylist } from './playlistMemory';
@@ -73,6 +74,7 @@ const LiveInputButton: React.FC<{
 	className?: string;
 }> = ({ input, player, controls, size = 'sm', className }) => {
 	const signal = useEntity(input.signal ?? '');
+	const Icon = liveInputIcon(input);
 	// No URI: its client ID entity has no value (the device is offline or not set up yet)
 	const offline = !input.uri || (!!input.signal && (!signal || signal.state === 'unavailable'));
 	return (
@@ -89,7 +91,7 @@ const LiveInputButton: React.FC<{
 			}
 			className={className}
 		>
-			<Disc3 />
+			<Icon />
 			{input.name}
 		</Button>
 	);
@@ -99,11 +101,8 @@ const LiveInputButton: React.FC<{
 const LiveSignal: React.FC<{ input: LiveInput }> = ({ input }) => {
 	const signal = useEntity(input.signal ?? '');
 	if (!input.signal || !signal || signal.state === 'unavailable') return <p className="text-lg">Live input</p>;
-	return signal.state === 'on' ? (
-		<p className="text-lg">Record playing</p>
-	) : (
-		<p className="text-lg text-muted-foreground">No signal yet: drop the needle</p>
-	);
+	const on = signal.state === 'on';
+	return <p className={cn('text-lg', !on && 'text-muted-foreground')}>{liveSignalText(input, on)}</p>;
 };
 
 /**
@@ -194,7 +193,9 @@ const LiveInputQueue: React.FC<{ source: Player; controls: MusicControls }> = ({
 						{parked ? 'Your queue is waiting' : 'Nothing in the queue'}
 					</span>
 					<span className="truncate font-medium text-sm">
-						{parked ? [parked.name, parked.artist].filter(Boolean).join(' · ') : 'Clear to stop the turntable'}
+						{parked
+							? [parked.name, parked.artist].filter(Boolean).join(' · ')
+							: `Clear to stop ${source.liveInput?.name ?? 'the input'}`}
 					</span>
 				</div>
 			</div>
@@ -411,7 +412,8 @@ export const NowPlaying: React.FC<{
 						<Artwork
 							src={source.artwork}
 							fallback={playerArtIcon(source)}
-							spin={!!source.liveInput && isPlaying}
+							spin={artSpins(source) && isPlaying}
+							badge={!!source.liveInput}
 							className="aspect-square w-full rounded-xl shadow-xl sm:size-[min(100cqw,100cqh)]"
 						/>
 					)}
@@ -431,9 +433,7 @@ export const NowPlaying: React.FC<{
 									{tv
 										? 'From the TV'
 										: source.liveInput
-											? isPlaying
-												? 'Live'
-												: 'Stopped'
+											? `${isPlaying ? 'Live' : 'Stopped'} · ${source.liveInput.name}`
 											: brief
 												? isPlaying
 													? `Playing the ${spoken}`
@@ -457,7 +457,7 @@ export const NowPlaying: React.FC<{
 								{tvLine ? `${tvLine} · pause it from the TV` : 'Pause or change it on the TV'}
 							</p>
 						</>
-					) : source.liveInput ? (
+					) : source.liveInput && !showsLiveSong(source) ? (
 						<LiveSignal input={source.liveInput} />
 					) : (
 						<>

@@ -37,7 +37,7 @@ import {
 	TabsList,
 	TabsTrigger,
 } from '../ui';
-import { ArtBackdrop, Artwork, PlayingBars, playerArtIcon } from './Artwork';
+import { ArtBackdrop, Artwork, artSpins, PlayingBars, playerArtIcon } from './Artwork';
 import { type BrowsePage, BrowsePanel, SEARCH_PAGE } from './Browse';
 import { QrCode, usePartyLink } from './PartyButton';
 import { hidePartyMode } from './PartyModeHost';
@@ -141,7 +141,8 @@ const QueueSlide: React.FC<{ source: Player; players: Player[]; controls: Contro
 				<Artwork
 					src={source.artwork}
 					fallback={playerArtIcon(source)}
-					spin={!!source.liveInput && playing}
+					spin={artSpins(source) && playing}
+					badge={!!source.liveInput}
 					className="aspect-square h-full max-h-120 w-auto max-w-full rounded-3xl shadow-2xl max-lg:max-h-90"
 				/>
 			</div>
@@ -154,8 +155,16 @@ const QueueSlide: React.FC<{ source: Player; players: Player[]; controls: Contro
 				>
 					<PlayingBars paused={!playing} className="shrink-0 text-primary" />
 					<span className="truncate">
-						{source.tvAudio ? 'From the TV' : loaded ? (playing ? 'Now playing' : 'Paused') : 'Nothing playing'} ·{' '}
-						{speakerNames(source, players)}
+						{source.tvAudio
+							? 'From the TV'
+							: source.liveInput
+								? `${playing ? 'Live' : 'Stopped'} · ${source.liveInput.name}`
+								: loaded
+									? playing
+										? 'Now playing'
+										: 'Paused'
+									: 'Nothing playing'}{' '}
+						· {speakerNames(source, players)}
 					</span>
 				</button>
 				<h2 className="line-clamp-2 font-semibold text-4xl tracking-tight max-lg:text-2xl">
