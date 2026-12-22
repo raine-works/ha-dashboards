@@ -118,6 +118,13 @@ export interface WebRtcCameraProps {
 	onFullscreen?: () => void;
 	/** Whether the view is full screen now. */
 	fullscreen?: boolean;
+	/**
+	 * What goes on the picture itself (the viewer's widgets), given its zoom: drawn over the frame as
+	 * `contain` shows it, never the bars beside it, so a place in percent stays on the same thing in the picture.
+	 */
+	overlay?: (scale: number) => React.ReactNode;
+	/** More controls, before the corner's own. */
+	controls?: React.ReactNode;
 }
 
 /** Each smart detection's icon, for its badge. */
@@ -145,6 +152,8 @@ export const WebRtcCamera: React.FC<WebRtcCameraProps> = ({
 	showBadges = true,
 	onFullscreen,
 	fullscreen = false,
+	overlay,
+	controls,
 }) => {
 	const { getHass } = useHassApi();
 	const connection = useHassConnection();
@@ -157,6 +166,12 @@ export const WebRtcCamera: React.FC<WebRtcCameraProps> = ({
 
 	// Smart detections come from entities sharing the camera's UniFi Protect device prefix
 	const detections = useCameraDetections(cameraPrefix(cameraEntity));
+
+	// The frame's shape, for the overlay: the snapshot's, then the stream's own once it says
+	const [frame, setFrame] = useState<{ width: number; height: number } | null>(null);
+	const measure = (width: number, height: number) => {
+		if (width > 0 && height > 0 && (frame?.width !== width || frame.height !== height)) setFrame({ width, height });
+	};
 
 	const cameraEntityObj = useEntity(cameraEntity);
 	const recording = isCameraRecording(cameraEntityObj);
@@ -483,6 +498,7 @@ export const WebRtcCamera: React.FC<WebRtcCameraProps> = ({
 							setPlaying(true);
 						}
 					}}
+					onResize={() => measure(videoRef.current?.videoWidth ?? 0, videoRef.current?.videoHeight ?? 0)}
 					className={`absolute inset-0 z-10 size-full ${fit === 'contain' ? 'object-contain' : 'object-cover'} transition-opacity duration-300 ${
 						isWebRtcPlaying ? 'opacity-100' : 'pointer-events-none opacity-0'
 					}`}
@@ -495,6 +511,22 @@ export const WebRtcCamera: React.FC<WebRtcCameraProps> = ({
 						isWebRtcPlaying ? 'pointer-events-none opacity-0' : 'opacity-100'
 					}`}
 				/>
+
+				{/* The frame's own box, as object-contain lays it out: as big as fits, in the middle */}
+				{overlay && (frame || !entityPicture) && (
+					<div className="@container-size pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+						<div
+							data-slot="camera-picture"
+							className="relative shrink-0"
+							style={{
+								aspectRatio: `${frame?.width ?? 16} / ${frame?.height ?? 9}`,
+								width: `min(100cqw, ${(100 * (frame?.width ?? 16)) / (frame?.height ?? 9)}cqh)`,
+							}}
+						>
+							{overlay(zoom.zoom.scale)}
+						</div>
+					</div>
+				)}
 			</div>
 
 			{/* Fallback Static Snapshot Poster (Displayed while streams are initiating) */}
@@ -504,6 +536,13 @@ export const WebRtcCamera: React.FC<WebRtcCameraProps> = ({
 					// Decorative: the badge names the camera
 					alt=""
 					loading="eager"
+					onLoad={(e) => {
+						// The stream's shape wins once it plays
+						const image = e.currentTarget as HTMLImageElement;
+						if (!isWebRtcPlaying) measure(image.naturalWidth, image.naturalHeight);
+					}}
+					// No snapshot: most cameras are 16:9
+					onError={() => !frame && setFrame({ width: 16, height: 9 })}
 					className="pointer-events-none absolute inset-0 -z-10 size-full object-cover opacity-40 blur-xs"
 				/>
 			)}
@@ -558,6 +597,7 @@ export const WebRtcCamera: React.FC<WebRtcCameraProps> = ({
 						fullscreen && 'right-4 bottom-[max(--spacing(4),env(safe-area-inset-bottom))] gap-3',
 					)}
 				>
+					{controls}
 					{/* Zoomed in: how far, and a tap back out (double-tapping the video does it too) */}
 					{zoom.zoom.scale > 1 && (
 						<Button

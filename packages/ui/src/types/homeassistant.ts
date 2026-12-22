@@ -45,6 +45,8 @@ export interface HassEntityRegistryEntry {
 	device_id?: string | null;
 	labels?: string[];
 	hidden?: boolean;
+	/** Set for a device's own settings and diagnostics, rather than what it's for. */
+	entity_category?: 'config' | 'diagnostic';
 	/** The integration the entity comes from (`googletv`, `music_assistant`). */
 	platform?: string;
 	/** What the integration calls this kind of entity (`operational_error`, `clean_mode`), whatever its name. */

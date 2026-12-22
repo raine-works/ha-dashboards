@@ -250,6 +250,25 @@ that an automation of yours applies, while the house has no select. Turning the 
 the preset it's on. Then turn that automation off, and point the automations that pick a preset at the
 select: its options are the presets' names as you typed them (`Away`, not `away`).
 
+## Camera widgets
+
+A camera's picture can have widgets on it, each where the thing it's for is: the porch light on the
+porch, the driveway's camera at the gate. Everyone who opens the camera sees and uses them:
+
+- **A light or a switch** turns on or off, and is filled in while it's on.
+- **A scene** runs (a Stateful Scenes switch turns on and off).
+- **A camera** changes the viewer to that camera (a doorbell's package camera, to that lens).
+
+**An administrator** places them, in the Cameras dialog: the pencil in the live view's corner, then
+**Add** to pick what one is for, drag it into place (or move it with the arrow keys), tap it to name or
+remove it, and **Done**. Each change is saved as it's made, for the whole house. A camera has up to
+24 widgets; a doorbell's package camera has its own. Full screen shows them, but they're edited outside it.
+
+They stay on the same spot of the picture at any size, zoomed in or not. One whose entity is gone shows
+only while editing, as Missing, to be removed. Each person sees only the widgets for cameras and entities
+their Home Assistant account may read. The integration keeps them (`.storage/raineworks_dashboards.camera_widgets`),
+so they need its version from the same release as the dashboards or later; without it there's no pencil.
+
 ## Robot vacuums
 
 Every robot vacuum in Home Assistant shows on every card (a Matter vacuum such as a Matic, a

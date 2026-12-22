@@ -9,11 +9,13 @@
 import type { HassEntity, HomeAssistant } from '@app/ui/types';
 import {
 	AREAS,
+	DEMO_CAMERA_WIDGETS,
 	DEMO_DEVICES,
 	DEMO_ENTITIES,
 	DEMO_PRESETS,
 	DEMO_TODO,
 	DEMO_VACUUM_AREAS,
+	demoCameraStates,
 	demoStates,
 	FLOORS,
 	PRESET_SELECT,
@@ -51,8 +53,13 @@ const ids = (data: Data): string[] => {
 	return Array.isArray(id) ? id.map(String) : id ? [String(id)] : [];
 };
 
-/** The demo hass, and `set()` for the page to apply a state change from outside (a door opening). */
-export function createDemoHass(onChange: (hass: HomeAssistant) => void) {
+/**
+ * The demo hass, and `set()` for the page to apply a state change from outside (a door opening).
+ *
+ * @param onChange Handed each new hass.
+ * @param options `cameras`: two cameras with widgets on their pictures, and an administrator, who can change them.
+ */
+export function createDemoHass(onChange: (hass: HomeAssistant) => void, { cameras = false } = {}) {
 	let hass: HomeAssistant;
 	const now = () => new Date().toISOString();
 
@@ -148,9 +155,18 @@ export function createDemoHass(onChange: (hass: HomeAssistant) => void) {
 		}
 	};
 
-	/** Answers to subscriptions (the to-do lists' items, the timers; nothing else streams in the demo). */
+	let cameraWidgets = DEMO_CAMERA_WIDGETS;
+	const widgetListeners = new Set<() => void>();
+
+	/** Answers to subscriptions (the to-do lists' items, the timers, the cameras' widgets; nothing else streams). */
 	const subscribeMessage = async <T>(callback: (event: T) => void, message: Data) => {
 		if (message.type === 'timer_list/item/subscribe') return timers.subscribe((event) => callback(event as T));
+		if (cameras && message.type === 'raineworks_dashboards/camera_widgets/subscribe') {
+			const send = () => callback({ views: cameraWidgets } as T);
+			widgetListeners.add(send);
+			queueMicrotask(send);
+			return () => widgetListeners.delete(send);
+		}
 		if (message.type === 'todo/item/subscribe')
 			queueMicrotask(() => callback({ items: DEMO_TODO[String(message.entity_id)] ?? [] } as T));
 		if (message.type === 'persistent_notification/subscribe')
@@ -159,7 +175,7 @@ export function createDemoHass(onChange: (hass: HomeAssistant) => void) {
 	};
 
 	hass = {
-		states: demoStates(),
+		states: { ...demoStates(), ...(cameras && demoCameraStates()) },
 		entities: DEMO_ENTITIES,
 		devices: DEMO_DEVICES,
 		areas: AREAS,
@@ -169,7 +185,7 @@ export function createDemoHass(onChange: (hass: HomeAssistant) => void) {
 		),
 		config: { unit_system: { length: 'mi' }, components: ['assist_pipeline', 'todo', 'calendar', 'weather'] },
 		themes: { darkMode: true },
-		user: { id: 'demo-user', name: 'Alex Rivera', is_admin: false, is_owner: false },
+		user: { id: 'demo-user', name: 'Alex Rivera', is_admin: cameras, is_owner: false },
 		callService: async (domain, service, data = {}) => {
 			act(domain, service, data);
 			return {};
@@ -179,6 +195,11 @@ export function createDemoHass(onChange: (hass: HomeAssistant) => void) {
 			if (message.type === 'call_service') {
 				act(String(message.domain), String(message.service), (message.service_data as Data) ?? {});
 				return { response: {} } as T;
+			}
+			if (message.type === 'raineworks_dashboards/camera_widgets/save') {
+				cameraWidgets = { ...cameraWidgets, [String(message.view)]: message.widgets as unknown[] };
+				for (const send of widgetListeners) send();
+				return null as T;
 			}
 			// The vacuum's rooms, as an administrator reads them from its entity settings
 			if (message.type === 'config/entity_registry/get') {

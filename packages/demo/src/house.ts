@@ -224,6 +224,47 @@ export function demoStates(): Record<string, HassEntity> {
 	return Object.fromEntries(ENTITIES.map(([state]) => [state.entity_id, { ...state }]));
 }
 
+/** A drawn snapshot (a lawn, a path and a house or a garage), as a camera's picture. */
+const snapshot = (sky: string, ground: string, shape: string) =>
+	`data:image/svg+xml,${encodeURIComponent(
+		`<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="${sky}"/><path d="M0 420h1280v300H0z" fill="${ground}"/>${shape}</svg>`,
+	)}`;
+
+/** The cameras of the demo with cameras (`createDemoHass(…, { cameras: true })`), and a scene for a widget. */
+export const demoCameraStates = (): Record<string, HassEntity> =>
+	Object.fromEntries(
+		[
+			entity('camera.front_yard', 'idle', {
+				friendly_name: 'Front Yard',
+				entity_picture: snapshot(
+					'#31415e',
+					'#26432f',
+					'<path d="M700 200h420v300H700z" fill="#8a7a68"/><path d="M660 210 910 80l250 130z" fill="#4d3b35"/><path d="M860 350h100v150H860z" fill="#33251f"/><path d="M880 500h70l140 220H760z" fill="#7d7d82"/>',
+				),
+			}),
+			entity('camera.driveway', 'idle', {
+				friendly_name: 'Driveway',
+				entity_picture: snapshot(
+					'#4a4f63',
+					'#54565c',
+					'<path d="M240 160h800v300H240z" fill="#a09684"/><path d="M400 240h480v220H400z" fill="#dedad2"/>',
+				),
+			}),
+			entity('scene.movie_night', 'unknown', { friendly_name: 'Movie Night' }),
+		].map((state) => [state.entity_id, state]),
+	);
+
+/** The widgets on the demo's cameras (`raineworks_dashboards/camera_widgets/subscribe`). */
+export const DEMO_CAMERA_WIDGETS: Record<string, unknown[]> = {
+	front_yard: [
+		{ id: 'entry', entity_id: 'light.entry_light', x: 0.71, y: 0.4, name: 'Porch' },
+		{ id: 'living', entity_id: 'light.living_room_lamp', x: 0.55, y: 0.52 },
+		{ id: 'driveway', entity_id: 'camera.driveway', x: 0.14, y: 0.6 },
+		{ id: 'movie', entity_id: 'scene.movie_night', x: 0.38, y: 0.32 },
+	],
+	driveway: [{ id: 'front', entity_id: 'camera.front_yard', x: 0.88, y: 0.5 }],
+};
+
 /** The entity registry: each entity in its area, with its labels, on no device. */
 export const DEMO_ENTITIES: Record<string, HassEntityRegistryEntry> = Object.fromEntries(
 	ENTITIES.map(([state, area, labels]) => [
