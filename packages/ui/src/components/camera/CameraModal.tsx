@@ -28,6 +28,7 @@ import {
 	DialogDescription,
 	DialogHeader,
 	DialogTitle,
+	EmptyState,
 	Tabs,
 	TabsContent,
 	TabsList,
@@ -37,6 +38,7 @@ import {
 } from '../ui';
 import { CameraClips } from './CameraClips';
 import { CameraWidgetLayer } from './CameraWidgets';
+import { useLinkedEvent } from './useCameraClips';
 import { useCameraDetections } from './useCameraDetections';
 import { useCameraSnapshot } from './useCameraSnapshot';
 import { useCameraWidgets } from './useCameraWidgets';
@@ -79,6 +81,11 @@ export interface CameraModalProps {
 	 * then opens as the main view).
 	 */
 	initialCamera?: string;
+	/**
+	 * UniFi Protect event of `initialCamera` to open on (a doorbell's ring): live while it's still
+	 * happening, its clip once it's over.
+	 */
+	initialEvent?: string;
 	/** Auto-close after this long without interaction (Dialog default when omitted). */
 	idleTimeoutMs?: number;
 }
@@ -181,7 +188,13 @@ export const CameraThumbnail: React.FC<{
  * The Cameras dialog: a camera's live view (with its smart detections, fullscreen, and talkback on
  * one with a speaker), its recorded clips, and every camera's thumbnail to switch to.
  */
-export const CameraModal: React.FC<CameraModalProps> = ({ isOpen, onClose, initialCamera, idleTimeoutMs }) => {
+export const CameraModal: React.FC<CameraModalProps> = ({
+	isOpen,
+	onClose,
+	initialCamera,
+	initialEvent,
+	idleTimeoutMs,
+}) => {
 	const { callService, getHass, waitFor } = useHassApi();
 	const [activeCamId, setActiveCamId] = useState<string | undefined>();
 	const [isPipSwapped, setIsPipSwapped] = useState<boolean>(false);
@@ -190,7 +203,7 @@ export const CameraModal: React.FC<CameraModalProps> = ({ isOpen, onClose, initi
 	// A typed message for the camera's speaker
 	const [ttsText, setTtsText] = useState('');
 	// Live view, or the camera's recorded events (UniFi Protect clips)
-	const [tab, setTab] = useState<'live' | 'clips'>('live');
+	const [pickedTab, setTab] = useState<'live' | 'clips'>();
 	const [liveView, setLiveView] = useState<HTMLDivElement | null>(null);
 	const liveFull = useFullscreen(liveView);
 
@@ -216,12 +229,16 @@ export const CameraModal: React.FC<CameraModalProps> = ({ isOpen, onClose, initi
 		else {
 			setActiveCamId(undefined);
 			setIsPipSwapped(false);
-			setTab('live');
+			setTab(undefined);
 			setEditingView(null);
 			setAddingWidget(false);
 			setEditedWidget(null);
 		}
 	}, [isOpen, initialCamera, startOnPackageLens]);
+
+	// Live, unless the link's event is over; a tab picked by hand stays
+	const linked = useLinkedEvent(isOpen ? initial?.camera.id : undefined, initialEvent);
+	const tab = pickedTab ?? (linked.show === 'live' ? 'live' : 'clips');
 
 	const activeCam = cameras.find((c) => c.id === activeCamId) || initial?.camera || cameras[0];
 	// In a holiday's days its talkback lines lead (trick-or-treaters at the doorbell), each with the
@@ -345,7 +362,17 @@ export const CameraModal: React.FC<CameraModalProps> = ({ isOpen, onClose, initi
 
 						{/* Recorded events (keyed per camera so its filters and pick start fresh) */}
 						<TabsContent value="clips" className="flex min-h-0 flex-col">
-							<CameraClips key={activeCam.id} camera={activeCam} />
+							{linked.show === 'finding' && activeCam.id === initial?.camera.id ? (
+								<EmptyState icon={<Loader2 className="size-10 animate-spin" />} className="flex-1 justify-center">
+									Finding the clip…
+								</EmptyState>
+							) : (
+								<CameraClips
+									key={activeCam.id}
+									camera={activeCam}
+									initial={linked.show === 'clip' && activeCam.id === initial?.camera.id ? linked.clip : undefined}
+								/>
+							)}
 						</TabsContent>
 
 						<TabsContent value="live" className="flex min-h-0 flex-col gap-4 max-md:gap-3">

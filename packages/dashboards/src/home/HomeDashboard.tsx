@@ -225,7 +225,8 @@ export const HomeDashboard: React.FC = () => {
 	}, [linkedView]);
 	// A now-playing bar above the tabs while something is loaded (not on the Music tab, nor in a short window)
 	const showMiniPlayer = useMusicActive() && view !== 'music' && !short;
-	// A doorbell or package notification's tap opens its camera (`?camera=<entity>` in the link)
+	// A doorbell or package notification's tap opens its camera (`?camera=<entity>` in the link), a ring's
+	// on its clip once it's over (`&event=<id>`)
 	const [linkedCamera, clearLinkedCamera] = useLinkedCamera();
 
 	// Toasts clear the phone's tab bar (and mini player) at every width it shows at
@@ -239,7 +240,13 @@ export const HomeDashboard: React.FC = () => {
 			{/* Toasts (doors/windows, alarm, doorbell) and the doorbell live view, once for both layouts */}
 			<PanelAlerts mobileOffset={wide ? undefined : { bottom }} offset={wide ? undefined : { bottom, left: 16 }} />
 			{linkedCamera && (
-				<CameraModal key={linkedCamera} isOpen initialCamera={linkedCamera} onClose={clearLinkedCamera} />
+				<CameraModal
+					key={linkedCamera.key}
+					isOpen
+					initialCamera={linkedCamera.camera}
+					initialEvent={linkedCamera.event}
+					onClose={clearLinkedCamera}
+				/>
 			)}
 		</>
 	);

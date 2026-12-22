@@ -16,9 +16,11 @@ import {
 	type Clip,
 	type ClipFilter,
 	type ClipRange,
+	clipRangeFor,
 	formatClipDuration,
 	formatClipTime,
 	groupClipsByDay,
+	isSameClip,
 } from '../../lib/clips';
 import { cn } from '../../lib/utils';
 import { Badge, Button, ChipRow, EmptyState, ToggleGroup, ToggleGroupItem } from '../ui';
@@ -102,21 +104,22 @@ const ClipTile: React.FC<{ clip: Clip; selected: boolean; onSelect: () => void }
 /**
  * Recorded events for a camera from UniFi Protect: a player for the picked clip, then the clips of
  * the last 24 hours / 7 days / 30 days, filterable by event type, grouped by day, newest first.
+ * `initial` is a clip to start on and play (a doorbell notification's ring) instead of the newest.
  */
-export const CameraClips: React.FC<{ camera: CameraDevice }> = ({ camera }) => {
+export const CameraClips: React.FC<{ camera: CameraDevice; initial?: Clip }> = ({ camera, initial }) => {
 	const [filter, setFilter] = useState<ClipFilter>('all');
-	const [days, setDays] = useState<ClipRange>(1);
-	const [selectedId, setSelectedId] = useState<string>();
-	// The newest clip loads ready to play; one picked by hand starts playing
-	const [picked, setPicked] = useState(false);
+	const [days, setDays] = useState<ClipRange>(() => (initial ? clipRangeFor(initial.start) : 1));
+	const [selectedId, setSelectedId] = useState<string | undefined>(initial?.id);
+	// The newest clip loads ready to play; one picked by hand, or asked for, starts playing
+	const [picked, setPicked] = useState(!!initial);
 	const state = useCameraClips(camera.id, filter, days);
 
 	const clips = state.status === 'ready' ? state.clips : [];
-	const index = Math.max(
-		0,
-		clips.findIndex((c) => c.id === selectedId),
-	);
-	const selected = clips[index];
+	// The clip asked for plays before the list is in, and whether or not it's in the list
+	const asked = initial && selectedId === initial.id ? initial : undefined;
+	const found = clips.findIndex((c) => (asked ? isSameClip(c, asked) : c.id === selectedId));
+	const index = asked ? found : Math.max(0, found);
+	const selected = asked ?? clips[index];
 	const pick = (clip: Clip) => {
 		setSelectedId(clip.id);
 		setPicked(true);
@@ -138,7 +141,7 @@ export const CameraClips: React.FC<{ camera: CameraDevice }> = ({ camera }) => {
 				cameraName={camera.label}
 				autoPlay={picked}
 				onPrevious={index > 0 ? () => pick(clips[index - 1]) : undefined}
-				onNext={index < clips.length - 1 ? () => pick(clips[index + 1]) : undefined}
+				onNext={index >= 0 && index < clips.length - 1 ? () => pick(clips[index + 1]) : undefined}
 				// Phones keep the player fixed at the top: only the clips under it scroll
 				className="flex-3 max-md:flex-none"
 			/>
@@ -213,7 +216,7 @@ export const CameraClips: React.FC<{ camera: CameraDevice }> = ({ camera }) => {
 										<ClipTile
 											key={clip.id}
 											clip={clip}
-											selected={clip.id === selected?.id}
+											selected={clip.id === clips[index]?.id}
 											onSelect={() => pick(clip)}
 										/>
 									))}

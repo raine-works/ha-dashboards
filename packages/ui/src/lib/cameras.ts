@@ -207,6 +207,37 @@ export function linkedCamera(search: string): string | undefined {
 	return camera && /^camera\.[a-z0-9_]+$/.test(camera) ? camera : undefined;
 }
 
+/**
+ * The event a camera link is about (`&event=<UniFi Protect event id>`, a doorbell's ring), whose clip
+ * it opens once the event is over.
+ */
+export function linkedEvent(search: string): string | undefined {
+	const event = new URLSearchParams(search).get('event');
+	return event && /^[A-Za-z0-9-]{1,64}$/.test(event) ? event : undefined;
+}
+
+/** How long after an event a person may first be seen and still be who it was about. */
+const VISITOR_SEEN_MS = 30 * 1000;
+
+/**
+ * Whether whoever an event was about (a ring) is still in front of its camera: the person detection
+ * has been on since around the event. One that came on later is someone else, so an old
+ * notification doesn't open the live view for the next visitor. Times are all Home Assistant's, so
+ * the phone's clock and time zone don't matter.
+ */
+export function visitorStillThere(
+	states: Record<string, HassEntity | undefined>,
+	prefix: string,
+	eventId: string,
+): boolean {
+	const person = states[`binary_sensor.${prefix}_person_detected`];
+	if (person?.state !== 'on') return false;
+	const event = Object.values(states).find(
+		(e) => e?.entity_id.startsWith(`event.${prefix}_`) && e.attributes.event_id === eventId,
+	);
+	return !!event && Date.parse(person.last_changed) <= Date.parse(event.state) + VISITOR_SEEN_MS;
+}
+
 // Doorbells talk to visitors at the door
 const DOORBELL_PRESETS = ['Hello! Can I help you?', 'Please leave package by door', 'One moment, coming to door'];
 // Indoor cameras talk to whoever's home
