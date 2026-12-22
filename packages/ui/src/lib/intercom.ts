@@ -418,7 +418,7 @@ export async function purgeStaleRecordings(
 /**
  * Speak a text announcement. Prefers the integration's announce, then script.play_announcement (the
  * house's own script), then plain tts.speak per speaker. A person
- * asked for it (the intercom, the kitchen timer), so it plays during the script's quiet hours too.
+ * asked for it (the intercom), so it plays during the script's quiet hours too.
  *
  * The TVs: each shows the message as a card sized to it, and those with no picked speaker in their
  * room also say it (`tvDelivery`). Through an integration that syncs, it plays their speech as a
@@ -463,7 +463,7 @@ async function announceText(
 			volume,
 			chime,
 			quiet_hours: false,
-			// Only the TVs picked in the intercom, never every TV that's on (the kitchen timer)
+			// Only the TVs picked in the intercom, never every TV that's on
 			tvs: tvs.length > 0 ? tvs : false,
 		};
 		// One that syncs is the way: its failure is the message's (another way could play it twice,
@@ -491,7 +491,7 @@ async function announceText(
 				cache: false,
 				use_pre_announce: chime,
 				quiet_hours: false,
-				// The TVs only when picked in the intercom (sent separately), never from the kitchen timer
+				// The TVs only when picked in the intercom (sent separately)
 				tvs: false,
 			});
 			return;

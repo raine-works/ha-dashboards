@@ -36,6 +36,7 @@ from .themes import (
     async_register_commands as async_register_theme_commands,
     async_setup_themes,
 )
+from .thermostat_presets import add_default_presets
 from .todo import async_register_todo
 from .vacuums import VacuumProblems, async_register_vacuums
 
@@ -43,12 +44,15 @@ type DashboardsConfigEntry = ConfigEntry[PanelsController]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-# Locks' fault sensors; bedtime's switches; the holiday sounds' mute; affirmations
+# Locks' fault sensors; bedtime's switches; the holiday sounds' mute; affirmations; the
+# thermostats' preset; the house's timers
 PLATFORMS = [
     Platform.BINARY_SENSOR,
     Platform.DATETIME,
+    Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
+    Platform.TIMER_LIST,
 ]
 
 
@@ -117,6 +121,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardsConfigEntry) -
         hass, entry.options.get(CONF_THEME, DEFAULT_THEME)
     )
     entry.async_on_unload(themes.async_listen())
+    # Before the update listener: adding them would reload the entry
+    add_default_presets(hass, entry)
     controller = PanelsController(hass, entry)
     entry.runtime_data = controller
     controller.async_start()
@@ -133,7 +139,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardsConfigEntry) -
     # The setup tools, for assistants through Home Assistant's MCP server
     words = await hass.async_add_executor_job(load_module_words)
     entry.async_on_unload(async_register_llm_api(hass, words))
-    # Bedtime's switches; the holiday sounds' mute
+    # Bedtime's switches; the holiday sounds' mute; the thermostats' preset; the timers
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 

@@ -9,7 +9,7 @@ import aiohttp
 from homeassistant.components import frontend
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import async_capture_events
+from pytest_homeassistant.common import async_capture_events
 
 from custom_components.raineworks_dashboards import serve
 from custom_components.raineworks_dashboards.bundle import (

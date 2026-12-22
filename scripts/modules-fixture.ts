@@ -43,6 +43,7 @@ const HOUSES: { name: string; hass: House; house?: unknown }[] = [
 				state('climate.hall', {}, 'heat'),
 				state('input_select.thermostat_preset', {}, 'home'),
 				state('cover.office', { device_class: 'blind' }, 'open'),
+				state('timer_list.house_timers', {}, '0'),
 				state('fan.tower'),
 				state('switch.mechanical_power'),
 				state('weather.home', {}, 'sunny'),
@@ -73,9 +74,31 @@ const HOUSES: { name: string; hass: House; house?: unknown }[] = [
 		},
 	},
 	{
+		name: "the integration's thermostat preset, renamed",
+		hass: {
+			states: states(state('select.house_climate', {}, 'Home')),
+			entities: entries(
+				entry('select.house_climate', { platform: 'raineworks_dashboards', translation_key: 'thermostat_preset' }),
+			),
+			config: {},
+		},
+	},
+	{
+		name: "a preset select that isn't the integration's, and one that's gone",
+		hass: {
+			states: states(state('select.thermostat_preset', {}, 'Home')),
+			entities: entries(
+				entry('select.thermostat_preset', { platform: 'other', translation_key: 'thermostat_preset' }),
+				entry('select.gone', { platform: 'raineworks_dashboards', translation_key: 'thermostat_preset' }),
+			),
+			config: {},
+		},
+	},
+	{
 		name: 'hidden, wrong kinds and missing pieces',
 		hass: {
 			states: states(
+				state('timer_list.hidden', {}, '0'),
 				state('cover.garage', { device_class: 'garage' }, 'closed'),
 				state('cover.hidden_blind', { device_class: 'blind' }, 'open'),
 				state('fan.hidden'),
@@ -96,6 +119,7 @@ const HOUSES: { name: string; hass: House; house?: unknown }[] = [
 				entry('input_boolean.no_area_bedtime', { labels: ['bedtime'] }),
 				entry('switch.hidden_bedtime', { labels: ['bedtime'], hidden: true, area_id: 'den' }),
 				entry('cover.hidden_blind', { hidden: true }),
+				entry('timer_list.hidden', { hidden: true }),
 				entry('fan.hidden', { hidden: true }),
 				entry('vacuum.hidden_robot', { hidden: true }),
 				entry('vacuum.lr4', { platform: 'litterrobot' }),

@@ -21,6 +21,8 @@ from pathlib import Path
 import re
 from typing import Any
 
+from .const import DOMAIN
+
 MODULES_FILE = Path(__file__).parent / "modules.json"
 
 HOUSEHOLD_LIGHT_LABEL = "household_light"
@@ -356,6 +358,29 @@ def _fans(hass: Snapshot) -> list[str]:
     ]
 
 
+def _thermostat_preset(hass: Snapshot) -> str | None:
+    """The integration's Thermostat preset select, else the helper from before it."""
+    for entity_id, entry in _registry(hass).items():
+        if (
+            entity_id.startswith("select.")
+            and entry.get("platform") == DOMAIN
+            and entry.get("translation_key") == "thermostat_preset"
+            and entity_id in _states(hass)
+        ):
+            return entity_id
+    former = "input_select.thermostat_preset"
+    return former if former in _states(hass) else None
+
+
+def _timer_lists(hass: Snapshot) -> list[str]:
+    """Home Assistant's timer lists: the house's own, and each voice satellite's."""
+    return [
+        entity_id
+        for entity_id in _states(hass)
+        if entity_id.startswith("timer_list.") and not _hidden(hass, entity_id)
+    ]
+
+
 def _diffusers(hass: Snapshot) -> list[str]:
     return [
         entity_id
@@ -509,9 +534,8 @@ _DETECT: dict[str, Detect] = {
     "climate": lambda h, house, _: (
         bool(house.get("thermostats")) or _has_domain(h, "climate")
     ),
-    "thermostat_presets": lambda h, _, __: (
-        "input_select.thermostat_preset" in _states(h)
-    ),
+    "thermostat_presets": lambda h, _, __: _thermostat_preset(h) is not None,
+    "timers": lambda h, _, __: bool(_timer_lists(h)),
     "covers": lambda h, _, __: bool(_window_covers(h)),
     "fans": lambda h, _, __: bool(_fans(h)),
     "diffusers": lambda h, _, __: bool(_diffusers(h)),

@@ -7,6 +7,35 @@
 import type { HassEntity, HomeAssistant } from '../types/homeassistant';
 import type { ThermostatZone } from './house-config';
 
+/** The preset's option while the thermostats match no preset (set by hand): shown, never picked. */
+export const OVERRIDE_PRESET = 'override';
+
+/** The helper a house kept its preset in before the integration had presets: read when there's no select. */
+const PRESET_HELPER = 'input_select.thermostat_preset';
+
+/**
+ * The entity with the house-wide thermostat preset: the integration's select (found by what it is, so
+ * a renamed one still is), else the house's own helper, `input_select.thermostat_preset`. Undefined
+ * when there's neither.
+ */
+export function discoverThermostatPreset(hass: {
+	states: Record<string, unknown>;
+	entities?: Record<string, { platform?: string; translation_key?: string }>;
+}): string | undefined {
+	const ours = Object.entries(hass.entities ?? {}).find(
+		([id, entry]) =>
+			id.startsWith('select.') &&
+			entry.platform === 'raineworks_dashboards' &&
+			entry.translation_key === 'thermostat_preset' &&
+			!!hass.states[id],
+	);
+	return ours?.[0] ?? (hass.states[PRESET_HELPER] ? PRESET_HELPER : undefined);
+}
+
+/** The presets to pick from: the entity's options without Override. */
+export const presetChoices = (options: string[] | undefined): string[] =>
+	(options ?? []).filter((option) => option !== OVERRIDE_PRESET);
+
 /** A thermostat the climate card shows. */
 export interface Thermostat {
 	entityId: string;

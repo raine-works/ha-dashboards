@@ -8,12 +8,12 @@ from types import SimpleNamespace
 
 from homeassistant.core import HomeAssistant
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.raineworks_dashboards import serve
 from custom_components.raineworks_dashboards.const import DOMAIN
 
-pytest_plugins = ("pytest_homeassistant_custom_component",)
+pytest_plugins = ("pytest_homeassistant",)
 
 BUNDLE = "dashboards-0123456789ab.js"
 

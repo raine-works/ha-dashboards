@@ -15,7 +15,7 @@ views:
       - type: custom:wall-panel-dashboard
         name: Kitchen wall panel
         floor: main_floor
-        timer: true
+        timer: true # the house's timers in the header
 ```
 
 Point the tablet at that dashboard and sign it in. Tablets often share one Home Assistant user; the

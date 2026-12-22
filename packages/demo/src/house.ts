@@ -7,6 +7,7 @@
  */
 
 import type { HassArea, HassDeviceRegistryEntry, HassEntity, HassEntityRegistryEntry, HassFloor } from '@app/ui/types';
+import { TIMER_LIST } from './timers';
 
 const NOW = new Date().toISOString();
 
@@ -46,6 +47,17 @@ const light = (id: string, name: string, on: boolean, extra: Record<string, unkn
 		...(on && { brightness: 180, color_mode: 'brightness' }),
 		...extra,
 	});
+
+/** The integration's thermostat preset, as the demo has it. */
+export const PRESET_SELECT = 'select.thermostat_preset';
+
+/** The demo's thermostat presets: what each sets a thermostat to in Heat, in Cool, and in Auto (a range). */
+export const DEMO_PRESETS: Record<string, { heat: number; cool: number; auto: [number, number] }> = {
+	Home: { heat: 70, cool: 72, auto: [66, 74] },
+	Away: { heat: 65, cool: 78, auto: [62, 80] },
+	Sleep: { heat: 67, cool: 70, auto: [64, 72] },
+	'Movie night': { heat: 71, cool: 71, auto: [68, 74] },
+};
 
 /** Every entity, with the area it's in (none: the house's own, like the weather). */
 const ENTITIES: Array<[HassEntity, string | null, string[]?]> = [
@@ -98,6 +110,16 @@ const ENTITIES: Array<[HassEntity, string | null, string[]?]> = [
 		}),
 		'office',
 	],
+	// The integration's preset select, on the preset both thermostats are at (`DEMO_PRESETS`)
+	[
+		entity(PRESET_SELECT, 'Home', {
+			friendly_name: 'Thermostat preset',
+			options: ['Home', 'Away', 'Sleep', 'Movie night', 'override'],
+		}),
+		null,
+	],
+	// The integration's timer list (timers.ts keeps its timers)
+	[entity(TIMER_LIST, '0', { friendly_name: 'House timers', supported_features: 63, announce_speaker: null }), null],
 	[entity('lock.front_door', 'locked', { friendly_name: 'Front Door' }), 'entry'],
 	[entity('binary_sensor.front_door_contact', 'off', { friendly_name: 'Front Door', device_class: 'door' }), 'entry'],
 	[
@@ -212,7 +234,10 @@ export const DEMO_ENTITIES: Record<string, HassEntityRegistryEntry> = Object.fro
 			device_id: null,
 			labels: labels ?? [],
 			hidden: false,
-			platform: 'demo',
+			// The preset and the timers are the integration's own; the dashboards find them by that
+			...(state.entity_id === PRESET_SELECT
+				? { platform: 'raineworks_dashboards', translation_key: 'thermostat_preset' }
+				: { platform: state.entity_id === TIMER_LIST ? 'raineworks_dashboards' : 'demo' }),
 		},
 	]),
 );

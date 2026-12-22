@@ -13,6 +13,7 @@
  */
 import type { HassEntity, HomeAssistant } from '../types/homeassistant';
 import { discoverBedtimeToggles } from './bedtime';
+import { discoverThermostatPreset } from './climate';
 import { discoverWindowCovers } from './covers';
 import { discoverDiffusers } from './diffusers';
 import { discoverFans } from './fans';
@@ -23,6 +24,7 @@ import { discoverPeople } from './people';
 import { discoverPets } from './pets';
 import { discoverPrinters } from './printer';
 import { findAlarmPanel } from './security';
+import { discoverTimerLists } from './timers';
 import { discoverTvs } from './tv';
 import { discoverVacuums } from './vacuums';
 
@@ -35,6 +37,7 @@ export type ModuleId =
 	| 'cameras'
 	| 'climate'
 	| 'thermostat_presets'
+	| 'timers'
 	| 'covers'
 	| 'fans'
 	| 'diffusers'
@@ -170,10 +173,19 @@ export const MODULES: readonly DashboardModule[] = [
 	{
 		id: 'thermostat_presets',
 		name: 'Thermostat presets',
-		description: 'A house-wide Home / Away / Sleep preset over the thermostats',
-		needs: 'input_select.thermostat_preset and script.adjust_thermostat_temperature, with the preset automation',
-		watch: ['input_select'],
-		detect: ({ hass }) => !!hass.states['input_select.thermostat_preset'],
+		description: 'A house-wide preset over the thermostats: Home, Away, Sleep and your own',
+		needs:
+			"The integration's Thermostat presets option (or your own input_select.thermostat_preset, with an automation)",
+		watch: ['select', 'input_select'],
+		detect: ({ hass }) => !!discoverThermostatPreset(hass),
+	},
+	{
+		id: 'timers',
+		name: 'Timers',
+		description: "The house's timers and each voice satellite's, on a wall panel with `timer: true`",
+		needs: "timer_list.* entities: the integration's own House timers, and voice satellites'",
+		watch: ['timer_list'],
+		detect: ({ hass }) => discoverTimerLists(hass).length > 0,
 	},
 	{
 		id: 'covers',

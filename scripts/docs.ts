@@ -80,12 +80,22 @@ ${step.description ? `${step.description}\n\n` : ''}${table(
 )}`;
 	});
 	const panel = s.config_subentries.wall_panel?.step.user ?? {};
+	const preset = s.config_subentries.thermostat_preset?.step.user ?? {};
 	return `${HEADER('custom_components/raineworks_dashboards/strings.json')}# Integration options
 
 Settings → Devices & services → Raineworks Dashboards → **Configure**. A card's \`house\` option
 in YAML wins over these key by key.
 
 ${sections.join('\n\n')}
+
+## Thermostat presets on the integration's page
+
+**Add thermostat preset** on the integration's page, once the presets are on; Home, Away and Sleep come with them.
+
+${table(
+	['Setting', 'Key', 'What it does'],
+	Object.entries(preset.data ?? {}).map(([id, label]) => [label, `\`${id}\``, preset.data_description?.[id] ?? '']),
+)}
 
 ## Wall panels
 
