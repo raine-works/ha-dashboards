@@ -251,7 +251,7 @@ class DashboardsOptionsFlow(OptionsFlow):
             )
             house["thermostats"] = user_input.get("thermostats") or None
             house["announce_speakers"] = user_input.get("announce_speakers") or None
-            for key in ("message_speakers", "message_tvs"):
+            for key in ("music_speakers", "message_speakers", "message_tvs"):
                 house[key] = user_input.get(key) or None
             house["home_path"] = (user_input.get("home_path") or "").strip() or None
             for key in ("quiet_start", "quiet_end"):
@@ -287,6 +287,19 @@ class DashboardsOptionsFlow(OptionsFlow):
                 "media_player",
                 house.get("announce_speakers"),
                 multiple=True,
+            ),
+            # Which the music player lists, in this order (none = every one of Music
+            # Assistant's, or the labeled ones)
+            vol.Optional(
+                "music_speakers", description=_suggested(house.get("music_speakers"))
+            ): EntitySelector(
+                EntitySelectorConfig(
+                    filter={
+                        "domain": "media_player",
+                        "integration": "music_assistant",
+                    },
+                    multiple=True,
+                )
             ),
             # Which the Messages dialog offers: only players that announce, and
             # Raineworks TV's TVs (none = every one)

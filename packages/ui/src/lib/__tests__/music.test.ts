@@ -34,6 +34,7 @@ import {
 	queueIsCurrent,
 	resolveLiveInput,
 	resumePosition,
+	SPEAKER_LABEL,
 	speakerGroups,
 	speakerNames,
 	supports,
@@ -434,6 +435,24 @@ describe('which players are speakers', () => {
 			]),
 		);
 		expect(discoverMusicPlayers(states, registries).map((p) => p.entityId)).toEqual(['media_player.kitchen']);
+	});
+
+	it("lists the house's picked speakers instead, in its order, whatever their label", () => {
+		const ids = ['media_player.attic', 'media_player.kitchen', 'media_player.office', 'media_player.den_tv'];
+		const states = Object.fromEntries(ids.map((id) => [id, player(id, 'idle')]));
+		delete (states['media_player.den_tv'] as HassEntity).attributes.mass_player_type;
+		const labeled = {
+			entities: { 'media_player.kitchen': { entity_id: 'media_player.kitchen', labels: [SPEAKER_LABEL] } },
+			devices: {},
+		} as never;
+		const listed = (picked?: string[]) => discoverMusicPlayers(states, labeled, picked).map((p) => p.entityId);
+		expect(listed()).toEqual(['media_player.kitchen']);
+		expect(listed([])).toEqual(['media_player.kitchen']);
+		// One that's gone, and one that isn't Music Assistant's, are left out
+		expect(listed(['media_player.office', 'media_player.gone', 'media_player.den_tv', 'media_player.attic'])).toEqual([
+			'media_player.office',
+			'media_player.attic',
+		]);
 	});
 
 	it("lists a speaker that's offline (no attributes), by its registry platform", () => {

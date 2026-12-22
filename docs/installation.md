@@ -55,7 +55,11 @@ and every Raineworks TV until you give one of them the label:
   TVs show in the TVs dialog, the Messages dialog and Party mode's Show on TVs. Party mode lists
   Music Assistant's display for each labeled TV that's available, matched to it by name.
 
-The Messages dialog can have its own: **Settings → Devices & services → Raineworks Dashboards →
+The music player can have its own: **Settings → Devices & services → Raineworks Dashboards → Configure →
+House → Music speakers** picks exactly which of Music Assistant's speakers it lists, and in what order,
+whatever their label. Left empty, it lists them as above. Bedtime routines still go by the label.
+
+The Messages dialog can have its own too: **Settings → Devices & services → Raineworks Dashboards →
 Configure → House → Messages speakers and Messages TVs** pick exactly which it offers (only speakers
 that play announcements can be picked). Left empty, it offers every speaker that plays announcements
 and every Raineworks TV (the labels above still apply).

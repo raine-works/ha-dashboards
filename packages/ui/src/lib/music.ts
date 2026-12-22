@@ -235,21 +235,34 @@ export function isSpeaker(entityId: string, hass: Registries): boolean {
 /**
  * A Music Assistant player that is a speaker: MA tags its entities with `mass_player_type`, which an
  * unavailable one loses (Home Assistant keeps no attributes for it), so its registry platform counts
- * too: a speaker that's offline is still listed, as offline.
+ * too: a speaker that's offline is still listed, as offline. `picked` are the house's Music speakers
+ * (`musicSpeakers`): with any, exactly those count, whatever their label.
  */
-export const isMusicPlayer = (entity: HassEntity, hass?: Registries): boolean =>
+export const isMusicPlayer = (entity: HassEntity, hass?: Registries, picked?: readonly string[]): boolean =>
 	entity.entity_id.startsWith('media_player.') &&
 	(entity.attributes.mass_player_type !== undefined ||
 		hass?.entities?.[entity.entity_id]?.platform === 'music_assistant') &&
-	isSpeaker(entity.entity_id, hass);
+	(picked?.length ? picked.includes(entity.entity_id) : isSpeaker(entity.entity_id, hass));
 
-/** Music Assistant's speakers, sorted by name. */
-export function discoverMusicPlayers(states: Record<string, HassEntity>, hass?: Registries): MusicPlayer[] {
+/** Speakers in the order to list them: as the house picked them (`picked`), else by name. */
+export const orderMusicPlayers = (players: MusicPlayer[], picked?: readonly string[]): MusicPlayer[] =>
+	players.toSorted((a, b) =>
+		picked?.length ? picked.indexOf(a.entityId) - picked.indexOf(b.entityId) : a.name.localeCompare(b.name),
+	);
+
+/** Music Assistant's speakers: the ones the house picked, in its order, else every one by name. */
+export function discoverMusicPlayers(
+	states: Record<string, HassEntity>,
+	hass?: Registries,
+	picked?: readonly string[],
+): MusicPlayer[] {
 	const inputs = liveInputs(states);
-	return Object.values(states)
-		.filter((s) => isMusicPlayer(s, hass))
-		.map((s) => toMusicPlayer(s, inputs))
-		.sort((a, b) => a.name.localeCompare(b.name));
+	return orderMusicPlayers(
+		Object.values(states)
+			.filter((s) => isMusicPlayer(s, hass, picked))
+			.map((s) => toMusicPlayer(s, inputs)),
+		picked,
+	);
 }
 
 /** A string with something in it, else undefined. */

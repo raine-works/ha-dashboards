@@ -7,6 +7,7 @@
 import type React from 'preact/compat';
 import { lazy, Suspense, useEffect, useSyncExternalStore } from 'preact/compat';
 import { useHassApi } from '../../context/HassContext';
+import { houseConfig } from '../../lib/house-config';
 import { isMusicPlayer, toMusicPlayer } from '../../lib/music';
 import { readStored, writeStored } from '../../lib/storage';
 
@@ -55,7 +56,10 @@ export const PartyModeHost: React.FC = () => {
 		if (!wasShown()) return;
 		const hass = getHass();
 		const anyPlaying =
-			!!hass && Object.values(hass.states).some((s) => isMusicPlayer(s, hass) && toMusicPlayer(s).state === 'playing');
+			!!hass &&
+			Object.values(hass.states).some(
+				(s) => isMusicPlayer(s, hass, houseConfig().musicSpeakers) && toMusicPlayer(s).state === 'playing',
+			);
 		if (anyPlaying) showPartyMode();
 		else hidePartyMode();
 	}, []);
