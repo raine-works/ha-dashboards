@@ -592,6 +592,7 @@ export const WebRtcCamera: React.FC<WebRtcCameraProps> = ({
 			{/* Bottom Controls Cluster */}
 			{showControls && (
 				<div
+					data-over-picture
 					className={cn(
 						'absolute right-3 bottom-3 z-20 flex items-center gap-2',
 						fullscreen && 'right-4 bottom-[max(--spacing(4),env(safe-area-inset-bottom))] gap-3',

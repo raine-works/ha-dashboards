@@ -19,6 +19,7 @@ import type { HomeAssistant } from '../../types/homeassistant';
 import { MessageComposer } from '../audio/MessageComposer';
 import { HolidayCharacter } from '../holiday/HolidayEgg';
 import { useHoliday } from '../holiday/useHoliday';
+import { ErrorBoundary } from '../layout/ErrorBoundary';
 import {
 	Badge,
 	Button,
@@ -37,7 +38,6 @@ import {
 	useOpenDialogCount,
 } from '../ui';
 import { CameraClips } from './CameraClips';
-import { CameraWidgetLayer } from './CameraWidgets';
 import { useLinkedEvent } from './useCameraClips';
 import { useCameraDetections } from './useCameraDetections';
 import { useCameraSnapshot } from './useCameraSnapshot';
@@ -45,6 +45,8 @@ import { useCameraWidgets } from './useCameraWidgets';
 import { useFullscreen } from './useFullscreen';
 import { DETECTION_ICONS, WebRtcCamera } from './WebRtcCamera';
 
+// Loaded with the first camera that has widgets on it
+const CameraWidgetLayer = lazy(() => import('./CameraWidgets').then((m) => ({ default: m.CameraWidgetLayer })));
 // Only administrators open these: loaded as they start editing
 const AddWidgetDialog = lazy(() => import('./CameraWidgetDialogs').then((m) => ({ default: m.AddWidgetDialog })));
 const EditWidgetDialog = lazy(() => import('./CameraWidgetDialogs').then((m) => ({ default: m.EditWidgetDialog })));
@@ -379,6 +381,7 @@ export const CameraModal: React.FC<CameraModalProps> = ({
 							{/* Main Video Area with Interactive Picture-in-Picture: what goes full screen */}
 							<div
 								ref={setLiveView}
+								data-slot="camera-view"
 								className={cn(
 									'relative min-h-0 w-full flex-1 max-md:min-h-56',
 									liveFull.fullscreen && 'bg-black',
@@ -399,21 +402,27 @@ export const CameraModal: React.FC<CameraModalProps> = ({
 									onFullscreen={liveFull.toggle}
 									fullscreen={liveFull.fullscreen}
 									className={cn(liveFull.fullscreen && 'rounded-none border-0')}
-									overlay={(scale) => (
-										<CameraWidgetLayer
-											widgets={viewWidgets}
-											cameras={cameras}
-											scale={scale}
-											large={liveFull.fullscreen}
-											editing={editingWidgets}
-											onOpenCamera={(entityId) => {
-												const found = findCamera(cameras, entityId);
-												if (found) showCamera(found.camera.id, found.packageLens);
-											}}
-											onMove={(widget, spot) => changeWidget(widget, spot)}
-											onEdit={(widget) => setEditedWidget(widget.id)}
-										/>
-									)}
+									overlay={(scale) =>
+										viewWidgets.length > 0 && (
+											<ErrorBoundary name="Camera widgets" variant="inline">
+												<Suspense fallback={null}>
+													<CameraWidgetLayer
+														widgets={viewWidgets}
+														cameras={cameras}
+														scale={scale}
+														large={liveFull.fullscreen}
+														editing={editingWidgets}
+														onOpenCamera={(entityId) => {
+															const found = findCamera(cameras, entityId);
+															if (found) showCamera(found.camera.id, found.packageLens);
+														}}
+														onMove={(widget, spot) => changeWidget(widget, spot)}
+														onEdit={(widget) => setEditedWidget(widget.id)}
+													/>
+												</Suspense>
+											</ErrorBoundary>
+										)
+									}
 									controls={
 										editingWidgets ? (
 											<>
@@ -451,6 +460,7 @@ export const CameraModal: React.FC<CameraModalProps> = ({
 								{pipEntity && (
 									<button
 										type="button"
+										data-over-picture
 										onClick={() => setIsPipSwapped(!isPipSwapped)}
 										aria-label="Swap main and picture-in-picture camera feed"
 										title="Tap to swap main and PIP camera"

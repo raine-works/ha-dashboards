@@ -22,8 +22,8 @@ import {
 	Warehouse,
 } from 'lucide-react';
 import type React from 'preact/compat';
-import { useRef, useState } from 'preact/compat';
-import { useEntity, useHassApi } from '../../context/HassContext';
+import { useLayoutEffect, useRef, useState } from 'preact/compat';
+import { useEntity, useHassApi, useHassSelector } from '../../context/HassContext';
 import { useBusy } from '../../hooks/useBusy';
 import { useOptimistic } from '../../hooks/useOptimistic';
 import {
@@ -37,6 +37,7 @@ import {
 import type { CameraDevice } from '../../lib/cameras';
 import { cn } from '../../lib/utils';
 import { type DoorAction, type DoorView, isShading } from '../../lib/widget-doors';
+import { type Box, type LayoutWidget, layoutWidgets, type WidgetPlace } from '../../lib/widget-layout';
 import { IconCurtains } from '../Icons';
 import { useDoorWidget } from './useDoorWidget';
 
@@ -115,14 +116,80 @@ interface WidgetLayerProps {
 	onEdit: (widget: CameraWidget) => void;
 }
 
-/** A camera's widgets, each at its place; put it over the picture, filling it. */
-export const CameraWidgetLayer: React.FC<WidgetLayerProps & { widgets: CameraWidget[] }> = ({ widgets, ...shared }) => (
-	<>
-		{widgets.map((widget) => (
-			<CameraWidgetButton key={widget.id} widget={widget} {...shared} />
-		))}
-	</>
-);
+/** A button's diameter: on a phone or desktop, on a wall panel, full screen (`size-11`, `size-12`, `size-14`). */
+const BUTTON = { default: 44, touch: 48, large: 56 };
+
+/** The picture as the widgets are laid out on it: its size, the room under it, its buttons' size and what's over it. */
+interface Measured {
+	width: number;
+	height: number;
+	below: number;
+	button: number;
+	obstacles: Box[];
+}
+
+/**
+ * A camera's widgets, each at its place; put it over the picture, filling it. On a small picture
+ * they're moved apart and out of what's over it (anything marked `data-over-picture` in the same view).
+ */
+export const CameraWidgetLayer: React.FC<WidgetLayerProps & { widgets: CameraWidget[] }> = ({ widgets, ...shared }) => {
+	const { cameras, scale, large, editing } = shared;
+	const [layer, setLayer] = useState<HTMLDivElement | null>(null);
+	const [measured, setMeasured] = useState<Measured | null>(null);
+	const zoomed = scale > 1;
+
+	const shown = useHassSelector(
+		(hass) =>
+			widgets.flatMap((widget): LayoutWidget[] => {
+				const { id, entity_id, x, y } = widget;
+				const view = widgetView(widget, hass?.states[entity_id], cameras);
+				if (view.missing && !editing) return [];
+				const door = (view.kind === 'lock' || view.kind === 'cover') && !view.missing;
+				return [{ id, x, y, name: view.missing ? 'Missing' : view.name, lines: door ? 2 : 1 }];
+			}),
+		{ watch: (id) => widgets.some((widget) => widget.entity_id === id) },
+	);
+
+	// Measured with the picture at rest: zooming moves it under what's over it, which mustn't shuffle the widgets
+	useLayoutEffect(() => {
+		const view = layer?.closest('[data-slot="camera-view"]');
+		if (!layer || !view || zoomed) return;
+		const measure = () => {
+			const picture = layer.getBoundingClientRect();
+			const next: Measured = {
+				width: picture.width,
+				height: picture.height,
+				below: Math.max(0, view.getBoundingClientRect().bottom - picture.bottom),
+				button: large ? BUTTON.large : layer.closest('[data-touch]') ? BUTTON.touch : BUTTON.default,
+				obstacles: [...view.querySelectorAll('[data-over-picture]')].map((element) => {
+					const box = element.getBoundingClientRect();
+					return {
+						left: box.left - picture.left,
+						top: box.top - picture.top,
+						right: box.right - picture.left,
+						bottom: box.bottom - picture.top,
+					};
+				}),
+			};
+			setMeasured((last) => (JSON.stringify(last) === JSON.stringify(next) ? last : next));
+		};
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(layer);
+		for (const element of view.querySelectorAll('[data-over-picture]')) observer.observe(element);
+		return () => observer.disconnect();
+	}, [layer, zoomed, large, editing]);
+
+	const places = measured ? layoutWidgets(shown, { ...measured, scale }) : {};
+	return (
+		<div ref={setLayer} className="absolute inset-0">
+			{widgets.map((widget) => {
+				const place = places[widget.id];
+				return place && <CameraWidgetButton key={widget.id} widget={widget} place={place} {...shared} />;
+			})}
+		</div>
+	);
+};
 
 /** A drag under way: where it began, where on the widget it was held, and whether it's moved yet. */
 interface Drag {
@@ -133,8 +200,9 @@ interface Drag {
 	spot: Spot;
 }
 
-const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget }> = ({
+const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget; place: WidgetPlace }> = ({
 	widget,
+	place,
 	cameras,
 	scale,
 	large,
@@ -178,7 +246,7 @@ const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget }> 
 		callService(kind, on.value ? 'turn_off' : 'turn_on', { entity_id: widget.entity_id });
 	};
 
-	const { x, y } = drag?.spot ?? widget;
+	const { x, y } = drag?.spot ?? place;
 	const startDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
 		if (!editing || drag || e.button !== 0) return;
 		dragged.current = false;
@@ -191,7 +259,7 @@ const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget }> 
 			// Held off its middle, it doesn't jump under the finger
 			hold: { x: e.clientX - box.left - box.width / 2, y: e.clientY - box.top - box.height / 2 },
 			moved: false,
-			spot: { x: widget.x, y: widget.y },
+			spot: { x: place.x, y: place.y },
 		});
 	};
 	const moveDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -239,13 +307,17 @@ const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget }> 
 	const tone = asking ? 'warning' : (door?.tone ?? (on.value ? 'on' : 'off'));
 	// A lock's or cover's state in words: color alone doesn't say it
 	const caption = asking ? `${ACTION_WORDS[asking]}? Tap again` : view.missing ? 'Missing' : name;
+	// Where there's no room for it, the caption comes up over what's around it: to ask, or while held or focused
+	const { side = 'below', shift = 0 } = place.caption ?? {};
 	return (
 		<button
 			type="button"
 			data-slot="camera-widget"
 			// Over video, so always dark, but for what's on
 			className={cn(
-				'pointer-events-auto absolute flex size-11 touch:size-12 items-center justify-center rounded-full border border-white/30 shadow-md outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-50',
+				'group/widget pointer-events-auto absolute flex size-11 touch:size-12 items-center justify-center rounded-full border border-white/30 shadow-md outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-50',
+				!place.caption && 'hover:z-10 focus-visible:z-10 active:z-10',
+				asking && 'z-10',
 				TONES[tone],
 				large && 'size-14 touch:size-14',
 				editing && 'cursor-grab touch-none border-2 border-info border-dashed',
@@ -275,7 +347,15 @@ const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget }> 
 			)}
 			<span
 				aria-live={door ? 'polite' : undefined}
-				className="pointer-events-none absolute top-full mt-1 flex max-w-32 flex-col rounded-sm bg-black/60 px-1.5 py-0.5 text-center text-white text-xs"
+				className={cn(
+					'pointer-events-none absolute flex w-max max-w-32 flex-col rounded-sm bg-black/60 px-1.5 py-0.5 text-center text-white text-xs',
+					side === 'above' ? 'bottom-full mb-1' : 'top-full mt-1',
+					!place.caption && 'bg-black/80',
+					!place.caption &&
+						!asking &&
+						'opacity-0 group-hover/widget:opacity-100 group-focus-visible/widget:opacity-100 group-active/widget:opacity-100',
+				)}
+				style={{ left: `calc(50% + ${shift}px)`, transform: 'translateX(-50%)' }}
 			>
 				<span className="truncate">{caption}</span>
 				{door && !asking && !view.missing && <span className="truncate opacity-80">{door.state}</span>}
