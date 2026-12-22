@@ -271,7 +271,10 @@ porch, the driveway's camera at the gate. Everyone who opens the camera sees and
 remove it, and **Done**. Each change is saved as it's made, for the whole house. A camera has up to
 24 widgets; a doorbell's package camera has its own. Full screen shows them, but they're edited outside it.
 
-They stay on the same spot of the picture at any size, zoomed in or not. One whose entity is gone shows
+They stay on the same spot of the picture at any size, zoomed in or not. Where the picture is too small for
+them all (a phone), the ones that would overlap move apart just enough, and out from under the viewer's
+buttons, and a name shows only where it fits: hold a widget to see its name, or zoom in, which puts each back
+on its own spot. Their saved places don't change. One whose entity is gone shows
 only while editing, as Missing, to be removed. Each person sees only the widgets for cameras and entities
 their Home Assistant account may read. The integration keeps them (`.storage/raineworks_dashboards.camera_widgets`),
 so they need its version from the same release as the dashboards or later; without it there's no pencil.
