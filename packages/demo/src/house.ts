@@ -260,9 +260,13 @@ export const DEMO_CAMERA_WIDGETS: Record<string, unknown[]> = {
 		{ id: 'entry', entity_id: 'light.entry_light', x: 0.71, y: 0.4, name: 'Porch' },
 		{ id: 'living', entity_id: 'light.living_room_lamp', x: 0.55, y: 0.52 },
 		{ id: 'driveway', entity_id: 'camera.driveway', x: 0.14, y: 0.6 },
+		{ id: 'lock', entity_id: 'lock.front_door', x: 0.71, y: 0.66 },
 		{ id: 'movie', entity_id: 'scene.movie_night', x: 0.38, y: 0.32 },
 	],
-	driveway: [{ id: 'front', entity_id: 'camera.front_yard', x: 0.88, y: 0.5 }],
+	driveway: [
+		{ id: 'front', entity_id: 'camera.front_yard', x: 0.88, y: 0.5 },
+		{ id: 'garage', entity_id: 'cover.garage_door', x: 0.5, y: 0.5 },
+	],
 };
 
 /** The entity registry: each entity in its area, with its labels, on no device. */

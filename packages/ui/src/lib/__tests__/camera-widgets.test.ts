@@ -32,7 +32,12 @@ const states = Object.fromEntries(
 		entity('switch.den_movie_stateful_scene', 'Movie Stateful Scene'),
 		entity('switch.bedroom_secret_stateful_scene', 'Secret Stateful Scene'),
 		entity('scene.evening', 'Evening', 'unknown'),
-		entity('lock.front_door', 'Front Door', 'locked'),
+		entity('lock.front_door', 'Front Door Lock', 'locked'),
+		{
+			...entity('cover.garage', 'Garage Door', 'open'),
+			attributes: { friendly_name: 'Garage Door', supported_features: 11 },
+		},
+		{ ...entity('cover.vent', 'Vent', 'open'), attributes: { friendly_name: 'Vent', supported_features: 240 } },
 	].map((e) => [e.entity_id, e]),
 );
 const cameras = discoverCameras(states);
@@ -58,7 +63,7 @@ describe('parseCameraWidgets', () => {
 		const lamp = widget('light.porch', { name: 'Porch' });
 		expect(
 			parseCameraWidgets({
-				garden: [lamp, null, { id: 'x' }, widget('lock.front_door'), widget('light.porch', { x: Number.NaN })],
+				garden: [lamp, null, { id: 'x' }, widget('climate.hall'), widget('light.porch', { x: Number.NaN })],
 				broken: 'no',
 			}),
 		).toEqual({ garden: [lamp] });
@@ -133,12 +138,14 @@ describe('widgetChoices', () => {
 		areas: { entry: { area_id: 'entry', name: 'Entry' } },
 	};
 
-	it('offers lights, switches, scenes and the other cameras, but nothing hidden, private or a setting', () => {
+	it('offers what can be tapped and the other cameras, but nothing hidden, private, a setting or only tilting', () => {
 		const choices = widgetChoices(hass, cameras, 'front_door');
 		expect(choices.map((c) => c.entityId)).toEqual([
 			'scene.evening',
 			'switch.fountain',
+			'lock.front_door',
 			'camera.front_door_package_camera',
+			'cover.garage',
 			'camera.garden',
 			'switch.den_movie_stateful_scene',
 			'light.porch',

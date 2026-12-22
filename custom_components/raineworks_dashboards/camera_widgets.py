@@ -1,5 +1,5 @@
 """The widgets on the camera viewer: buttons an administrator places on a camera's
-picture, each for a light, a switch, a scene or another camera.
+picture, each for a light, a switch, a lock, a cover, a scene or another camera.
 
 Kept for the whole house, so everyone who opens a camera sees the same ones on it.
 Two websocket commands:
@@ -38,7 +38,7 @@ from .const import DOMAIN
 STORAGE_KEY = f"{DOMAIN}.camera_widgets"
 DATA_WIDGETS = f"{DOMAIN}_camera_widgets"
 # What a widget can be for
-TARGET_DOMAINS = frozenset({"light", "switch", "scene", "camera"})
+TARGET_DOMAINS = frozenset({"light", "switch", "lock", "cover", "scene", "camera"})
 MAX_WIDGETS = 24
 MAX_VIEWS = 100
 MAX_NAME = 40
@@ -64,7 +64,9 @@ def _target(value: Any) -> str:
     """An entity a widget can be for."""
     entity_id = cv.entity_id(value)
     if entity_id.partition(".")[0] not in TARGET_DOMAINS:
-        raise vol.Invalid("a widget is for a light, a switch, a scene or a camera")
+        raise vol.Invalid(
+            "a widget is for a light, switch, lock, cover, scene or camera"
+        )
     return entity_id
 
 

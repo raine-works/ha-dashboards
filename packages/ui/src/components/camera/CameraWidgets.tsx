@@ -1,64 +1,91 @@
 /**
- * The widgets on a camera's picture (a light, a switch, a scene or another camera each) and what an
- * administrator places them with: the picker, and a widget's name and removal.
+ * The widgets on a camera's picture (a light, a switch, a lock, a cover, a scene or another camera each).
+ * What an administrator places them with is in `CameraWidgetDialogs.tsx`.
  *
  * @module
  */
 
-import { Cctv, Check, CircleHelp, Lightbulb, Loader2, Power, Search, Sparkles, Trash2 } from 'lucide-react';
+import {
+	Blinds,
+	Cctv,
+	CircleHelp,
+	DoorClosed,
+	DoorOpen,
+	Lightbulb,
+	Loader2,
+	Lock,
+	Power,
+	Sparkles,
+	Square,
+	TriangleAlert,
+	Unlock,
+	Warehouse,
+} from 'lucide-react';
 import type React from 'preact/compat';
-import { useId, useRef, useState } from 'preact/compat';
-import { useEntity, useHassApi, useHassSelector } from '../../context/HassContext';
+import { useRef, useState } from 'preact/compat';
+import { useEntity, useHassApi } from '../../context/HassContext';
 import { useBusy } from '../../hooks/useBusy';
 import { useOptimistic } from '../../hooks/useOptimistic';
 import {
 	type CameraWidget,
-	findChoices,
 	keepOnPicture,
-	MAX_WIDGET_NAME,
 	type Spot,
 	spotAt,
-	WIDGET_KINDS,
-	type WidgetChoice,
 	type WidgetKind,
-	widgetChoices,
 	widgetView,
 } from '../../lib/camera-widgets';
 import type { CameraDevice } from '../../lib/cameras';
 import { cn } from '../../lib/utils';
-import {
-	Button,
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	EmptyState,
-	Input,
-	Tabs,
-	TabsList,
-	TabsTrigger,
-} from '../ui';
+import { type DoorAction, type DoorView, isShading } from '../../lib/widget-doors';
+import { IconCurtains } from '../Icons';
+import { useDoorWidget } from './useDoorWidget';
 
-const KIND_ICONS: Record<WidgetKind, React.FC<{ className?: string }>> = {
+const KIND_ICONS: Record<Exclude<WidgetKind, 'cover'>, React.FC<{ className?: string }>> = {
 	light: Lightbulb,
 	switch: Power,
+	lock: Lock,
 	scene: Sparkles,
 	camera: Cctv,
-};
-const KIND_NAMES: Record<WidgetKind, string> = {
-	light: 'Lights',
-	switch: 'Switches',
-	scene: 'Scenes',
-	camera: 'Cameras',
 };
 
 const isStatefulScene = (entityId: string) => entityId.endsWith('_stateful_scene');
 
-/** A widget's icon: its kind's (a Stateful Scenes switch shows as the scene it is). */
-const widgetIcon = (entityId: string, kind: WidgetKind) =>
-	KIND_ICONS[kind === 'switch' && isStatefulScene(entityId) ? 'scene' : kind];
+/** A closed cover's icon. */
+function coverIcon(deviceClass: unknown): React.FC<{ className?: string }> {
+	if (deviceClass === 'curtain') return IconCurtains;
+	if (deviceClass === 'garage') return Warehouse;
+	return isShading(deviceClass) ? Blinds : DoorClosed;
+}
+
+/** A widget's icon: its kind's (a Stateful Scenes switch shows as the scene it is), or its sort of cover's. */
+export function widgetIcon(entityId: string, kind: WidgetKind, deviceClass: unknown): React.FC<{ className?: string }> {
+	if (kind === 'cover') return coverIcon(deviceClass);
+	return KIND_ICONS[kind === 'switch' && isStatefulScene(entityId) ? 'scene' : kind];
+}
+
+/** A lock's or cover's icon as it is now: Stop while a tap would stop it. */
+function doorIcon(entityId: string, deviceClass: unknown, door: DoorView): React.FC<{ className?: string }> {
+	if (door.action === 'stop') return Square;
+	if (door.moving) return Loader2;
+	if (door.tone === 'alarm') return TriangleAlert;
+	if (entityId.startsWith('lock.')) return door.closed ? Lock : Unlock;
+	const icon = coverIcon(deviceClass);
+	return icon === DoorClosed && !door.closed ? DoorOpen : icon;
+}
+
+const ACTION_WORDS: Record<DoorAction, string> = {
+	lock: 'Lock',
+	unlock: 'Unlock',
+	open: 'Open',
+	close: 'Close',
+	stop: 'Stop',
+};
+const TONES = {
+	on: 'bg-primary text-primary-foreground',
+	warning: 'bg-warning text-warning-foreground',
+	alarm: 'bg-alarm text-alarm-foreground',
+	off: 'bg-black/60 text-white hover:bg-black/80',
+};
 
 /** A scene that's done at once still shows it ran for this long. */
 const SCENE_MIN_BUSY_MS = 600;
@@ -121,6 +148,7 @@ const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget }> 
 	const view = widgetView(widget, entity, cameras);
 	const on = useOptimistic(view.on);
 	const scene = useBusy();
+	const { view: door, asking, tap } = useDoorWidget(widget.entity_id, entity, view.name);
 	const [drag, setDrag] = useState<Drag | null>(null);
 	// The click the browser sends as a drag's finger lifts, which isn't a tap
 	const dragged = useRef(false);
@@ -145,6 +173,7 @@ const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget }> 
 			);
 			return;
 		}
+		if (door) return tap();
 		on.set(!on.value);
 		callService(kind, on.value ? 'turn_off' : 'turn_on', { entity_id: widget.entity_id });
 	};
@@ -189,7 +218,12 @@ const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget }> 
 		onMove(widget, keepOnPicture({ x: widget.x + step.x, y: widget.y + step.y }));
 	};
 
-	const Icon = view.missing ? CircleHelp : widgetIcon(widget.entity_id, kind);
+	const Icon = view.missing
+		? CircleHelp
+		: door
+			? doorIcon(widget.entity_id, entity?.attributes.device_class, door)
+			: widgetIcon(widget.entity_id, kind, undefined);
+	const spinning = running || (!!door?.moving && door.action !== 'stop');
 	const toggles = !editing && (kind === 'light' || kind === 'switch');
 	const label = editing
 		? `Edit ${name}`
@@ -197,7 +231,14 @@ const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget }> 
 			? `Show ${name}`
 			: kind === 'scene'
 				? `Run ${name}`
-				: `${name} ${on.value ? 'on' : 'off'}`;
+				: door
+					? asking
+						? `Tap again to ${asking} ${name}`
+						: [`${name}: ${door.state}`, door.action && ACTION_WORDS[door.action]].filter(Boolean).join('. ')
+					: `${name} ${on.value ? 'on' : 'off'}`;
+	const tone = asking ? 'warning' : (door?.tone ?? (on.value ? 'on' : 'off'));
+	// A lock's or cover's state in words: color alone doesn't say it
+	const caption = asking ? `${ACTION_WORDS[asking]}? Tap again` : view.missing ? 'Missing' : name;
 	return (
 		<button
 			type="button"
@@ -205,7 +246,7 @@ const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget }> 
 			// Over video, so always dark, but for what's on
 			className={cn(
 				'pointer-events-auto absolute flex size-11 touch:size-12 items-center justify-center rounded-full border border-white/30 shadow-md outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-50',
-				on.value ? 'bg-primary text-primary-foreground' : 'bg-black/60 text-white hover:bg-black/80',
+				TONES[tone],
 				large && 'size-14 touch:size-14',
 				editing && 'cursor-grab touch-none border-2 border-info border-dashed',
 				drag?.moved && 'z-10 cursor-grabbing',
@@ -218,7 +259,7 @@ const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget }> 
 			disabled={!editing && !view.available}
 			aria-label={label}
 			aria-pressed={toggles ? on.value : undefined}
-			aria-busy={running || undefined}
+			aria-busy={spinning || undefined}
 			title={label}
 			onClick={act}
 			onPointerDown={startDrag}
@@ -227,176 +268,18 @@ const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget }> 
 			onPointerCancel={() => setDrag(null)}
 			onKeyDown={moveByKey}
 		>
-			{running ? (
+			{spinning ? (
 				<Loader2 className="size-5 animate-spin motion-reduce:animate-none" />
 			) : (
 				<Icon className={large ? 'size-6' : 'size-5'} />
 			)}
-			<span className="pointer-events-none absolute top-full mt-1 max-w-28 truncate rounded-sm bg-black/60 px-1.5 py-0.5 text-white text-xs">
-				{view.missing ? 'Missing' : name}
-			</span>
-		</button>
-	);
-};
-
-/** Pick what a new widget is for: the house's lights, switches, scenes and other cameras. */
-export const AddWidgetDialog: React.FC<{
-	open: boolean;
-	/** The view it goes on (`cameraViewKey`), which it can't switch to. */
-	view: string;
-	cameras: CameraDevice[];
-	onPick: (entityId: string) => void;
-	onClose: () => void;
-}> = ({ open, view, cameras, onPick, onClose }) => (
-	<Dialog open={open} onOpenChange={(value) => !value && onClose()}>
-		<DialogContent size="detail">
-			<DialogHeader>
-				<DialogTitle>Add Widget</DialogTitle>
-				<DialogDescription>Pick what it's for, then drag it into place</DialogDescription>
-			</DialogHeader>
-			{open && <WidgetPicker view={view} cameras={cameras} onPick={onPick} />}
-		</DialogContent>
-	</Dialog>
-);
-
-const WidgetPicker: React.FC<{ view: string; cameras: CameraDevice[]; onPick: (entityId: string) => void }> = ({
-	view,
-	cameras,
-	onPick,
-}) => {
-	const [kind, setKind] = useState<WidgetKind>('light');
-	const [typed, setTyped] = useState('');
-	// Read as it opens: the names and rooms, not the states
-	const choices = useHassSelector((hass) => (hass ? widgetChoices(hass, cameras, view) : []), { watch: [] });
-	const found = findChoices(choices, kind, typed);
-	return (
-		<div className="flex min-w-0 flex-col gap-3">
-			<Tabs value={kind} onValueChange={(value) => setKind(value as WidgetKind)}>
-				<TabsList className="w-full">
-					{WIDGET_KINDS.map((value) => (
-						<TabsTrigger key={value} value={value}>
-							{KIND_NAMES[value]}
-						</TabsTrigger>
-					))}
-				</TabsList>
-			</Tabs>
-			<div className="relative">
-				<Search className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted-foreground" />
-				<Input
-					type="search"
-					value={typed}
-					onInput={(e) => setTyped((e.target as HTMLInputElement).value)}
-					placeholder="Find by name or room"
-					aria-label="Find by name or room"
-					className="h-12 pl-10 text-base md:text-base"
-				/>
-			</div>
-			{/* As tall with one match as with many, so the dialog doesn't jump while typing */}
-			<ul
-				className="-mx-2 flex h-[calc(var(--panel-height)*0.45)] flex-col overflow-y-auto"
-				aria-label={KIND_NAMES[kind]}
+			<span
+				aria-live={door ? 'polite' : undefined}
+				className="pointer-events-none absolute top-full mt-1 flex max-w-32 flex-col rounded-sm bg-black/60 px-1.5 py-0.5 text-center text-white text-xs"
 			>
-				{found.map((choice) => (
-					<li key={choice.entityId}>
-						<ChoiceRow choice={choice} onPick={onPick} />
-					</li>
-				))}
-				{found.length === 0 && (
-					<li>
-						<EmptyState icon={<Search className="size-10" />}>
-							{typed.trim() ? `Nothing called “${typed.trim()}”` : `No ${KIND_NAMES[kind].toLowerCase()} to add`}
-						</EmptyState>
-					</li>
-				)}
-			</ul>
-		</div>
-	);
-};
-
-const ChoiceRow: React.FC<{ choice: WidgetChoice; onPick: (entityId: string) => void }> = ({ choice, onPick }) => {
-	const Icon = widgetIcon(choice.entityId, choice.kind);
-	return (
-		<button
-			type="button"
-			onClick={() => onPick(choice.entityId)}
-			className="flex min-h-12 touch:min-h-14 w-full items-center gap-3 rounded-control px-2 text-left outline-none hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-		>
-			<Icon className="size-5 shrink-0 text-muted-foreground" />
-			<span className="flex min-w-0 flex-1 flex-col">
-				<span className="truncate font-medium text-body">{choice.name}</span>
-				{choice.area && <span className="truncate text-caption text-muted-foreground">{choice.area}</span>}
+				<span className="truncate">{caption}</span>
+				{door && !asking && !view.missing && <span className="truncate opacity-80">{door.state}</span>}
 			</span>
 		</button>
-	);
-};
-
-/** A placed widget's own name, and taking it off the picture. */
-export const EditWidgetDialog: React.FC<{
-	/** The widget being edited (null: closed). */
-	widget: CameraWidget | null;
-	cameras: CameraDevice[];
-	/** Its new name; undefined goes back to the entity's. */
-	onRename: (widget: CameraWidget, name: string | undefined) => void;
-	onRemove: (widget: CameraWidget) => void;
-	onClose: () => void;
-}> = ({ widget, cameras, onRename, onRemove, onClose }) => (
-	<Dialog open={!!widget} onOpenChange={(open) => !open && onClose()}>
-		<DialogContent size="detail">
-			{widget && (
-				<EditWidgetFields key={widget.id} widget={widget} cameras={cameras} onRename={onRename} onRemove={onRemove} />
-			)}
-		</DialogContent>
-	</Dialog>
-);
-
-const EditWidgetFields: React.FC<{
-	widget: CameraWidget;
-	cameras: CameraDevice[];
-	onRename: (widget: CameraWidget, name: string | undefined) => void;
-	onRemove: (widget: CameraWidget) => void;
-}> = ({ widget, cameras, onRename, onRemove }) => {
-	const [name, setName] = useState(widget.name ?? '');
-	const entity = useEntity(widget.entity_id);
-	const { name: ownName, missing } = widgetView({ entity_id: widget.entity_id }, entity, cameras);
-	const id = useId();
-	return (
-		<form
-			className="contents"
-			onSubmit={(e: Event) => {
-				e.preventDefault();
-				onRename(widget, name.trim() || undefined);
-			}}
-		>
-			<DialogHeader>
-				<DialogTitle>Edit Widget</DialogTitle>
-				<DialogDescription>
-					{missing ? `${widget.entity_id} isn't in Home Assistant any more` : ownName}
-				</DialogDescription>
-			</DialogHeader>
-			<div className="flex flex-col gap-2">
-				<label htmlFor={`${id}-name`} className="font-medium text-sm">
-					Name
-				</label>
-				<Input
-					id={`${id}-name`}
-					value={name}
-					onInput={(e) => setName((e.target as HTMLInputElement).value)}
-					placeholder={ownName}
-					maxLength={MAX_WIDGET_NAME}
-					enterKeyHint="done"
-					className="h-12 text-base md:text-base"
-				/>
-			</div>
-			<DialogFooter>
-				<Button type="button" variant="outline" size="xl" onClick={() => onRemove(widget)} className="sm:mr-auto">
-					<Trash2 />
-					Remove
-				</Button>
-				<Button type="submit" size="xl">
-					<Check />
-					Save
-				</Button>
-			</DialogFooter>
-		</form>
 	);
 };

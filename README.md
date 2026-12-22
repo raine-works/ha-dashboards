@@ -46,7 +46,7 @@ the way when it doesn't:
 - **Security**: Alarmo with a PIN pad and countdowns, locks with their door sensors, garage doors,
   open doors and windows, a camera grid
 - **Cameras**: live WebRTC with picture-in-picture, pinch to zoom, talkback, UniFi Protect's
-  recorded clips, and widgets on the picture: a light, switch or scene to tap, or another camera to go to
+  recorded clips, and widgets on the picture: a light, switch, lock, garage door or scene to tap, or another camera to go to
 - **Climate**: thermostats with presets, curtains and blinds, fans, scent diffusers
 - **Music**: a Music Assistant player with the whole queue, browsing, podcasts, speaker groups and a
   party mode (the queue and podcasts need [ha-music-assistant](https://github.com/raine-works/ha-music-assistant))

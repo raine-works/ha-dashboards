@@ -256,6 +256,12 @@ A camera's picture can have widgets on it, each where the thing it's for is: the
 porch, the driveway's camera at the gate. Everyone who opens the camera sees and uses them:
 
 - **A light or a switch** turns on or off, and is filled in while it's on.
+- **A lock** shows whether it's locked. One tap locks it; unlocking takes two, the second within a few
+  seconds, so a stray tap on the picture never lets anyone in. With a door contact in the lock's area it
+  locks through the house's `script.safe_lock_door`, as the Security section does.
+- **A cover** (a garage door, a gate, a shade) shows whether it's open. One tap closes it, or stops it while it
+  moves, if it can stop; opening takes two taps, but for shades, blinds, curtains, shutters, awnings and
+  dampers. Covers that only tilt aren't offered.
 - **A scene** runs (a Stateful Scenes switch turns on and off).
 - **A camera** changes the viewer to that camera (a doorbell's package camera, to that lens).
 

@@ -105,6 +105,6 @@ describe('the demo house', () => {
 		for (const widget of Object.values(targets).flat()) expect(demo.get().states[widget.entity_id]).toBeDefined();
 		await demo.get().callWS?.({ type: 'raineworks_dashboards/camera_widgets/save', view: 'driveway', widgets: [] });
 		expect(views.driveway).toEqual([]);
-		expect(views.front_yard).toHaveLength(4);
+		expect(views.front_yard).toHaveLength(5);
 	});
 });

@@ -1,6 +1,6 @@
 /**
  * The camera viewer's widgets: buttons an administrator places on a camera's picture, each for a
- * light, a switch, a scene or another camera. The integration keeps them (`camera_widgets.py`);
+ * light, a switch, a lock, a cover, a scene or another camera. The integration keeps them (`camera_widgets.py`);
  * what's here is how they're keyed, placed, named and picked.
  *
  * @module
@@ -9,12 +9,16 @@ import type { HassEntity, HomeAssistant } from '../types/homeassistant';
 import { type CameraDevice, cameraPrefix, findCamera } from './cameras';
 import { entityArea, PRIVATE_SCENE_LABEL } from './lights';
 import { finiteNumber, isUnavailable, trimmedString } from './values';
+import { opensAndCloses } from './widget-doors';
 
-/** What a widget is for: it toggles a light or switch, runs a scene, or shows another camera. */
-export type WidgetKind = 'light' | 'switch' | 'scene' | 'camera';
+/**
+ * What a widget is for: it toggles a light or switch, locks or unlocks a lock, opens or closes a cover
+ * (a garage door, a gate, a shade), runs a scene, or shows another camera.
+ */
+export type WidgetKind = 'light' | 'switch' | 'lock' | 'cover' | 'scene' | 'camera';
 
 /** The kinds, in the order the picker lists them. */
-export const WIDGET_KINDS: readonly WidgetKind[] = ['light', 'switch', 'scene', 'camera'];
+export const WIDGET_KINDS: readonly WidgetKind[] = ['light', 'switch', 'lock', 'cover', 'scene', 'camera'];
 
 /** The most widgets one view holds (the integration refuses more). */
 export const MAX_WIDGETS = 24;
@@ -24,7 +28,7 @@ export const MAX_WIDGET_NAME = 40;
 /** A widget on a camera's picture. */
 export interface CameraWidget {
 	id: string;
-	/** Its light, switch, scene or camera. */
+	/** Its light, switch, lock, cover, scene or camera. */
 	entity_id: string;
 	/** Its center on the picture: a fraction of its width from the left, of its height from the top. */
 	x: number;
@@ -105,9 +109,9 @@ export function freeSpot(widgets: readonly CameraWidget[]): Spot {
 export interface WidgetView {
 	kind: WidgetKind;
 	name: string;
-	/** A light or switch that's on; scenes and cameras are never on. */
+	/** A light or switch that's on; nothing else ever is (`widget-doors.ts` has a lock's or cover's state). */
 	on: boolean;
-	/** False while its light, switch or scene can't be used. A camera that's offline can still be shown. */
+	/** False while what it's for can't be used. A camera that's offline can still be shown. */
 	available: boolean;
 	/** Whether this house (or this person) has no such entity: hidden, but for an administrator to remove. */
 	missing: boolean;
@@ -138,7 +142,7 @@ export function widgetView(
 	return {
 		kind,
 		name: widget.name ?? (entity ? entityName(entity) : widget.entity_id),
-		on: kind !== 'scene' && entity?.state === 'on',
+		on: (kind === 'light' || kind === 'switch') && entity?.state === 'on',
 		// A scene that was never run is `unknown`, and runs
 		available: kind === 'scene' ? !!entity && entity.state !== 'unavailable' : !!entity && !isUnavailable(entity.state),
 		missing: !entity,
@@ -158,8 +162,8 @@ export interface WidgetChoice {
 }
 
 /**
- * Everything a widget on `view` can be for, by name: lights, switches (Stateful Scenes among them)
- * and scenes, but the hidden ones, a device's settings, and private scenes (everyone would see
+ * Everything a widget on `view` can be for, by name: lights, switches (Stateful Scenes among them),
+ * locks, covers that open and close, and scenes, but the hidden ones, a device's settings, and private scenes (everyone would see
  * them), and every camera view but this one.
  */
 export function widgetChoices(
@@ -170,7 +174,7 @@ export function widgetChoices(
 	const choices: WidgetChoice[] = [];
 	for (const entity of Object.values(hass.states)) {
 		const kind = widgetKind(entity.entity_id);
-		if (!kind || kind === 'camera') continue;
+		if (!kind || kind === 'camera' || (kind === 'cover' && !opensAndCloses(entity))) continue;
 		const entry = hass.entities?.[entity.entity_id];
 		if (entry?.hidden || entry?.entity_category || entry?.labels?.includes(PRIVATE_SCENE_LABEL)) continue;
 		const area = entityArea(hass, entity.entity_id);
