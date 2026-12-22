@@ -24,4 +24,4 @@ const server = Bun.serve({
 		return new Response('Not found', { status: 404 });
 	},
 });
-console.log(`Demo house: ${server.url}  (?card=panel, ?floor=upstairs, ?light)`);
+console.log(`Demo house: ${server.url}  (?card=panel, ?floor=upstairs, ?light, ?cameras)`);

@@ -19,6 +19,7 @@ import voluptuous as vol
 
 from . import websocket_api
 from .announce import async_register_announce
+from .camera_widgets import async_register_camera_widgets
 from .clips import async_register_clip_views, async_start_sweeping
 from .const import CONF_SERVE_BUNDLE, DOMAIN
 from .llm_api import async_register_llm_api
@@ -60,6 +61,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the websocket commands and actions (once, whatever the entries)."""
     websocket_api.async_register(hass)
     async_register_theme_commands(hass)
+    await async_register_camera_widgets(hass)
 
     def controllers() -> list[PanelsController]:
         return [

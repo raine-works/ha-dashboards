@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { parseCameraWidgets } from '@app/ui/lib/camera-widgets';
 import { parseHouseConfig } from '@app/ui/lib/house-config';
 import { type ModuleHass, moduleReport } from '@app/ui/lib/modules';
 import { applyTimerMessage, type HouseTimer, type TimerListMessage, timerSecondsLeft } from '@app/ui/lib/timers';
@@ -84,5 +85,26 @@ describe('the demo house', () => {
 		);
 		for (const id of ['music', 'cameras', 'alarm', 'pets', 'tvs', 'daily', 'laundry'])
 			expect(report.find((r) => r.id === id)?.state, id).toBe('missing');
+	});
+
+	it('has cameras with widgets when asked, and keeps the changes to them', async () => {
+		const demo = createDemoHass(() => {}, { cameras: true });
+		const report = moduleReport({ hass: demo.get() as ModuleHass, house: parseHouseConfig({}) });
+		expect(report.find((r) => r.id === 'cameras')?.state).toBe('on');
+		let views: Record<string, unknown[]> = {};
+		await demo.get().connection?.subscribeMessage?.<{ views: Record<string, unknown[]> }>(
+			(event) => {
+				views = event.views;
+			},
+			{ type: 'raineworks_dashboards/camera_widgets/subscribe' },
+		);
+		await Promise.resolve();
+		// Each widget is for something the demo has
+		const targets = parseCameraWidgets(views);
+		expect(Object.keys(targets)).toEqual(['front_yard', 'driveway']);
+		for (const widget of Object.values(targets).flat()) expect(demo.get().states[widget.entity_id]).toBeDefined();
+		await demo.get().callWS?.({ type: 'raineworks_dashboards/camera_widgets/save', view: 'driveway', widgets: [] });
+		expect(views.driveway).toEqual([]);
+		expect(views.front_yard).toHaveLength(4);
 	});
 });

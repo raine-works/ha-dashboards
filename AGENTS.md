@@ -189,6 +189,8 @@ module, with its detection tested.
   `bun scripts/modules-fixture.ts` ([docs/assistant.md](docs/assistant.md))
 - `push.py`: each household member's phone alerts (push categories `notify_people` skips for them;
   Security always comes through), see [docs/phone-alerts.md](docs/phone-alerts.md)
+- `camera_widgets.py`: the widgets on the cameras' pictures (`raineworks_dashboards/camera_widgets/subscribe` for
+  anyone, only what they may read; `…/save` for administrators), see [docs/cards.md](docs/cards.md#camera-widgets)
 - `vacuums.py`: robot vacuums: `raineworks_dashboards/vacuum_areas` (the areas each vacuum's map is
   matched to, for any user; Home Assistant's own entity settings are admin-only) and a push (category
   `cleaning`) when one gets a problem, taken back once it's gone ([docs/cards.md](docs/cards.md#robot-vacuums))

@@ -4,10 +4,11 @@
  * @module
  */
 
-import { History, Loader2, MessageSquareText, Radio, VideoOff } from 'lucide-react';
+import { Check, History, Loader2, MessageSquareText, Pencil, Plus, Radio, VideoOff } from 'lucide-react';
 import type React from 'preact/compat';
 import { useEffect, useState } from 'preact/compat';
 import { useHassApi, useHassSelector } from '../../context/HassContext';
+import { type CameraWidget, cameraViewKey, freeSpot, MAX_WIDGETS } from '../../lib/camera-widgets';
 import { CAMERAS_WATCH, type CameraDevice, discoverCameras, findCamera, talkbackPresets } from '../../lib/cameras';
 import { HOLIDAY_MESSAGES } from '../../lib/holidayMessages';
 import { serviceErrorMessage } from '../../lib/service-calls';
@@ -35,10 +36,15 @@ import {
 	useOpenDialogCount,
 } from '../ui';
 import { CameraClips } from './CameraClips';
+import { AddWidgetDialog, CameraWidgetLayer, EditWidgetDialog } from './CameraWidgets';
 import { useCameraDetections } from './useCameraDetections';
 import { useCameraSnapshot } from './useCameraSnapshot';
+import { useCameraWidgets } from './useCameraWidgets';
 import { useFullscreen } from './useFullscreen';
 import { DETECTION_ICONS, WebRtcCamera } from './WebRtcCamera';
+
+/** A new widget's id (`crypto.randomUUID` needs HTTPS, which a panel on the local network may not have). */
+const newWidgetId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 /** How long a talkback message may take to start playing, then to finish, before the next goes anyway. */
 const TALKBACK_START_MS = 10_000;
@@ -184,6 +190,13 @@ export const CameraModal: React.FC<CameraModalProps> = ({ isOpen, onClose, initi
 	const [liveView, setLiveView] = useState<HTMLDivElement | null>(null);
 	const liveFull = useFullscreen(liveView);
 
+	// The widgets on the picture: the view an administrator is placing them on, and what they've opened
+	const isAdmin = useHassSelector((hass) => !!hass?.user?.is_admin, { watch: [] });
+	const widgets = useCameraWidgets(isOpen);
+	const [editingView, setEditingView] = useState<string | null>(null);
+	const [addingWidget, setAddingWidget] = useState(false);
+	const [editedWidget, setEditedWidget] = useState<string | null>(null);
+
 	const cameras = useHassSelector((hass) => (isOpen && hass ? discoverCameras(hass.states) : []), {
 		watch: CAMERAS_WATCH,
 	});
@@ -200,6 +213,9 @@ export const CameraModal: React.FC<CameraModalProps> = ({ isOpen, onClose, initi
 			setActiveCamId(undefined);
 			setIsPipSwapped(false);
 			setTab('live');
+			setEditingView(null);
+			setAddingWidget(false);
+			setEditedWidget(null);
 		}
 	}, [isOpen, initialCamera, startOnPackageLens]);
 
@@ -225,6 +241,26 @@ export const CameraModal: React.FC<CameraModalProps> = ({ isOpen, onClose, initi
 	// Determine main vs PIP entities
 	const mainEntity = isPipSwapped ? activeCam.pipEntityId || activeCam.entityId : activeCam.entityId;
 	const pipEntity = isPipSwapped ? activeCam.entityId : activeCam.pipEntityId || null;
+
+	const showCamera = (id: string, packageLens = false) => {
+		setActiveCamId(id);
+		setIsPipSwapped(packageLens);
+	};
+
+	const view = cameraViewKey(mainEntity);
+	const viewWidgets = widgets.views[view] ?? [];
+	const canEditWidgets = isAdmin && widgets.supported;
+	// Another camera, or full screen (where the picker couldn't show), ends the editing
+	const editingWidgets = canEditWidgets && editingView === view && !liveFull.fullscreen;
+	const changeWidget = (widget: CameraWidget, change: Partial<CameraWidget>) =>
+		widgets.save(
+			view,
+			viewWidgets.map((w) => (w.id === widget.id ? { ...w, ...change } : w)),
+		);
+	const addWidget = (entityId: string) => {
+		setAddingWidget(false);
+		widgets.save(view, [...viewWidgets, { id: newWidgetId(), entity_id: entityId, ...freeSpot(viewWidgets) }]);
+	};
 
 	const handleSendTts = (message: string, typed = false) => {
 		const trimmed = message.trim();
@@ -281,10 +317,7 @@ export const CameraModal: React.FC<CameraModalProps> = ({ isOpen, onClose, initi
 								key={cam.id}
 								camera={cam}
 								selected={cam.id === activeCam.id}
-								onSelect={() => {
-									setActiveCamId(cam.id);
-									setIsPipSwapped(false);
-								}}
+								onSelect={() => showCamera(cam.id)}
 								className="max-md:w-36"
 							/>
 						))}
@@ -335,6 +368,53 @@ export const CameraModal: React.FC<CameraModalProps> = ({ isOpen, onClose, initi
 									onFullscreen={liveFull.toggle}
 									fullscreen={liveFull.fullscreen}
 									className={cn(liveFull.fullscreen && 'rounded-none border-0')}
+									overlay={(scale) => (
+										<CameraWidgetLayer
+											widgets={viewWidgets}
+											cameras={cameras}
+											scale={scale}
+											large={liveFull.fullscreen}
+											editing={editingWidgets}
+											onOpenCamera={(entityId) => {
+												const found = findCamera(cameras, entityId);
+												if (found) showCamera(found.camera.id, found.packageLens);
+											}}
+											onMove={(widget, spot) => changeWidget(widget, spot)}
+											onEdit={(widget) => setEditedWidget(widget.id)}
+										/>
+									)}
+									controls={
+										editingWidgets ? (
+											<>
+												<Button
+													variant="secondary"
+													size="lg"
+													onClick={() => setAddingWidget(true)}
+													disabled={viewWidgets.length >= MAX_WIDGETS}
+												>
+													<Plus />
+													Add
+												</Button>
+												<Button size="lg" onClick={() => setEditingView(null)}>
+													<Check />
+													Done
+												</Button>
+											</>
+										) : (
+											canEditWidgets &&
+											!liveFull.fullscreen && (
+												<Button
+													variant="secondary"
+													size="icon-lg"
+													onClick={() => setEditingView(view)}
+													title="Edit widgets"
+													aria-label="Edit widgets"
+												>
+													<Pencil />
+												</Button>
+											)
+										)
+									}
 								/>
 
 								{pipEntity && (
@@ -411,6 +491,30 @@ export const CameraModal: React.FC<CameraModalProps> = ({ isOpen, onClose, initi
 						</TabsContent>
 					</Tabs>
 				</div>
+
+				<AddWidgetDialog
+					open={addingWidget && editingWidgets}
+					view={view}
+					cameras={cameras}
+					onPick={addWidget}
+					onClose={() => setAddingWidget(false)}
+				/>
+				<EditWidgetDialog
+					widget={(editingWidgets && viewWidgets.find((w) => w.id === editedWidget)) || null}
+					cameras={cameras}
+					onRename={(widget, name) => {
+						changeWidget(widget, { name });
+						setEditedWidget(null);
+					}}
+					onRemove={(widget) => {
+						widgets.save(
+							view,
+							viewWidgets.filter((w) => w.id !== widget.id),
+						);
+						setEditedWidget(null);
+					}}
+					onClose={() => setEditedWidget(null)}
+				/>
 			</DialogContent>
 		</Dialog>
 	);

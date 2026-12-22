@@ -152,7 +152,9 @@ const PartyTvs: React.FC<{ open: boolean }> = ({ open }) => {
 				</p>
 			)}
 			{Array.isArray(tvs) && list.length === 0 && (
-				<p className="text-muted-foreground text-sm">Music Assistant hasn't found any Chromecast TVs.</p>
+				<p className="text-muted-foreground text-sm">
+					No TVs to show it on. Each TV needs its Music Assistant media player, turned on in Home Assistant.
+				</p>
 			)}
 			{list.length > 0 && (
 				<div className="flex flex-col divide-y rounded-lg border">
