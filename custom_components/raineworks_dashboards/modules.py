@@ -338,7 +338,7 @@ def _has_domain(hass: Snapshot, domain: str) -> bool:
     return any(entity_id.startswith(f"{domain}.") for entity_id in _states(hass))
 
 
-def _entity_keys(entries: Mapping[str, Mapping[str, Any]]) -> list[str]:
+def entity_keys(entries: Mapping[str, Mapping[str, Any]]) -> list[str]:
     """What to call each of a device's entities: its integration's own name for it,
     else its id without the words they all start with (the device's name)."""
     words = [entity_id.split(".", 1)[1].split("_") for entity_id in entries]
@@ -369,7 +369,7 @@ def other_cars(entities: Mapping[str, Mapping[str, Any]]) -> set[str]:
             entry.get("platform") == NEVER_CARS for entry in entries.values()
         ):
             continue
-        keys = _entity_keys(entries)
+        keys = entity_keys(entries)
         evidence = sum(any(e.search(key) for key in keys) for e in CAR_EVIDENCE)
         beside = len(domains & {"device_tracker", "lock"})
         if evidence and evidence + beside > 1:

@@ -203,6 +203,9 @@ module, with its detection tested.
   openings leaves them out: `isCarEntity` (`lib/car-platforms.ts`), and `car_entities` in `modules.py`, its port. Cars of
   the integrations in `CAR_PLATFORMS` are known by name, any other's by what they report
   ([docs/cards.md](docs/cards.md#cars))
+- `car_starts.py`: a Security push whenever a car with an engine is started remotely, asked for in Home Assistant or
+  seen on the car; the dashboards' own check that the garage is open is `lib/car-start.ts`
+  ([docs/cards.md](docs/cards.md#starting-an-engine))
 - `vacuums.py`: robot vacuums: `raineworks_dashboards/vacuum_areas` (the areas each vacuum's map is
   matched to, for any user; Home Assistant's own entity settings are admin-only) and a push (category
   `cleaning`) when one gets a problem, taken back once it's gone ([docs/cards.md](docs/cards.md#robot-vacuums))

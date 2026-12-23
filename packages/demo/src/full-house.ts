@@ -857,7 +857,11 @@ export function fullAnswer(message: Data): unknown {
 				person: 'person.alex',
 				categories: (
 					[
-						['security', 'Security', "The alarm going off, doors left open and locks that didn't lock"],
+						[
+							'security',
+							'Security',
+							"The alarm going off, doors left open, locks that didn't lock and cars started remotely",
+						],
 						['doorbell', 'Doorbell', 'Someone at the door'],
 						['packages', 'Packages', 'A delivery left at the door'],
 						['laundry', 'Laundry', 'The washer or dryer is done'],

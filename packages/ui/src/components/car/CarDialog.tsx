@@ -31,6 +31,7 @@ import {
 	ShieldCheck,
 	SlidersHorizontal,
 	TriangleAlert,
+	Warehouse,
 } from 'lucide-react';
 import type React from 'preact/compat';
 import { lazy, Suspense, useState } from 'preact/compat';
@@ -78,6 +79,7 @@ import {
 import type { CarDialogProps } from './CarDialogOnDemand';
 import { CarInsights } from './CarInsights';
 import { type CarState, useCarGate } from './useCars';
+import { useStartGate } from './useStartGate';
 
 // The map brings Leaflet (~150KB): only for a car whose place is known
 const PeopleMap = lazy(() => import('../people/PeopleMap').then((m) => ({ default: m.PeopleMap })));
@@ -88,6 +90,14 @@ const CARD = 'flex shrink-0 flex-col rounded-lg border bg-card';
 /** `cover` supported_features: can be closed from here (Tesla's frunk only opens). */
 const COVER_CLOSE = 2;
 
+/** Why its engine can't be started now, under what would start it. */
+const StartBlocked: React.FC<{ reason: string }> = ({ reason }) => (
+	<p className="flex gap-2 text-sm text-warning">
+		<Warehouse className="mt-0.5 size-4 shrink-0" />
+		{reason}
+	</p>
+);
+
 /** Its climate: a target to start it at, changed while it runs only when asked (a car takes seconds to answer). */
 const ClimateControl: React.FC<{
 	climate: CarClimate;
@@ -96,7 +106,9 @@ const ClimateControl: React.FC<{
 	engine: ReturnType<typeof hasEngine>;
 	inside: string | null;
 	disabled: boolean;
-}> = ({ climate, entityId, engine, inside, disabled }) => {
+	/** Why its engine can't be started now (`startGate`); stopping it always works. */
+	blocked: string | null;
+}> = ({ climate, entityId, engine, inside, disabled, blocked }) => {
 	const { callService, waitFor } = useHassApi();
 	const busy = useBusy();
 	const [picked, setPicked] = useState<number | null>(null);
@@ -166,7 +178,7 @@ const ClimateControl: React.FC<{
 							confirmLabel={engine === 'yes' ? 'Tap to start the engine' : 'Tap to start'}
 							onConfirm={run}
 							loading={busy.isBusy('run')}
-							disabled={disabled}
+							disabled={disabled || blocked !== null}
 						/>
 					) : (
 						<Button
@@ -174,7 +186,8 @@ const ClimateControl: React.FC<{
 							size="lg"
 							onClick={run}
 							loading={busy.isBusy('run')}
-							disabled={disabled}
+							// Some cars (Kia's) take a new temperature by stopping the engine and starting it again
+							disabled={disabled || blocked !== null}
 						>
 							<Fan />
 							{climate.on ? `Set to ${target}°` : start}
@@ -186,13 +199,15 @@ const ClimateControl: React.FC<{
 					</Button>
 				)}
 			</div>
-			{engine !== 'no' && !climate.on && (
+			{blocked && (!climate.on || changed) ? (
+				<StartBlocked reason={blocked} />
+			) : engine !== 'no' && !climate.on ? (
 				<p className="text-caption text-muted-foreground touch:text-sm">
 					{engine === 'yes'
 						? 'Starts the engine: never in a closed garage.'
 						: 'If it has an engine, this starts it: never in a closed garage.'}
 				</p>
-			)}
+			) : null}
 		</div>
 	);
 };
@@ -316,7 +331,12 @@ const CHARGING_WORDS = {
 } as const;
 
 /** Everything a car can be asked to do from here. */
-const CarControls: React.FC<{ state: CarState; gate: string | null; now: number }> = ({ state, gate, now }) => {
+const CarControls: React.FC<{ state: CarState; gate: string | null; blocked: string | null; now: number }> = ({
+	state,
+	gate,
+	blocked,
+	now,
+}) => {
 	const { car, view } = state;
 	const { entities } = car;
 	const { callService, waitFor } = useHassApi();
@@ -393,6 +413,7 @@ const CarControls: React.FC<{ state: CarState; gate: string | null; now: number 
 					engine={hasEngine(car)}
 					inside={view.inside && formatMeasure(view.inside)}
 					disabled={off}
+					blocked={blocked}
 				/>
 			)}
 
@@ -515,7 +536,13 @@ const CarControls: React.FC<{ state: CarState; gate: string | null; now: number 
 };
 
 /** One of another integration's controls: what it does is only its name, so doing it takes a second tap. */
-const OtherControl: React.FC<{ car: Car; entityId: string; disabled: boolean }> = ({ car, entityId, disabled }) => {
+const OtherControl: React.FC<{
+	car: Car;
+	entityId: string;
+	disabled: boolean;
+	/** It may start the engine, which can't be now: turning it off still works. */
+	blocked: boolean;
+}> = ({ car, entityId, disabled, blocked }) => {
 	const { callService, waitFor } = useHassApi();
 	const busy = useBusy();
 	const entity = useEntity(entityId);
@@ -548,6 +575,7 @@ const OtherControl: React.FC<{ car: Car; entityId: string; disabled: boolean }> 
 				) : domain === 'button' ? (
 					<ConfirmButton
 						{...common}
+						disabled={disabled || blocked}
 						icon={<Play />}
 						label="Run"
 						confirmLabel="Tap to run"
@@ -556,6 +584,7 @@ const OtherControl: React.FC<{ car: Car; entityId: string; disabled: boolean }> 
 				) : domain === 'switch' ? (
 					<ConfirmButton
 						{...common}
+						disabled={disabled || blocked}
 						icon={<Power />}
 						label="Turn on"
 						confirmLabel="Tap to turn on"
@@ -578,7 +607,12 @@ const OtherControl: React.FC<{ car: Car; entityId: string; disabled: boolean }> 
 const OTHER_STATES: Record<string, string> = { on: 'On', off: 'Off', locked: 'Locked', unlocked: 'Unlocked' };
 
 /** What else a car of an integration the dashboards don't know has: its controls, and its readings. */
-const OtherParts: React.FC<{ car: Car; gate: string | null; available: boolean }> = ({ car, gate, available }) => {
+const OtherParts: React.FC<{ car: Car; gate: string | null; blocked: string | null; available: boolean }> = ({
+	car,
+	gate,
+	blocked,
+	available,
+}) => {
 	const [all, setAll] = useState(false);
 	const { controls = [], details = [] } = car.other ?? {};
 	const readings = useHassSelector(
@@ -602,14 +636,23 @@ const OtherParts: React.FC<{ car: Car; gate: string | null; available: boolean }
 	);
 	return (
 		<>
-			{controls.map(({ entityId }) => (
-				<OtherControl key={entityId} car={car} entityId={entityId} disabled={gate !== null || !available} />
+			{controls.map(({ entityId, starts }) => (
+				<OtherControl
+					key={entityId}
+					car={car}
+					entityId={entityId}
+					disabled={gate !== null || !available}
+					blocked={starts && blocked !== null}
+				/>
 			))}
-			{controls.some((control) => control.starts) && (
-				<p className="text-caption text-muted-foreground touch:text-sm">
-					Some of these can start the engine or a heater that burns fuel: never in a closed garage.
-				</p>
-			)}
+			{controls.some((control) => control.starts) &&
+				(blocked ? (
+					<StartBlocked reason={blocked} />
+				) : (
+					<p className="text-caption text-muted-foreground touch:text-sm">
+						Some of these can start the engine or a heater that burns fuel: never in a closed garage.
+					</p>
+				))}
 			{details.length > 0 && (
 				<Button variant="outline" size="lg" onClick={() => setAll(!all)} aria-expanded={all}>
 					{all ? 'Show less' : 'Show everything it reports'}
@@ -699,6 +742,7 @@ export const CarDialog: React.FC<CarDialogProps> = ({ isOpen, onClose, cars, ini
 	const now = useNow(isOpen, 30_000);
 	const shown = cars.find((c) => c.car.id === pick) ?? cars.find((c) => c.car.id === initial) ?? cars[0];
 	const gate = useCarGate(shown?.view);
+	const blocked = useStartGate(shown);
 	const close = () => {
 		setPick(null);
 		onClose();
@@ -773,8 +817,10 @@ export const CarDialog: React.FC<CarDialogProps> = ({ isOpen, onClose, cars, ini
 							)}
 							{/* Gone for a car with nothing to control */}
 							<section className={cn(CARD, 'gap-4 p-4 has-[>div:only-child:empty]:hidden')}>
-								<CarControls state={shown} gate={gate} now={now} />
-								{shown.car.other && <OtherParts car={shown.car} gate={gate} available={shown.view.available} />}
+								<CarControls state={shown} gate={gate} blocked={blocked} now={now} />
+								{shown.car.other && (
+									<OtherParts car={shown.car} gate={gate} blocked={blocked} available={shown.view.available} />
+								)}
 							</section>
 						</div>
 						{/* What it's been doing, and where it is */}
