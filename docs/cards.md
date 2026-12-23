@@ -178,10 +178,6 @@ The weather outside, drawn faintly and in motion over a whole dashboard: rain, a
 hail, wind, clouds, fog, the sun's glow, the stars, and a slow glow for distant lightning. They follow the
 weather entity as it changes.
 
-A small sleepy cloud acts it out: a wool hat in the snow, drips in the rain, puffed cheeks in the wind. On a
-clear day it's the sun, and at night the moon. It sits only where the page is empty (it moves away while you
-scroll and finds a new place after), so on a full page it isn't there at all.
-
 - **On and off**: Settings → Devices & services → Raineworks Dashboards → Configure → **House** →
   **Weather effects**. Off by default. A card's `house: { weather_effects: false }` (or `true`) wins for
   that dashboard.
@@ -192,7 +188,7 @@ scroll and finds a new place after), so on a full page it isn't there at all.
   toward the bottom of the screen, and keep text at 4.5:1 or better.
 - **When they rest**: they pause behind an open dialog and in a hidden tab. With reduced motion (the
   device's, the integration's Animations, or a card's `motion: reduced`) nothing falls or blows: only the
-  still light of the sun, stars, clouds or fog stays, and the little cloud, still too. A wall panel hides them during bedtime.
+  still light of the sun, stars, clouds or fog stays. A wall panel hides them during bedtime.
 - **See one now**: add `?weather=snowy` to a dashboard's address, or any other
   [Home Assistant condition](https://www.home-assistant.io/integrations/weather/#condition-mapping), even
   with the effects off. Reload the page to go back to the real weather.

@@ -12,7 +12,6 @@ import type React from 'preact/compat';
 import { useEffect, useId, useState } from 'preact/compat';
 import { makeGust, makeLeaf } from '../../lib/gusts';
 import type { WeatherFall, WeatherScene } from '../../lib/weather-scene';
-import { WeatherFriend } from './WeatherFriend';
 import styles from './weather.css' with { type: 'text' };
 
 /** Numbers that look random and are the same on every draw (a small linear congruential generator). */
@@ -328,7 +327,6 @@ const WeatherLayers: React.FC<{ scene: WeatherScene; paused?: boolean }> = ({ sc
 			{lightning && <div className="weather-lightning" />}
 			{wind !== 0 && <Wind strength={wind} heading={heading} leaves={!fall} paused={paused === true} />}
 			{fall && <Falling fall={fall} lean={lean} />}
-			<WeatherFriend scene={scene} paused={paused === true} />
 		</div>
 	);
 };
