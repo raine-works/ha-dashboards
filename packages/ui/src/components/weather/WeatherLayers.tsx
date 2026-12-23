@@ -170,12 +170,66 @@ const Wind: React.FC<{ strength: 1 | 2; heading: 1 | -1 }> = ({ strength, headin
 	</div>
 );
 
-/** The clouds: soft patches of shade along the top, each drifting its own way across and back. */
-const CLOUDS = [
-	{ left: '-12%', top: '-16%', width: '70%', height: '46%', seconds: 90 },
-	{ left: '45%', top: '-20%', width: '75%', height: '50%', seconds: 120 },
-	{ left: '10%', top: '-8%', width: '90%', height: '56%', seconds: 150 },
+/** Two cloud outlines in a 200×100 box: round puffs over a flat base. */
+const CLOUD_SHAPES = [
+	'M36 84a24 24 0 0 1-3-47.8a30 30 0 0 1 51-16.2a37 37 0 0 1 65 14.2a25 25 0 0 1 13 49.8Z',
+	'M30 82a19 19 0 0 1 1-38a25 25 0 0 1 37-15a33 33 0 0 1 59-2a24 24 0 0 1 34 19a18.2 18.2 0 0 1 9 36Z',
 ];
+
+/**
+ * The clouds, near ones larger: where each floats, how long it takes to cross, how far across it
+ * starts (0–1), and how strongly it's drawn. `at` spreads the first few over the page.
+ */
+const CLOUDS = [
+	{ shape: 0, top: 1, scale: 1, seconds: 170, at: 0.62, opacity: 1 },
+	{ shape: 1, top: 15, scale: 0.6, seconds: 230, at: 0.24, opacity: 0.8 },
+	{ shape: 1, top: 24, scale: 0.85, seconds: 190, at: 0.84, opacity: 0.85 },
+	{ shape: 0, top: -5, scale: 0.75, seconds: 210, at: 0.4, opacity: 0.9 },
+	{ shape: 1, top: 4, scale: 1.1, seconds: 160, at: 0.1, opacity: 0.9 },
+	{ shape: 0, top: 30, scale: 0.65, seconds: 240, at: 0.52, opacity: 0.7 },
+];
+/** How many float by for each amount of cloud. */
+const CLOUD_COUNT = [0, 2, 4, 6] as const;
+
+/** Clouds floating past with the wind, soft at their edges and fading out toward their base. */
+const Clouds: React.FC<{ amount: 1 | 2 | 3; heading: 1 | -1 }> = ({ amount, heading }) => {
+	const id = useId();
+	return (
+		<>
+			{CLOUDS.slice(0, CLOUD_COUNT[amount]).map(({ shape, top, scale, seconds, at, opacity }, i) => (
+				<div
+					key={seconds}
+					className="weather-cloud"
+					style={
+						{
+							top: `${top}%`,
+							'--weather-strength': opacity,
+							'--weather-scale': scale,
+							'--weather-at': at,
+							animationDuration: `${seconds}s`,
+							// Already under way, so the sky isn't empty at first
+							animationDelay: `${-seconds * (heading === 1 ? at : 1 - at)}s`,
+							animationDirection: heading === 1 ? 'normal' : 'reverse',
+						} as React.CSSProperties
+					}
+				>
+					<svg width="100%" height="100%" viewBox="0 0 200 100" overflow="visible" aria-hidden="true">
+						<defs>
+							<linearGradient id={`${id}-${i}`} x1="0" y1="0" x2="0" y2="1">
+								<stop offset="0%" stopColor="currentColor" />
+								<stop offset="100%" stopColor="currentColor" stopOpacity="0.1" />
+							</linearGradient>
+							<filter id={`${id}-${i}-soft`} x="-10%" y="-20%" width="120%" height="140%">
+								<feGaussianBlur stdDeviation="1.6" />
+							</filter>
+						</defs>
+						<path d={CLOUD_SHAPES[shape]} fill={`url(#${id}-${i})`} filter={`url(#${id}-${i}-soft)`} />
+					</svg>
+				</div>
+			))}
+		</>
+	);
+};
 
 /**
  * One scene over the page below Home Assistant's toolbar. `paused` holds it still. It fades in, and
@@ -190,9 +244,7 @@ const WeatherLayers: React.FC<{ scene: WeatherScene; paused?: boolean }> = ({ sc
 		<div key={kind} aria-hidden="true" data-weather={kind} data-paused={paused ? '' : undefined} className="weather-fx">
 			{sky === 'sun' && <div className="weather-sun" style={{ left: `${sunX}%` }} />}
 			{sky === 'stars' && <Stars />}
-			{CLOUDS.slice(0, clouds).map(({ seconds, ...place }) => (
-				<div key={seconds} className="weather-cloud" style={{ ...place, animationDuration: `${seconds}s` }} />
-			))}
+			{clouds !== 0 && <Clouds amount={clouds} heading={heading} />}
 			{fog && (
 				<>
 					<div className="weather-fog" />
