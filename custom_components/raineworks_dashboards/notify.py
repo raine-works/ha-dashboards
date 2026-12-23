@@ -5,7 +5,7 @@ with a `notify.mobile_app_<device>` action. No people = the whole household (the
 integration's: a Warden group's members, else everyone with a device tracker).
 One phone that's gone (a removed app) never stops the others. A push can name
 its category (`push.py`): people who turned that category off are skipped,
-except for Security, which always comes through.
+except for Security and safety, which always comes through.
 """
 
 from __future__ import annotations

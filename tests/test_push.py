@@ -84,7 +84,10 @@ async def test_everything_is_on_until_turned_off(
     categories = response["result"]["categories"]
     assert [c["id"] for c in categories] == [c.id for c in CATEGORIES]
     assert all(c["enabled"] for c in categories)
-    assert next(c for c in categories if c["id"] == "security")["always"] is True
+    # The house's scripts send the id, so it stays whatever the name says
+    security = next(c for c in categories if c["id"] == "security")
+    assert security["name"] == "Security and safety"
+    assert security["always"] is True
 
 
 async def test_a_category_turned_off_skips_that_persons_phones(

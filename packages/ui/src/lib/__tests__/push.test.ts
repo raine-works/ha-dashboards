@@ -4,7 +4,7 @@ import { enabledCount, type PushPreferences, withChoice } from '../push';
 const preferences: PushPreferences = {
 	person: 'person.alex',
 	categories: [
-		{ id: 'security', name: 'Security', description: '', always: true, enabled: true },
+		{ id: 'security', name: 'Security and safety', description: '', always: true, enabled: true },
 		{ id: 'laundry', name: 'Laundry', description: '', always: false, enabled: true },
 		{ id: 'daily', name: 'Daily brief', description: '', always: false, enabled: false },
 	],

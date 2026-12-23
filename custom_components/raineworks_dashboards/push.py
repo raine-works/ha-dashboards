@@ -3,7 +3,7 @@
 Every push `notify_people` sends can name its category (the doorbell, laundry,
 the daily brief…). Each household member turns categories on or off for
 themselves, in the Home dashboard; a push in a category someone turned off
-skips their phones. Security (the alarm going off, doors left open, a lock
+skips their phones. Security and safety (the alarm going off, doors left open, a lock
 that didn't lock, a car started remotely) can't be turned off. A push without a
 category, or with one this integration doesn't know, goes to everyone it names,
 as before.
@@ -50,7 +50,7 @@ class Category:
 CATEGORIES: tuple[Category, ...] = (
     Category(
         "security",
-        "Security",
+        "Security and safety",
         "The alarm going off, doors left open, locks that didn't lock and cars started"
         " remotely",
         always=True,
@@ -181,7 +181,7 @@ async def ws_set_preference(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Turn one of the signed-in member's own categories on or off. Only their
-    own: no one sets another person's, and Security stays on."""
+    own: no one sets another person's, and Security and safety stays on."""
     preferences = await async_preferences(hass)
     person = member_of(hass, connection.user.id)
     category = next((c for c in CATEGORIES if c.id == msg["category"]), None)
