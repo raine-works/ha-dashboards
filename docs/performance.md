@@ -46,6 +46,10 @@ before counts stopped rolling, which those updates never reach.
 - **A device that struggles can move less**: the integration's Animations option for the house, or a
   card's `motion: reduced` for one dashboard ([Cards](cards.md)), draws the dashboards as for a device
   set to reduce motion: nothing rolls, spins or pulses, and dialogs don't slide.
+- **The weather effects are the graphics chip's work, not the page's** ([Weather effects](cards.md#weather-effects),
+  off by default). Each layer is painted once and then only moved, so on the demo house's wall panel the idle
+  main thread went from 1.3 ms/s to 2.0 ms/s in a downpour and 1.8 ms/s in snow. The screen is redrawn all the
+  time they move, though, which that number doesn't show: turn them off for a tablet that struggles.
 - **Home Assistant's Home draws first** because it draws less: it's a summary of areas whose first
   paint is a heading, where the dashboards' first paint is the whole house, every light and control,
   laid out. The auto-generated dashboard, every entity as a card, is the slowest on every measure.

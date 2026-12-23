@@ -24,6 +24,7 @@
 				"fans": "missing",
 				"diffusers": "missing",
 				"weather": "missing",
+				"weather_effects": "missing",
 				"calendar": "missing",
 				"todo": "missing",
 				"notifications": "on",
@@ -227,6 +228,7 @@
 				"fans": "on",
 				"diffusers": "on",
 				"weather": "on",
+				"weather_effects": "missing",
 				"calendar": "on",
 				"todo": "on",
 				"notifications": "on",
@@ -280,6 +282,7 @@
 				"fans": "missing",
 				"diffusers": "missing",
 				"weather": "missing",
+				"weather_effects": "missing",
 				"calendar": "missing",
 				"todo": "missing",
 				"notifications": "on",
@@ -340,6 +343,7 @@
 				"fans": "missing",
 				"diffusers": "missing",
 				"weather": "missing",
+				"weather_effects": "missing",
 				"calendar": "missing",
 				"todo": "missing",
 				"notifications": "on",
@@ -531,6 +535,7 @@
 				"fans": "missing",
 				"diffusers": "missing",
 				"weather": "missing",
+				"weather_effects": "missing",
 				"calendar": "missing",
 				"todo": "missing",
 				"notifications": "on",
@@ -625,6 +630,7 @@
 				"alarm_panel": "alarm_control_panel.configured",
 				"thermostats": ["climate.upstairs"],
 				"weather": "weather.home",
+				"weather_effects": true,
 				"laundry": {
 					"washer": {
 						"machine_state": "sensor.washer_machine_state",
@@ -648,6 +654,7 @@
 				"fans": "missing",
 				"diffusers": "missing",
 				"weather": "missing",
+				"weather_effects": "missing",
 				"calendar": "missing",
 				"todo": "missing",
 				"notifications": "on",
@@ -664,6 +671,94 @@
 				"assist": "on",
 				"holidays": "off",
 				"guest_wifi": "on"
+			}
+		},
+		{
+			"name": "weather effects asked for",
+			"hass": {
+				"states": {
+					"weather.home": {
+						"entity_id": "weather.home",
+						"state": "snowy",
+						"attributes": {}
+					}
+				}
+			},
+			"house": { "weather_effects": true },
+			"states": {
+				"lighting": "missing",
+				"bedtime": "missing",
+				"security": "missing",
+				"alarm": "missing",
+				"cameras": "missing",
+				"climate": "missing",
+				"thermostat_presets": "missing",
+				"timers": "missing",
+				"covers": "missing",
+				"fans": "missing",
+				"diffusers": "missing",
+				"weather": "on",
+				"weather_effects": "on",
+				"calendar": "missing",
+				"todo": "missing",
+				"notifications": "on",
+				"people": "missing",
+				"pets": "missing",
+				"vacuums": "missing",
+				"music": "missing",
+				"tvs": "missing",
+				"messages": "missing",
+				"printer": "missing",
+				"laundry": "missing",
+				"energy": "on",
+				"daily": "missing",
+				"assist": "on",
+				"holidays": "on",
+				"guest_wifi": "missing"
+			}
+		},
+		{
+			"name": "weather effects switched off",
+			"hass": {
+				"states": {
+					"weather.home": {
+						"entity_id": "weather.home",
+						"state": "snowy",
+						"attributes": {}
+					}
+				}
+			},
+			"house": { "weather_effects": false },
+			"states": {
+				"lighting": "missing",
+				"bedtime": "missing",
+				"security": "missing",
+				"alarm": "missing",
+				"cameras": "missing",
+				"climate": "missing",
+				"thermostat_presets": "missing",
+				"timers": "missing",
+				"covers": "missing",
+				"fans": "missing",
+				"diffusers": "missing",
+				"weather": "on",
+				"weather_effects": "missing",
+				"calendar": "missing",
+				"todo": "missing",
+				"notifications": "on",
+				"people": "missing",
+				"pets": "missing",
+				"vacuums": "missing",
+				"music": "missing",
+				"tvs": "missing",
+				"messages": "missing",
+				"printer": "missing",
+				"laundry": "missing",
+				"energy": "on",
+				"daily": "missing",
+				"assist": "on",
+				"holidays": "on",
+				"guest_wifi": "missing"
 			}
 		},
 		{
@@ -694,6 +789,7 @@
 				"fans": "missing",
 				"diffusers": "missing",
 				"weather": "missing",
+				"weather_effects": "missing",
 				"calendar": "missing",
 				"todo": "missing",
 				"notifications": "on",
@@ -717,6 +813,7 @@
 		{
 			"raw": null,
 			"parsed": {
+				"weatherEffects": false,
 				"laundry": {},
 				"liveInputs": [],
 				"tts": { "streaming": false },
@@ -728,6 +825,7 @@
 		{
 			"raw": "not a mapping",
 			"parsed": {
+				"weatherEffects": false,
 				"laundry": {},
 				"liveInputs": [],
 				"tts": { "streaming": false },
@@ -739,6 +837,7 @@
 		{
 			"raw": ["a", "list"],
 			"parsed": {
+				"weatherEffects": false,
 				"laundry": {},
 				"liveInputs": [],
 				"tts": { "streaming": false },
@@ -750,6 +849,7 @@
 		{
 			"raw": {},
 			"parsed": {
+				"weatherEffects": false,
 				"laundry": {},
 				"liveInputs": [],
 				"tts": { "streaming": false },
@@ -762,6 +862,7 @@
 			"raw": {
 				"announce_speaker": " media_player.kitchen ",
 				"weather": "weather.home",
+				"weather_effects": false,
 				"alarm_panel": "alarm_control_panel.alarmo",
 				"thermostats": [
 					{ "entity": "climate.main", "name": "Main Floor" },
@@ -835,6 +936,7 @@
 			"parsed": {
 				"announceSpeaker": "media_player.kitchen",
 				"weather": "weather.home",
+				"weatherEffects": false,
 				"alarmPanel": "alarm_control_panel.alarmo",
 				"thermostats": [
 					{ "entityId": "climate.main", "name": "Main Floor" },
@@ -892,6 +994,7 @@
 				"understood": [
 					"announce_speaker",
 					"weather",
+					"weather_effects",
 					"alarm_panel",
 					"laundry",
 					"guest_wifi_qr",
@@ -908,6 +1011,7 @@
 			"raw": {
 				"announce_speaker": "light.kitchen",
 				"weather": "weather.home\n",
+				"weather_effects": "on",
 				"guest_wifi_qr": "Image.Guest",
 				"alarm_panel": "",
 				"thermostats": "climate.main",
@@ -924,6 +1028,7 @@
 			},
 			"parsed": {
 				"weather": "weather.home",
+				"weatherEffects": false,
 				"laundry": {},
 				"liveInputs": [],
 				"tts": { "streaming": false },
@@ -936,6 +1041,7 @@
 				"understood": ["weather"],
 				"ignored": [
 					"announce_speaker",
+					"weather_effects",
 					"guest_wifi_qr",
 					"alarm_panel",
 					"thermostats",

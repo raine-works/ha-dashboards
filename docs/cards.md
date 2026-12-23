@@ -33,6 +33,7 @@ For desktops, laptops and phones (the Companion app included).
 - Home Assistant's toolbar is hidden (the card's header has a button for the sidebar).
 - No scrollbars: lists and columns scroll by touch, wheel or keyboard without a bar, and the page's
   own is hidden while a dashboard is on it.
+- Weather effects, when the house has them on, show over it ([Weather effects](#weather-effects)).
 - Links: `?view=security` (or `lights`, `climate`, `music`, `cameras`) opens a tab, `?camera=<entity>`
   opens a camera (add `&event=<UniFi Protect event id>`, a doorbell ring's `event_id`, to open that
   event's clip once it's over and the live view only while it's still happening), `?brief=1` the daily brief, `?todo=<list>&item=<uid>` a to-do item, `?vacuum=<entity>`
@@ -130,6 +131,7 @@ house:
   message_tvs: [media_player.den_tv]          # the Messages dialog's TVs (else every Raineworks TV)
   weather: weather.home                       # else the first weather entity
   alarm_panel: alarm_control_panel.alarmo     # else Alarmo's, else the first
+  weather_effects: true                       # the weather outside over the dashboards, faintly (off by default)
   thermostats:                                # else every visible thermostat
     - entity: climate.main_floor
       name: Main Floor
@@ -169,6 +171,28 @@ house:
   icon, turning for a turntable or a CD player; once Music Assistant names the song (its Song Recognition provider),
   the cover, title and artist show, with the icon on the cover's corner.
 - Module ids are in [Modules](reference/modules.md).
+
+## Weather effects
+
+The weather outside, drawn faintly and in motion over a whole dashboard: rain, a downpour, snow, sleet,
+hail, wind, clouds, fog, the sun's glow, the stars, and a slow glow for distant lightning. They follow the
+weather entity as it changes.
+
+- **On and off**: Settings → Devices & services → Raineworks Dashboards → Configure → **House** →
+  **Weather effects**. Off by default. A card's `house: { weather_effects: false }` (or `true`) wins for
+  that dashboard.
+- **What they follow**: the entity's condition; its wind speed and bearing (rain and snow lean with the
+  wind, as on a map with north at the top, and from 30 km/h lines of wind cross the screen whatever the
+  condition); its cloud coverage; and the sun, whose glow rises on the left and sets on the right.
+- **Never in the way**: they let every tap through, sit under dialogs, toasts and the tab bar, fade out
+  toward the bottom of the screen, and keep text at 4.5:1 or better.
+- **When they rest**: they pause behind an open dialog and in a hidden tab. With reduced motion (the
+  device's, the integration's Animations, or a card's `motion: reduced`) nothing falls or blows: only the
+  still light of the sun, stars, clouds or fog stays. A wall panel hides them during bedtime.
+- **See one now**: add `?weather=snowy` to a dashboard's address, or any other
+  [Home Assistant condition](https://www.home-assistant.io/integrations/weather/#condition-mapping), even
+  with the effects off. Reload the page to go back to the real weather.
+- The section cards don't draw them: a page of your own layout holds other cards too.
 
 ## Bedtime
 

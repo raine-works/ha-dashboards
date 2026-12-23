@@ -14,6 +14,7 @@ describe('parseHouseConfig', () => {
 		expect(parseHouseConfig(undefined)).toEqual({
 			announceSpeaker: undefined,
 			weather: undefined,
+			weatherEffects: false,
 			alarmPanel: undefined,
 			thermostats: undefined,
 			laundry: { washer: undefined, dryer: undefined },
@@ -167,6 +168,16 @@ describe('discovery without settings', () => {
 });
 
 describe('the house settings from both sources', () => {
+	it("turns the integration's weather effects off for one dashboard", () => {
+		setHouseConfig(undefined);
+		setIntegrationHouse({ weather_effects: true });
+		expect(houseConfig().weatherEffects).toBe(true);
+		setHouseConfig({ weather_effects: false });
+		expect(houseConfig().weatherEffects).toBe(false);
+		setHouseConfig(undefined);
+		setIntegrationHouse(undefined);
+	});
+
 	it("takes the integration's, with the card's winning key by key", () => {
 		setHouseConfig(undefined);
 		setIntegrationHouse({ weather: 'weather.integration', announce_speaker: 'media_player.kitchen' });

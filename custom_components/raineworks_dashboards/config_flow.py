@@ -254,6 +254,7 @@ class DashboardsOptionsFlow(OptionsFlow):
             house["announce_speakers"] = user_input.get("announce_speakers") or None
             for key in ("music_speakers", "message_speakers", "message_tvs"):
                 house[key] = user_input.get(key) or None
+            house["weather_effects"] = bool(user_input.get("weather_effects"))
             house["home_path"] = (user_input.get("home_path") or "").strip() or None
             for key in ("quiet_start", "quiet_end"):
                 house[key] = user_input.get(key) or None
@@ -333,6 +334,10 @@ class DashboardsOptionsFlow(OptionsFlow):
                 TimeSelector()
             ),
             **entity("weather", "weather"),
+            # Drawn over the dashboards: decoration, so only once it's asked for
+            vol.Optional(
+                "weather_effects", default=bool(house.get("weather_effects"))
+            ): BooleanSelector(),
             **entity("thermostats", "climate", house.get("thermostats"), multiple=True),
             **entity("tts_engine", "tts", tts.get("engine")),
             vol.Optional(

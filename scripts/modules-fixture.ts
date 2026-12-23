@@ -162,6 +162,7 @@ const HOUSES: { name: string; hass: House; house?: unknown }[] = [
 			alarm_panel: 'alarm_control_panel.configured',
 			thermostats: ['climate.upstairs'],
 			weather: 'weather.home',
+			weather_effects: true,
 			laundry: {
 				washer: {
 					machine_state: 'sensor.washer_machine_state',
@@ -172,6 +173,16 @@ const HOUSES: { name: string; hass: House; house?: unknown }[] = [
 			guest_wifi_qr: 'image.guest_wifi',
 			modules: { holidays: false, covers: false, tvs: 'no' },
 		},
+	},
+	{
+		name: 'weather effects asked for',
+		hass: { states: states(state('weather.home', {}, 'snowy')) },
+		house: { weather_effects: true },
+	},
+	{
+		name: 'weather effects switched off',
+		hass: { states: states(state('weather.home', {}, 'snowy')) },
+		house: { weather_effects: false },
 	},
 	{
 		// JavaScript counts an empty object or list as there: Alarmo with no actions listed is still Alarmo,
@@ -195,6 +206,7 @@ const SETTINGS: unknown[] = [
 	{
 		announce_speaker: ' media_player.kitchen ',
 		weather: 'weather.home',
+		weather_effects: false,
 		alarm_panel: 'alarm_control_panel.alarmo',
 		thermostats: [{ entity: 'climate.main', name: 'Main Floor' }, 'climate.upstairs', { entity: 'light.nope' }, 42],
 		laundry: {
@@ -238,6 +250,7 @@ const SETTINGS: unknown[] = [
 	{
 		announce_speaker: 'light.kitchen',
 		weather: 'weather.home\n',
+		weather_effects: 'on',
 		guest_wifi_qr: 'Image.Guest',
 		alarm_panel: '',
 		thermostats: 'climate.main',

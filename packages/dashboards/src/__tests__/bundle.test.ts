@@ -80,6 +80,17 @@ describe('the dashboards bundle', () => {
 		expect(await Bun.file(bundlePath).text()).toContain('import("./chunk-');
 	});
 
+	it('loads the weather effects only where they are on', async () => {
+		const always = await staticChunks();
+		const has = async (file: string) =>
+			(await Bun.file(join(dirname(bundlePath), file)).text()).includes('weather-falling weather-lean');
+		const holding: string[] = [];
+		for (const c of chunks()) if (await has(c)) holding.push(c);
+		expect(holding).toHaveLength(1);
+		expect(always).not.toContain(holding[0]);
+		expect((await Bun.file(bundlePath).text()).includes('weather-falling weather-lean')).toBe(false);
+	});
+
 	it('draws squircles where the browser can, and keeps circles round', async () => {
 		const text = await Bun.file(bundlePath).text();
 		expect(text).toMatch(/@supports \(?corner-shape: ?squircle\)?/);

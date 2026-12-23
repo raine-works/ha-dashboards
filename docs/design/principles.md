@@ -93,7 +93,7 @@ How:
   least 16px on a wall panel and 14px on a phone.
 - **Color blindness:** never color alone (WCAG 1.4.1); see [Color](color.md#color-blindness).
 - **Motion:** honor `prefers-reduced-motion`, and a dashboard set to reduced motion; ambient animation only for alerts and what's
-  playing. Constant motion in the corner of the eye is the busiest thing a wall panel can do.
+  playing, and the weather effects a house turns on ([Cards](../cards.md#weather-effects)). Constant motion in the corner of the eye is the busiest thing a wall panel can do.
 - **Night:** dark, dimmed during bedtime, no flashing, quiet. A panel that lights up a dark hallway
   is a bug ([Color: night](color.md#night)).
 - **Privacy:** nothing personal on a shared panel: affirmations, someone's own to-dos, private

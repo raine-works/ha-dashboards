@@ -30,6 +30,7 @@ house:
 | Fans | `fans` | Every fan: speed, oscillation and presets | fan.* entities |
 | Scent diffusers | `diffusers` | Whole-home diffusers: oil, fragrance and Quick scent | The EverScent integration (raine-works/ha-everscent) |
 | Weather | `weather` | Now in the header; hourly charts, details and the 10-day forecast in its dialog | A weather.* entity with forecasts |
+| Weather effects | `weather_effects` | The weather outside, faintly over the dashboards: rain, snow, wind, clouds, fog, the sun and the stars | The integration's Weather effects option (House), and a weather.* entity |
 | Calendar | `calendar` | The next event in the header; a month grid and day agenda | calendar.* entities |
 | To-do | `todo` | To-do lists with swipes, drag to reorder, due dates and assignment to household members | todo.* entities (Local To-do, Shopping list…) |
 | Notifications | `notifications` | Home Assistant's persistent notifications, swiped away | Nothing: part of Home Assistant |

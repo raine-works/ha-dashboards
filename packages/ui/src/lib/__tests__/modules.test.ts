@@ -101,6 +101,17 @@ describe('dashboard modules', () => {
 		expect(moduleState('laundry', ctx({}, house))).toBe('missing');
 	});
 
+	it('show the weather effects only once asked for, with a weather entity', () => {
+		expect(moduleState('weather_effects', ctx())).toBe('missing');
+		expect(moduleState('weather_effects', ctx({}, { weather_effects: false }))).toBe('missing');
+		expect(moduleState('weather_effects', ctx({}, { weather_effects: 'yes' }))).toBe('missing');
+		expect(moduleState('weather_effects', ctx({}, { weather_effects: true }))).toBe('on');
+		expect(moduleState('weather_effects', ctx({ states: {} }, { weather_effects: true }))).toBe('missing');
+		expect(
+			moduleState('weather_effects', ctx({}, { weather_effects: true, modules: { weather_effects: false } })),
+		).toBe('off');
+	});
+
 	it('know their own ids', () => {
 		expect(isModuleId('music')).toBe(true);
 		expect(isModuleId('jukebox')).toBe(false);
