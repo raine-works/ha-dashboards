@@ -653,8 +653,9 @@ export const NowPlaying: React.FC<{
 				)}
 			</div>
 
-			{/* The queue: what's next, how much is left, and clearing it (a live input has none) */}
-			<Card className={cn('flex-row items-center gap-3 px-4 py-3', !trackControls && 'hidden')}>
+			{/* The queue: what's next, how much is left, and clearing it (a live input has none). For the brief
+			    too: the music it interrupted waits after it, and clearing leaves the speaker idle */}
+			<Card className={cn('flex-row items-center gap-3 px-4 py-3', !trackControls && !brief && 'hidden')}>
 				{/* Tap for the whole queue */}
 				<button
 					type="button"
@@ -675,6 +676,7 @@ export const NowPlaying: React.FC<{
 				</button>
 				{supports(source, MEDIA_FEATURE.CLEAR_PLAYLIST) && (
 					<ClearQueueButton
+						label={brief ? 'Clear' : undefined}
 						loading={controls.isBusy(source, 'clear')}
 						onClear={async () => {
 							if (await controls.clearQueue(source)) setQueue(undefined);

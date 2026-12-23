@@ -124,5 +124,8 @@ describe('the demo house', () => {
 		});
 		await hass.callService('media_player', 'media_pause', { entity_id: 'media_player.living_room' });
 		expect(demo.get().states['media_player.living_room']?.state).toBe('paused');
+		await hass.callService('media_player', 'clear_playlist', { entity_id: 'media_player.living_room' });
+		expect(demo.get().states['media_player.living_room']?.state).toBe('idle');
+		expect(demo.get().states['media_player.living_room']?.attributes.media_title).toBeUndefined();
 	});
 });

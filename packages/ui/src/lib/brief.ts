@@ -7,6 +7,7 @@
 import type { HassEntity } from '../types/homeassistant';
 import { addDays, isSameDay, parseCalendarTime, startOfDay } from './calendar';
 import type { IntercomTarget } from './intercom';
+import { isParkedAtStart } from './parked';
 import { formatTime as time } from './time';
 import { finiteNumber as num } from './values';
 
@@ -195,15 +196,16 @@ const groupName = (names: string[]): string =>
  * Speakers with a recording loaded whose content id or title includes `file` (the brief's file name,
  * or the start every scripture recording's has), as `briefPlayback()`. A group is one entry, its
  * leader's, named for the whole group: every member reports the recording, and a bar each filled the
- * dialog.
+ * dialog. `now` (epoch ms) tells a finished one from one still loading (`isParkedAtStart`).
  */
 export function recordingPlayback(
 	states: Record<string, HassEntity>,
 	file: string | undefined,
 	knownDuration?: number,
+	now = Date.now(),
 ): BriefPlayback[] {
 	if (!file) return [];
-	const loaded = recordingSpeakers(states, file, knownDuration);
+	const loaded = recordingSpeakers(states, file, knownDuration, now);
 	const ids = new Set(loaded.map((p) => p.entityId));
 	return loaded.flatMap((p) => {
 		const members = groupOf(states[p.entityId]);
@@ -221,7 +223,12 @@ export function recordingPlayback(
 const groupOf = (s: HassEntity | undefined): string[] =>
 	Array.isArray(s?.attributes.group_members) ? s.attributes.group_members.map(String) : [];
 
-function recordingSpeakers(states: Record<string, HassEntity>, file: string, knownDuration?: number): BriefPlayback[] {
+function recordingSpeakers(
+	states: Record<string, HassEntity>,
+	file: string,
+	knownDuration: number | undefined,
+	now: number,
+): BriefPlayback[] {
 	return Object.values(states).flatMap((s) => {
 		if (!s.entity_id.startsWith('media_player.') || s.attributes.mass_player_type == null) return [];
 		if (s.state !== 'playing' && s.state !== 'paused' && s.state !== 'idle') return [];
@@ -233,6 +240,7 @@ function recordingSpeakers(states: Record<string, HassEntity>, file: string, kno
 		const updatedAt = typeof a.media_position_updated_at === 'string' ? Date.parse(a.media_position_updated_at) : NaN;
 		const playing = s.state === 'playing';
 		if (!playing && duration != null && position != null && position >= duration - 2) return [];
+		if (isParkedAtStart(s, now)) return [];
 		return [
 			{
 				entityId: s.entity_id,

@@ -8,6 +8,7 @@
 import type { HassEntity, HomeAssistant } from '../types/homeassistant';
 import { houseConfig, type LiveInputKind } from './house-config';
 import { labelInUse } from './labels';
+import { isParkedAtStart } from './parked';
 import { callForResponse } from './service-calls';
 import { formatClock } from './time';
 import { isUnavailable, finiteNumber as num } from './values';
@@ -67,6 +68,8 @@ export interface MusicPlayer {
 	position?: number;
 	/** When `position` was reported (epoch ms). */
 	positionUpdatedAt?: number;
+	/** A spoken recording that finished, parked back at its start (`isParkedAtStart`). */
+	finished?: boolean;
 	/** When the state last changed (epoch ms). */
 	lastChanged?: number;
 	/** Playing a live input (the turntable) instead of the queue: no seek, skip, shuffle or repeat. */
@@ -319,10 +322,12 @@ const text = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined)
 
 /**
  * A Music Assistant `media_player` entity as a `MusicPlayer`. `inputs` are the house's live inputs
- * with their URIs resolved (`liveInputs(states)`), to name the one it plays.
+ * with their URIs resolved (`liveInputs(states)`), to name the one it plays. `now` (epoch ms) tells a
+ * finished recording from one still loading.
  */
-export function toMusicPlayer(entity: HassEntity, inputs: LiveInput[] = liveInputs()): MusicPlayer {
+export function toMusicPlayer(entity: HassEntity, inputs: LiveInput[] = liveInputs(), now = Date.now()): MusicPlayer {
 	const a = entity.attributes;
+	const kind = mediaKindOf(text(a.media_content_id));
 	const members = Array.isArray(a.group_members) ? a.group_members.map(String) : [];
 	const groupMembers = members.length > 1 ? members : [];
 	const updated = text(a.media_position_updated_at);
@@ -354,7 +359,8 @@ export function toMusicPlayer(entity: HassEntity, inputs: LiveInput[] = liveInpu
 		lastChanged: entity.last_changed ? Date.parse(entity.last_changed) : undefined,
 		liveInput,
 		tvAudio,
-		kind: mediaKindOf(text(a.media_content_id)),
+		kind,
+		finished: kind === 'brief' && isParkedAtStart(entity, now),
 		contentId: text(a.media_content_id),
 		queueId: text(a.active_queue),
 		features: tvAudio ? features & TV_AUDIO_FEATURES : liveInput ? features & ~QUEUE_ONLY_FEATURES : features,
@@ -365,15 +371,15 @@ export function toMusicPlayer(entity: HassEntity, inputs: LiveInput[] = liveInpu
 export const supports = (player: Pick<MusicPlayer, 'features'>, feature: number) => (player.features & feature) !== 0;
 
 /**
- * Played to its end: idle (or paused) within 2 seconds of the track's length. Music Assistant
- * leaves a finished track loaded, which would otherwise look paused.
+ * Played to its end: idle (or paused) within 2 seconds of the track's length, or a finished recording
+ * (`finished`). Music Assistant leaves a finished track loaded, which would otherwise look paused.
  */
 export const hasEnded = (player: MusicPlayer) =>
 	player.state !== 'playing' &&
 	player.duration !== undefined &&
 	player.duration > 0 &&
 	player.position !== undefined &&
-	player.position >= player.duration - 2;
+	(player.position >= player.duration - 2 || !!player.finished);
 
 /**
  * A track is loaded: playing, or paused. Music Assistant's WiiM and Sonos players report a pause

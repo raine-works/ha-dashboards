@@ -50,6 +50,7 @@ import {
 	toSearchResults,
 	toTracks,
 } from '../music';
+import { nextParkedAt } from '../parked';
 import { useFixtureHouse } from './house-fixture';
 
 const player = (entity_id: string, state: string, attributes: HassEntity['attributes'] = {}): HassEntity => ({
@@ -369,6 +370,37 @@ describe('paused speakers', () => {
 		expect(
 			hasEnded(toMusicPlayer(player('media_player.ensuite', 'idle', { media_title: 'Radio', media_position: 900 }))),
 		).toBe(false);
+	});
+
+	it('counts a recording parked back at its start as finished, once it has had time to load', () => {
+		const at = Date.parse('2026-12-18T15:22:00Z');
+		const brief =
+			'builtin://track/https://ha.example.com/api/raineworks_dashboards/speech/daily-brief-2026-12-18-c2c20add0ea5.mp3';
+		const recording = (mediaContentId = brief, position = 0, state = 'idle') =>
+			player('media_player.kitchen', state, {
+				media_title: 'Daily Brief',
+				media_content_id: mediaContentId,
+				media_duration: 122,
+				media_position: position,
+				media_position_updated_at: '2026-12-18T15:22:00Z',
+			});
+		const ended = (entity: HassEntity, now: number) => hasEnded(toMusicPlayer(entity, [], now));
+		expect(ended(recording(), at + 61_000)).toBe(true);
+		expect(hasMedia(toMusicPlayer(recording()))).toBe(false);
+		// Still loading, paused partway, or playing
+		expect(ended(recording(), at + 5_000)).toBe(false);
+		expect(ended(recording(brief, 30), at + 61_000)).toBe(false);
+		expect(ended(recording(brief, 0, 'playing'), at + 61_000)).toBe(false);
+		// Music stays: a song paused at its very start looks the same
+		expect(ended(recording('library://track/1'), at + 61_000)).toBe(false);
+
+		// The same state, finished exactly when `nextParkedAt` says, and nothing to wait for after
+		const states = { 'media_player.kitchen': recording() };
+		const due = nextParkedAt(states, at) ?? 0;
+		expect(ended(recording(), due - 1)).toBe(false);
+		expect(ended(recording(), due)).toBe(true);
+		expect(nextParkedAt(states, due)).toBeUndefined();
+		expect(nextParkedAt({ 'media_player.kitchen': recording(brief, 30) }, at)).toBeUndefined();
 	});
 
 	it('keeps a paused speaker on the dashboard for an hour', () => {

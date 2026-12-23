@@ -103,6 +103,8 @@ keeps what's playing in reach (swipe it when several speakers play different thi
 - **Live inputs:** a turntable, CD player or anything else plugged into a speaker gets a button of its own, and its icon
   turns while it plays ([setting one up](cards.md#the-house-settings)).
 - **A soundbar playing its TV** shows what's on, and starting music there asks first, so nobody's show is cut off.
+- **A recording** (the daily brief, the scripture) leaves the speaker by itself once it's finished; **Clear** takes a
+  paused one off, with anything waiting after it.
 - **Which speakers are listed:** the integration's **Music speakers** option, else the ones labeled *Household Speaker*,
   else all of them.
 

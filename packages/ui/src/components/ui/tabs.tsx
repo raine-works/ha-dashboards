@@ -96,7 +96,7 @@ const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>(({ cla
 			data-state={isActive ? 'active' : 'inactive'}
 			onClick={() => context.onValueChange(value)}
 			className={cn(
-				"inline-flex h-full flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-chip px-3 touch:px-4 font-medium text-muted-foreground text-sm touch:text-base outline-none transition-[color,background-color,box-shadow] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+				"inline-flex h-full flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-chip px-3 touch:px-4 font-medium text-muted-foreground text-sm touch:text-base outline-none transition-[color,background-color,box-shadow] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm max-[22rem]:px-1.5 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
 				className,
 			)}
 			{...props}

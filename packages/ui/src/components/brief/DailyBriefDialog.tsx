@@ -26,6 +26,7 @@ import { useEffect, useState } from 'preact/compat';
 import { useEntity, useHassApi, useHassSelector } from '../../context/HassContext';
 import { useBusy } from '../../hooks/useBusy';
 import { useNow } from '../../hooks/useNow';
+import { useParkedNow } from '../../hooks/useParkedNow';
 import {
 	affirmationEntity,
 	type DailyAffirmation,
@@ -430,9 +431,11 @@ function useRecordingPlayback(
 ) {
 	const { callService } = useHassApi();
 	const running = useEntity(playScript)?.state === 'on';
-	const loaded = useHassSelector((hass) => (enabled && hass ? recordingPlayback(hass.states, file, duration) : []), {
-		watch: BRIEF_PLAYBACK_WATCH,
-	});
+	const parkedNow = useParkedNow(enabled);
+	const loaded = useHassSelector(
+		(hass) => (enabled && hass ? recordingPlayback(hass.states, file, duration, parkedNow) : []),
+		{ watch: BRIEF_PLAYBACK_WATCH },
+	);
 	// Speakers just stopped (epoch ms), hidden while they still report the recording
 	const [stopped, setStopped] = useState<Record<string, number>>({});
 	// Speakers Play was just sent to (epoch ms), "Starting…" until they report it playing
@@ -664,7 +667,7 @@ export const DailyBriefDialog: React.FC<DailyBriefDialogProps> = ({ isOpen, onCl
 				>
 					{/* One row inside the dialog's padding: the title, the tabs and the close button, centered on
 					    one line and ending at the content's edge (on phones the tabs take a row of their own) */}
-					<DialogHeader className="shrink-0 flex-row flex-wrap items-center gap-3 text-left max-sm:px-0 sm:pr-0 touch:sm:pr-0">
+					<DialogHeader className="shrink-0 flex-row flex-wrap items-center justify-start gap-3 text-left max-sm:px-0 sm:pr-0 touch:sm:pr-0">
 						<div className="flex min-w-0 flex-1 flex-col gap-1">
 							<DialogTitle>Daily</DialogTitle>
 							<DialogDescription className="short:hidden">
