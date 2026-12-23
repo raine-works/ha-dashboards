@@ -368,12 +368,13 @@ vacuum: the Pets dialog has it).
 
 ![A car's dialog: its charge, controls and place](images/cars.webp)
 
-Every car in Home Assistant shows on every card, whichever of these integrations it comes from; several at once are fine:
+Every car in Home Assistant shows on every card, whichever integration it comes from; several at once are fine:
 
 | Car | Integration |
 | :--- | :--- |
 | Kia, Hyundai, Genesis | [Kia Uvo / Hyundai Bluelink](https://github.com/Hyundai-Kia-Connect/kia_uvo) (`kia_uvo`), from HACS |
 | Tesla | Home Assistant's own Tesla Fleet, Teslemetry or Tessie |
+| Any other | Its own (Volvo, Renault, Subaru, FordPass, Rivian, …): see [Other cars](#other-cars) |
 
 - **The header** has a chip while a car needs a look: amber when it's parked with a door, trunk or hood open, else green
   while one charges. Otherwise they're in More (**Cars**), and on a phone's header as a chip that stays.
@@ -391,6 +392,22 @@ Every car in Home Assistant shows on every card, whichever of these integrations
 - A car's lock, doors and climate stay out of the house's: not in Security, the open doors, the thermostats or their
   presets.
 - Outside every zone, its street is looked up on OpenStreetMap, as a person's is, while its dialog is open.
+
+### Other cars
+
+The dashboards know the integrations above by name. A car from any other is found by what it reports: its odometer, fuel,
+range or tires, with a lock, a location or a second of those. A phone never counts, though Android's app reports the car
+it's in.
+
+- **What it shows** is read from its entities' names and device classes: its level and range, charging, locks, doors,
+  windows, warnings, climate, trunk, and its place on the map. What the dashboards aren't sure of they leave out rather
+  than guess.
+- **Its other controls** are listed by name, each with a second tap, since only their names say what they do.
+  **Show everything it reports** lists the rest of its sensors.
+- **Starting its climate** always takes a second tap, in case it has an engine.
+- **Car controls** (below) limits it like any other.
+- Something that isn't a car shows up as one? Hide its entities in Home Assistant, or turn the Cars module off. A car
+  that doesn't show up reports none of the above, or splits itself over several devices.
 
 ### Where a car can be controlled
 

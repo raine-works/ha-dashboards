@@ -291,7 +291,7 @@ export const MODULES: readonly DashboardModule[] = [
 		name: 'Cars',
 		description: "Each car's charge or fuel, range, locks, doors and climate, its controls, and where it is on the map",
 		needs:
-			'A car integration: Kia Connect / Hyundai Bluelink (kia_uvo, from HACS), or Tesla Fleet, Teslemetry or Tessie',
+			'A car integration: Kia Connect / Hyundai Bluelink (kia_uvo, from HACS), Tesla Fleet, Teslemetry or Tessie, or any other whose car reports its odometer, fuel, range or tires',
 		watch: [],
 		detect: ({ hass }) => discoverCars(registries(hass)).length > 0,
 	},

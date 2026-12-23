@@ -339,16 +339,16 @@ describe('hasEngine', () => {
 				PETROL.map((row) => (row[1] === 'fuel_level' ? ['sensor', 'fuel_level', state] : row)),
 			);
 			expect(view).toMatchObject({ available: true, fuel: null });
-			expect(hasEngine(car)).toBe(true);
+			expect(hasEngine(car)).toBe('yes');
 		}
 	});
 
 	it('is no only for a car known to be electric', () => {
-		expect(hasEngine(carOf(ELECTRIC).car)).toBe(false);
+		expect(hasEngine(carOf(ELECTRIC).car)).toBe('no');
 		// Its fuel sensor turned off in Home Assistant, a petrol car says nothing of either
-		expect(hasEngine(carOf(PETROL.filter(([, key]) => key !== 'fuel_level')).car)).toBe(true);
+		expect(hasEngine(carOf(PETROL.filter(([, key]) => key !== 'fuel_level')).car)).toBe('yes');
 		// A plug-in hybrid has both
-		expect(hasEngine(carOf([...PETROL, ['sensor', 'ev_battery_percentage', '50']]).car)).toBe(true);
+		expect(hasEngine(carOf([...PETROL, ['sensor', 'ev_battery_percentage', '50']]).car)).toBe('yes');
 	});
 });
 

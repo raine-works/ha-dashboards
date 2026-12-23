@@ -9,7 +9,7 @@ from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.core import HomeAssistant, ServiceCall, State
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_system import METRIC_SYSTEM, US_CUSTOMARY_SYSTEM
 import pytest
@@ -261,6 +261,26 @@ async def test_a_cars_climate_is_never_set(hass: HomeAssistant, sent, setup) -> 
         "climate", "kia_uvo", "car", suggested_object_id="car"
     )
     thermostat(hass, "climate.car", "auto", 70)
+    # One of an integration the dashboards don't know, by what its device reports
+    brand = MockConfigEntry(domain="some_brand")
+    brand.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=brand.entry_id, identifiers={("some_brand", "wagon")}
+    )
+    for domain, name in (
+        ("climate", "wagon_climate"),
+        ("sensor", "wagon_odometer"),
+        ("device_tracker", "wagon_location"),
+    ):
+        er.async_get(hass).async_get_or_create(
+            domain,
+            "some_brand",
+            name,
+            suggested_object_id=name,
+            device_id=device.id,
+            config_entry=brand,
+        )
+    thermostat(hass, "climate.wagon_climate", "auto", 70)
     await setup(ON)
     await pick(hass, "Away")
     assert {call["entity_id"] for call in sent} == {DOWN, UP}

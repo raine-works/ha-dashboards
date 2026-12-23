@@ -19,9 +19,12 @@ from collections.abc import Callable, Iterable, Mapping
 import json
 from pathlib import Path
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .const import DOMAIN
+
+if TYPE_CHECKING:
+    from homeassistant.helpers import entity_registry as er
 
 MODULES_FILE = Path(__file__).parent / "modules.json"
 
@@ -34,8 +37,8 @@ PRINTER_PLATFORM = "escpos_printer"
 WINDOW_COVER_CLASSES = ("curtain", "blind", "shade", "shutter")
 # What can be plugged into a live input (LIVE_INPUT_KINDS in lib/house-config.ts)
 LIVE_INPUT_KINDS = ("turntable", "cd", "cassette", "radio", "computer", "other")
-# The car integrations (CAR_PLATFORMS in lib/car-platforms.ts): their locks aren't the
-# house's doors, nor their climates its thermostats
+# The car integrations the dashboards know by name (CAR_PLATFORMS in
+# lib/car-platforms.ts); any other's cars are found by what they report (other_cars)
 CAR_PLATFORMS = ("kia_uvo", "tesla_fleet", "teslemetry", "tessie")
 # What makes a device of theirs a car, by domain (CAR_MARKERS and ROLES in lib/cars.ts)
 CAR_MARKERS = {
@@ -49,6 +52,19 @@ CAR_MARKERS = {
         "charge_state_usable_battery_level",
     ),
 }
+# What only a car reports, by the words in an entity's name (EVIDENCE there)
+CAR_EVIDENCE = (
+    re.compile(r"(^|_)(odometer|mileage)(_|$)"),
+    re.compile(
+        r"(^|_)(fuel|fuelrange|autonomy|distance_to_empty"
+        r"|(electric|battery|driving|ev|total|estimated|remaining)_range)(_|$)"
+    ),
+    re.compile(r"(^|_)(tire|tyre)s?(_|$)"),
+)
+# A phone has the car it's in among its sensors (Android Auto's), and is not one; a
+# robot may report its mileage
+NEVER_CARS = "mobile_app"
+NEVER_CAR_DOMAINS = {"vacuum", "lawn_mower"}
 # Where a car's controls work (CAR_CONTROLS in lib/car-platforms.ts)
 CAR_CONTROLS = ("anywhere", "home", "same_zone")
 BEDTIME_STEP_KINDS = (
@@ -317,27 +333,95 @@ def _has_domain(hass: Snapshot, domain: str) -> bool:
     return any(entity_id.startswith(f"{domain}.") for entity_id in _states(hass))
 
 
-def _is_car(hass: Snapshot, entity_id: str) -> bool:
-    return _registry(hass).get(entity_id, {}).get("platform") in CAR_PLATFORMS
+def _entity_keys(entries: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    """What to call each of a device's entities: its integration's own name for it,
+    else its id without the words they all start with (the device's name)."""
+    words = [entity_id.split(".", 1)[1].split("_") for entity_id in entries]
+    shared = 0
+    while len(words) > 1 and all(
+        len(w) > shared + 1 and w[shared] == words[0][shared] for w in words
+    ):
+        shared += 1
+    return [
+        (entry.get("translation_key") or "_".join(own[shared:])).lower()
+        for own, entry in zip(words, entries.values(), strict=True)
+    ]
+
+
+def other_cars(entities: Mapping[str, Mapping[str, Any]]) -> set[str]:
+    """The devices of integrations not in CAR_PLATFORMS that are cars, by what they
+    report (otherCars in lib/car-platforms.ts), from registry entries by entity id."""
+    devices: dict[str, dict[str, Mapping[str, Any]]] = {}
+    for entity_id, entry in entities.items():
+        if (device := entry.get("device_id")) and entry.get(
+            "platform"
+        ) not in CAR_PLATFORMS:
+            devices.setdefault(device, {})[entity_id] = entry
+    cars = set()
+    for device, entries in devices.items():
+        domains = {entity_id.split(".", 1)[0] for entity_id in entries}
+        if domains & NEVER_CAR_DOMAINS or any(
+            entry.get("platform") == NEVER_CARS for entry in entries.values()
+        ):
+            continue
+        keys = _entity_keys(entries)
+        evidence = sum(any(e.search(key) for key in keys) for e in CAR_EVIDENCE)
+        beside = len(domains & {"device_tracker", "lock"})
+        if evidence and evidence + beside > 1:
+            cars.add(device)
+    return cars
+
+
+def car_entities(entities: Mapping[str, Mapping[str, Any]]) -> set[str]:
+    """Every entity that's a car's: its lock isn't a door of the house, nor its
+    climate a thermostat."""
+    others = other_cars(entities)
+    return {
+        entity_id
+        for entity_id, entry in entities.items()
+        if entry.get("platform") in CAR_PLATFORMS or entry.get("device_id") in others
+    }
+
+
+def registered_car_entities(registry: er.EntityRegistry) -> set[str]:
+    """``car_entities`` of Home Assistant's own registry. A disabled entity still
+    says what its device is."""
+    return car_entities(
+        {
+            entry.entity_id: {
+                "platform": entry.platform,
+                "translation_key": entry.translation_key,
+                "device_id": entry.device_id,
+            }
+            for entry in registry.entities.values()
+        }
+    )
 
 
 def _has_of_house(hass: Snapshot, domain: str) -> bool:
     """Whether a domain has an entity that isn't a car's."""
+    cars = car_entities(_registry(hass))
     return any(
-        entity_id.startswith(f"{domain}.") and not _is_car(hass, entity_id)
+        entity_id.startswith(f"{domain}.") and entity_id not in cars
         for entity_id in _states(hass)
     )
 
 
 def _has_car(hass: Snapshot) -> bool:
     """A device of a car integration with something only a car has: the Tesla ones
-    also make home batteries and wall chargers."""
+    also make home batteries and wall chargers. Or another integration's car."""
+    others = other_cars(_registry(hass))
     return any(
         entry.get("device_id")
         and not entry.get("hidden")
-        and _is_car(hass, entity_id)
-        and entry.get("translation_key")
-        in CAR_MARKERS.get(entity_id.split(".", 1)[0], ())
+        and (
+            entry["device_id"] in others
+            or (
+                entry.get("platform") in CAR_PLATFORMS
+                and entry.get("translation_key")
+                in CAR_MARKERS.get(entity_id.split(".", 1)[0], ())
+            )
+        )
         for entity_id, entry in _registry(hass).items()
     )
 

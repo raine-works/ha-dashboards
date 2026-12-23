@@ -22,19 +22,23 @@ import {
 	Megaphone,
 	Minus,
 	Package,
+	Play,
 	Plug,
 	Plus,
+	Power,
 	RefreshCw,
 	ShieldCheck,
+	SlidersHorizontal,
 	TriangleAlert,
 } from 'lucide-react';
 import type React from 'preact/compat';
 import { lazy, Suspense, useState } from 'preact/compat';
-import { useEntity, useHassApi } from '../../context/HassContext';
+import { useEntity, useHassApi, useHassSelector } from '../../context/HassContext';
 import { useBusy } from '../../hooks/useBusy';
 import { useNow } from '../../hooks/useNow';
 import { useOptimistic } from '../../hooks/useOptimistic';
 import {
+	type Car,
 	type CarClimate,
 	type CarRole,
 	type CarView,
@@ -42,11 +46,14 @@ import {
 	carPins,
 	carStatus,
 	chargeLeft,
+	entityLabel,
 	formatMeasure,
 	hasEngine,
 } from '../../lib/cars';
 import { formatAgo } from '../../lib/people';
+import { formatTime } from '../../lib/time';
 import { cn } from '../../lib/utils';
+import { isUnavailable } from '../../lib/values';
 import { useMapZones, usePlace } from '../people/useLocation';
 import {
 	Alert,
@@ -80,8 +87,8 @@ const COVER_CLOSE = 2;
 const ClimateControl: React.FC<{
 	climate: CarClimate;
 	entityId: string;
-	/** A car with an engine: starting its climate starts it. */
-	engine: boolean;
+	/** Whether starting its climate starts an engine. */
+	engine: ReturnType<typeof hasEngine>;
 	inside: string | null;
 	disabled: boolean;
 }> = ({ climate, entityId, engine, inside, disabled }) => {
@@ -94,8 +101,11 @@ const ClimateControl: React.FC<{
 	// The temperature with the mode, in one call: some cars only take it as they start
 	const run = () =>
 		busy.run('run', async () => {
-			const data = { entity_id: entityId, temperature: target, hvac_mode: climate.startMode };
-			if ((await callService('climate', 'set_temperature', data)) === undefined) return;
+			const data = { entity_id: entityId, hvac_mode: climate.startMode };
+			const sent = climate.adjustable
+				? await callService('climate', 'set_temperature', { ...data, temperature: target })
+				: await callService('climate', 'set_hvac_mode', data);
+			if (sent === undefined) return;
 			await waitFor((hass) => (hass.states[entityId]?.state ?? 'off') !== 'off');
 		});
 	const stop = () =>
@@ -103,6 +113,7 @@ const ClimateControl: React.FC<{
 			if ((await callService('climate', 'turn_off', { entity_id: entityId })) === undefined) return;
 			await waitFor((hass) => hass.states[entityId]?.state === 'off');
 		});
+	const start = climate.adjustable ? `Start at ${target}°` : 'Start';
 	const changed = climate.on && picked !== null && picked !== climate.target;
 
 	return (
@@ -113,39 +124,41 @@ const ClimateControl: React.FC<{
 				name="Climate"
 				status={[climate.on ? 'On' : 'Off', inside && `${inside} inside`].filter(Boolean).join(' · ')}
 				trailing={
-					<>
-						<Button
-							variant="secondary"
-							size="icon-md"
-							onClick={() => step(-1)}
-							disabled={disabled || target <= climate.min}
-							aria-label="Cooler"
-						>
-							<Minus />
-						</Button>
-						<span className="min-w-14 whitespace-nowrap text-center text-title tabular-nums">
-							<NumberFlow value={target} suffix="°" />
-						</span>
-						<Button
-							variant="secondary"
-							size="icon-md"
-							onClick={() => step(1)}
-							disabled={disabled || target >= climate.max}
-							aria-label="Warmer"
-						>
-							<Plus />
-						</Button>
-					</>
+					climate.adjustable && (
+						<>
+							<Button
+								variant="secondary"
+								size="icon-md"
+								onClick={() => step(-1)}
+								disabled={disabled || target <= climate.min}
+								aria-label="Cooler"
+							>
+								<Minus />
+							</Button>
+							<span className="min-w-14 whitespace-nowrap text-center text-title tabular-nums">
+								<NumberFlow value={target} suffix="°" />
+							</span>
+							<Button
+								variant="secondary"
+								size="icon-md"
+								onClick={() => step(1)}
+								disabled={disabled || target >= climate.max}
+								aria-label="Warmer"
+							>
+								<Plus />
+							</Button>
+						</>
+					)
 				}
 			/>
 			<div className="flex gap-2 *:flex-1">
 				{(!climate.on || changed) &&
-					(engine && !climate.on ? (
+					(engine !== 'no' && !climate.on ? (
 						<ConfirmButton
 							size="lg"
 							icon={<Fan />}
-							label={`Start at ${target}°`}
-							confirmLabel="Tap to start the engine"
+							label={start}
+							confirmLabel={engine === 'yes' ? 'Tap to start the engine' : 'Tap to start'}
 							onConfirm={run}
 							loading={busy.isBusy('run')}
 							disabled={disabled}
@@ -159,7 +172,7 @@ const ClimateControl: React.FC<{
 							disabled={disabled}
 						>
 							<Fan />
-							{climate.on ? `Set to ${target}°` : `Start at ${target}°`}
+							{climate.on ? `Set to ${target}°` : start}
 						</Button>
 					))}
 				{climate.on && (
@@ -168,8 +181,12 @@ const ClimateControl: React.FC<{
 					</Button>
 				)}
 			</div>
-			{engine && !climate.on && (
-				<p className="text-caption text-muted-foreground touch:text-sm">Starts the engine: never in a closed garage.</p>
+			{engine !== 'no' && !climate.on && (
+				<p className="text-caption text-muted-foreground touch:text-sm">
+					{engine === 'yes'
+						? 'Starts the engine: never in a closed garage.'
+						: 'If it has an engine, this starts it: never in a closed garage.'}
+				</p>
 			)}
 		</div>
 	);
@@ -322,7 +339,7 @@ const CarControls: React.FC<{ state: CarState; gate: string | null; now: number 
 
 	return (
 		<div className="flex flex-col gap-4">
-			{entities.lock && (
+			{(entities.lock || view.locked !== null || view.open.length > 0) && (
 				<DeviceRow
 					icon={view.locked === false ? <LockOpen /> : <Lock />}
 					tone={view.open.length ? 'warning' : view.locked ? 'success' : 'off'}
@@ -338,7 +355,7 @@ const CarControls: React.FC<{ state: CarState; gate: string | null; now: number 
 					}
 					statusTone={view.open.length ? 'warning' : undefined}
 					trailing={
-						view.locked === false ? (
+						!entities.lock ? undefined : view.locked === false ? (
 							<Button
 								size="md"
 								onClick={() => act('lock', 'lock', 'lock', (s) => s === 'locked')}
@@ -492,6 +509,121 @@ const CarControls: React.FC<{ state: CarState; gate: string | null; now: number 
 	);
 };
 
+/** One of another integration's controls: what it does is only its name, so doing it takes a second tap. */
+const OtherControl: React.FC<{ car: Car; entityId: string; disabled: boolean }> = ({ car, entityId, disabled }) => {
+	const { callService, waitFor } = useHassApi();
+	const busy = useBusy();
+	const entity = useEntity(entityId);
+	if (!entity) return null;
+	const domain = entityId.slice(0, entityId.indexOf('.'));
+	const name = entityLabel(car, entity);
+	if (domain === 'cover') return <LidRow entityId={entityId} name={name} disabled={disabled} />;
+	const run = (service: string, done?: string) =>
+		busy.run('run', async () => {
+			if ((await callService(domain, service, { entity_id: entityId })) === undefined) return;
+			if (done) await waitFor((hass) => hass.states[entityId]?.state === done);
+		});
+	const { state } = entity;
+	const common = { size: 'md', loading: busy.isBusy('run'), disabled } as const;
+	return (
+		<DeviceRow
+			icon={domain === 'lock' ? <Lock /> : <SlidersHorizontal />}
+			tone={state === 'on' ? 'on' : 'off'}
+			name={name}
+			status={domain === 'button' ? undefined : (OTHER_STATES[state] ?? 'Unknown')}
+			trailing={
+				state === 'on' || state === 'unlocked' ? (
+					<Button
+						{...common}
+						onClick={() => (state === 'on' ? run('turn_off', 'off') : run('lock', 'locked'))}
+						className="min-w-28"
+					>
+						{state === 'on' ? 'Turn off' : 'Lock'}
+					</Button>
+				) : domain === 'button' ? (
+					<ConfirmButton
+						{...common}
+						icon={<Play />}
+						label="Run"
+						confirmLabel="Tap to run"
+						onConfirm={() => run('press')}
+					/>
+				) : domain === 'switch' ? (
+					<ConfirmButton
+						{...common}
+						icon={<Power />}
+						label="Turn on"
+						confirmLabel="Tap to turn on"
+						onConfirm={() => run('turn_on', 'on')}
+					/>
+				) : (
+					<ConfirmButton
+						{...common}
+						icon={<LockOpen />}
+						label="Unlock"
+						confirmLabel="Tap to unlock"
+						onConfirm={() => run('unlock', 'unlocked')}
+					/>
+				)
+			}
+		/>
+	);
+};
+
+const OTHER_STATES: Record<string, string> = { on: 'On', off: 'Off', locked: 'Locked', unlocked: 'Unlocked' };
+
+/** What else a car of an integration the dashboards don't know has: its controls, and its readings. */
+const OtherParts: React.FC<{ car: Car; gate: string | null; available: boolean }> = ({ car, gate, available }) => {
+	const [all, setAll] = useState(false);
+	const { controls = [], details = [] } = car.other ?? {};
+	const readings = useHassSelector(
+		(hass) =>
+			all
+				? details.flatMap((id) => {
+						const entity = hass?.states[id];
+						if (!entity || isUnavailable(entity.state)) return [];
+						const unit = entity.attributes.unit_of_measurement;
+						const time = entity.attributes.device_class === 'timestamp' && formatTime(new Date(entity.state));
+						return [
+							{
+								id,
+								label: entityLabel(car, entity),
+								value: time || [entity.state.replaceAll('_', ' '), unit].filter(Boolean).join(unit === '%' ? '' : ' '),
+							},
+						];
+					})
+				: [],
+		{ watch: details },
+	);
+	return (
+		<>
+			{controls.map(({ entityId }) => (
+				<OtherControl key={entityId} car={car} entityId={entityId} disabled={gate !== null || !available} />
+			))}
+			{controls.some((control) => control.starts) && (
+				<p className="text-caption text-muted-foreground touch:text-sm">
+					Starting its climate remotely can start the engine: never in a closed garage.
+				</p>
+			)}
+			{details.length > 0 && (
+				<Button variant="outline" size="lg" onClick={() => setAll(!all)} aria-expanded={all}>
+					{all ? 'Show less' : 'Show everything it reports'}
+				</Button>
+			)}
+			{readings.length > 0 && (
+				<dl className="flex flex-col gap-2 text-sm">
+					{readings.map(({ id, label, value }) => (
+						<div key={id} className="flex justify-between gap-4">
+							<dt className="min-w-0 text-muted-foreground">{label}</dt>
+							<dd className="min-w-0 wrap-break-word text-right tabular-nums">{value}</dd>
+						</div>
+					))}
+				</dl>
+			)}
+		</>
+	);
+};
+
 /** Where it is: the place in words over a map of it and the zones. */
 const CarPlace: React.FC<{ state: CarState; isOpen: boolean; now: number }> = ({ state, isOpen, now }) => {
 	const { car, view } = state;
@@ -622,6 +754,9 @@ export const CarDialog: React.FC<CarDialogProps> = ({ isOpen, onClose, cars, ini
 							</Alert>
 						)}
 						<CarControls key={shown.car.id} state={shown} gate={gate} now={now} />
+						{shown.car.other && (
+							<OtherParts key={`other-${shown.car.id}`} car={shown.car} gate={gate} available={shown.view.available} />
+						)}
 						<CarPlace state={shown} isOpen={isOpen} now={now} />
 					</>
 				)}

@@ -193,6 +193,42 @@ const HOUSES: { name: string; hass: House; house?: unknown }[] = [
 		house: { car_controls: 'home' },
 	},
 	{
+		// A car of an integration the dashboards don't know, found by what it reports
+		name: 'only another car',
+		hass: {
+			states: states(
+				state('lock.wagon_lock', {}, 'locked'),
+				state('climate.wagon_climate', {}, 'off'),
+				state('sensor.wagon_total_odometer', {}, '9'),
+			),
+			entities: entries(
+				entry('lock.wagon_lock', { platform: 'some_brand', device_id: 'car' }),
+				entry('climate.wagon_climate', { platform: 'some_brand', device_id: 'car' }),
+				entry('sensor.wagon_total_odometer', { platform: 'some_brand', device_id: 'car' }),
+			),
+			devices: { car: { id: 'car', name: 'Wagon' } },
+		},
+		house: {},
+	},
+	{
+		// A phone that reports the car it's in, a robot's mileage, and a lock whose name says fuel
+		name: 'what looks like a car',
+		hass: {
+			states: states(state('device_tracker.phone_place', {}, 'home'), state('lock.fuel_store_lock', {}, 'locked')),
+			entities: entries(
+				entry('device_tracker.phone_place', { platform: 'mobile_app', device_id: 'phone' }),
+				entry('sensor.phone_car_odometer', { platform: 'mobile_app', device_id: 'phone' }),
+				entry('lawn_mower.mower_robot', { platform: 'other', device_id: 'mower' }),
+				entry('sensor.mower_mileage', { platform: 'other', device_id: 'mower' }),
+				entry('device_tracker.mower_place', { platform: 'other', device_id: 'mower' }),
+				entry('lock.fuel_store_lock', { platform: 'other', device_id: 'lock' }),
+				entry('sensor.fuel_store_battery', { platform: 'other', device_id: 'lock' }),
+			),
+			devices: {},
+		},
+		house: {},
+	},
+	{
 		// The same integrations' wall charger, a car hidden, and one of another integration
 		name: 'car integrations without a car',
 		hass: {

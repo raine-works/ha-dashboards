@@ -1,15 +1,16 @@
 /**
  * Cars: discovery, what each one is doing, and whether the dashboard may control it from here.
  *
- * A car is a device of a car integration (`CAR_PLATFORMS`). What it can do comes from the entities it
- * has, found by what their integration calls them (`ROLES`), so a car with less (a petrol car, a
- * Kia beside a Tesla) shows less rather than differently. Supporting another integration is adding
- * its platform and its names for the same things.
+ * What a car can do comes from the entities it has, so a car with less (a petrol car, a Kia beside a
+ * Tesla) shows less rather than differently. The integrations in `CAR_PLATFORMS` are known by their own
+ * names for things (`ROLES`). A car of any other is found by what it reports (`otherCars`): its roles by
+ * the words in its entities' names (`WORDS`), its doors, windows and warnings by Home Assistant's
+ * device classes, and whatever is left over listed as it is (`others`, `details`).
  *
  * @module
  */
-import type { HassEntity, HomeAssistant } from '../types/homeassistant';
-import { type CarControls, isCarEntity } from './car-platforms';
+import type { HassEntity, HassEntityRegistryEntry, HomeAssistant } from '../types/homeassistant';
+import { CAR_PLATFORMS, type CarControls, entityKeys, otherCars } from './car-platforms';
 import type { EntityWatch } from './hass-store';
 import { haversineMeters } from './people';
 import { isUnavailable } from './values';
@@ -48,6 +49,50 @@ const ROLES = {
 
 /** One of the things a car can have (`ROLES`). */
 export type CarRole = keyof typeof ROLES;
+
+/**
+ * The same for a car of any other integration, by the words its names end with, the best match first,
+ * and the words that make one something else. Whether a level is a percentage shows only in its state.
+ */
+const WORDS: Partial<Record<CarRole, { ends: readonly RegExp[]; not?: RegExp }>> = {
+	lock: {
+		ends: [/(^|_)(doors?|vehicle|closures)(_?locks?)?$/, /./],
+		not: /charg|port|trunk|tailgate|guard|fuel|glove/,
+	},
+	climate: { ends: [/./], not: /overheat|aux|seat/ },
+	location: { ends: [/(^|_)(location|position|tracker)$/, /./], not: /route|destination/ },
+	battery: {
+		ends: [/(^|_)(state_of_charge|soc|battery_(level|percentage|percent|charge_level|soc)|remaining_battery_percent)$/],
+		not: /12v|twelve|starter|aux|key|fob|target|min|max|limit|volt/,
+	},
+	fuel: { ends: [/fuel_percent(age)?$/, /fuel_level$/, /(^|_)fuel$/], not: /average|low|warning/ },
+	range: {
+		ends: [
+			/(^|_)(total_range|range_total|driving_range)$/,
+			/(^|_)((electric|battery|ev|estimated)_range|range_electric|battery_autonomy|distance_to_empty(_battery)?)$/,
+			/(^|_)(range|fuelrange|range_fuel|fuel_autonomy|distance_to_empty_tank)$/,
+		],
+		not: /full_charge|adblue|threshold/,
+	},
+	odometer: { ends: [/(^|_)(odometer|mileage)$/], not: /trip/ },
+	insideTemp: { ends: [/(^|_)(inside|interior|cabin)_?temp(erature)?$/] },
+	outsideTemp: { ends: [/(^|_)(outside|exterior|external|ambient)_?temp(erature)?$/] },
+	chargingState: { ends: [/(^|_)(charging|charge)_(status|state)$/] },
+	chargeSwitch: { ends: [/(^|_)charging(_switch)?$/] },
+	chargeLimit: { ends: [/(^|_)(charge_limit(_target)?|target_soc|max_soc)$/] },
+	chargePort: { ends: [/(^|_)charge_?port(_door)?$/] },
+	trunk: { ends: [/(^|_)(trunk|tailgate|liftgate|boot|hatch)$/] },
+	frunk: { ends: [/(^|_)(frunk|hood|bonnet)$/] },
+	windows: { ends: [/(^|_)windows$/] },
+	flash: { ends: [/(^|_)(flash|flash_lights|light_flash|hazard_lights)$/], not: /honk|horn|trailer/ },
+	honk: { ends: [/(^|_)(horn|honk|honk_flash|sound_buzzer)$/] },
+	refresh: { ends: [/(^|_)(wake|wake_?up|(force_|request_)?refresh|refresh_vehicle_status|update_data)$/] },
+};
+
+/** A control of an unknown integration's that may start the engine, whatever its name says it starts. */
+const STARTS = /engine|ignition|remote_?start|climat|air_?con|precond|preheat|heat|hvac|warm/;
+/** What isn't worth listing: who the car is, and its integration's own workings. */
+const NOT_DETAILS = /(^|_)(vin|gps|id|token|api|image|registration_number|latitude|longitude)(_|$)/;
 
 /** Doors and lids by the integrations' names for their sensors, in the words a person uses. */
 const OPENINGS: Record<string, string> = {
@@ -109,63 +154,129 @@ export interface Car {
 	windows: string[];
 	/** Its warnings' sensors, with what each means. */
 	warnings: { entityId: string; label: string }[];
+	/** A car of an integration the dashboards don't know by name: what else it has. */
+	other?: {
+		/** Its on/off sensors, told apart by device class once they have a state. */
+		sensors: string[];
+		/** Its controls with no role; `starts` may start its engine. */
+		controls: { entityId: string; starts: boolean }[];
+		/** Its sensors with no role. */
+		details: string[];
+	};
+}
+
+/** Whether a name is a role's, by its words. */
+const roleKey = (keys: Map<string, string>, role: CarRole): string | undefined => {
+	const words = WORDS[role];
+	const [domain] = ROLES[role];
+	const candidates = [...keys].filter(([id, key]) => id.startsWith(`${domain}.`) && !words?.not?.test(key));
+	for (const end of words?.ends ?? []) {
+		const match = candidates.find(([, key]) => end.test(key));
+		if (match) return match[0];
+	}
+	return undefined;
+};
+
+/** What a car of an integration the dashboards don't know has (`WORDS`, then what's left). */
+function otherCar(entries: readonly HassEntityRegistryEntry[]): Pick<Car, 'entities' | 'other'> {
+	const keys = entityKeys(entries);
+	const entities: Car['entities'] = {};
+	for (const role of Object.keys(ROLES) as CarRole[]) {
+		const entityId = roleKey(keys, role);
+		if (entityId) entities[role] = entityId;
+	}
+	const taken = new Set(Object.values(entities));
+	const rest = entries.filter((entry) => !entry.entity_category && !taken.has(entry.entity_id));
+	const of = (...domains: string[]) =>
+		rest.map((entry) => entry.entity_id).filter((id) => domains.includes(id.slice(0, id.indexOf('.'))));
+	return {
+		entities,
+		other: {
+			// Its warnings are often filed as diagnostics
+			sensors: entries.map((entry) => entry.entity_id).filter((id) => id.startsWith('binary_sensor.')),
+			controls: of('button', 'switch', 'cover', 'lock').map((entityId) => ({
+				entityId,
+				starts: STARTS.test(keys.get(entityId) ?? ''),
+			})),
+			details: of('sensor').filter((id) => !NOT_DETAILS.test(keys.get(id) ?? '')),
+		},
+	};
+}
+
+/** What a car of an integration in `CAR_PLATFORMS` has; null for its home battery or wall charger. */
+function knownCar(
+	entries: readonly HassEntityRegistryEntry[],
+): Pick<Car, 'entities' | 'openings' | 'windows' | 'warnings'> | null {
+	const found = new Map<string, string>();
+	for (const { entity_id, translation_key } of entries) {
+		const key = `${entity_id.slice(0, entity_id.indexOf('.'))}.${translation_key}`;
+		if (translation_key && !found.has(key)) found.set(key, entity_id);
+	}
+	const entities: Car['entities'] = {};
+	for (const role of Object.keys(ROLES) as CarRole[]) {
+		const [domain, keys] = ROLES[role];
+		const key = keys.find((name) => found.has(`${domain}.${name}`));
+		if (key) entities[role] = found.get(`${domain}.${key}`);
+	}
+	if (!CAR_MARKERS.some((role) => entities[role])) return null;
+
+	const openings: Car['openings'] = [];
+	const windows: string[] = [];
+	const warnings: Car['warnings'] = [];
+	for (const [kind, entityId] of found) {
+		const [domain, key] = [kind.slice(0, kind.indexOf('.')), kind.slice(kind.indexOf('.') + 1)];
+		if (domain === 'binary_sensor' || domain === 'cover') {
+			const label = OPENINGS[key];
+			if (label) openings.push({ entityId, label });
+		}
+		if (domain !== 'binary_sensor') continue;
+		if (WINDOWS.has(key)) windows.push(entityId);
+		if (WARNINGS[key]) warnings.push({ entityId, label: WARNINGS[key] });
+		else if (isTireWarning(key)) warnings.push({ entityId, label: 'Check the tire pressure' });
+	}
+	return { entities, openings, windows, warnings };
 }
 
 /**
- * Every car Home Assistant has (`CAR_PLATFORMS`), by name, with its entities (never a hidden one).
- * A device disabled or removed takes its car with it; a new one shows up on its own.
+ * Every car Home Assistant has, by name, with its entities (never a hidden one). A device disabled or
+ * removed takes its car with it; a new one shows up on its own.
  */
 export function discoverCars(hass: Pick<HomeAssistant, 'entities' | 'devices'>): Car[] {
-	const byDevice = new Map<string, Map<string, string>>();
-	for (const entry of Object.values(hass.entities ?? {})) {
-		if (!entry.device_id || entry.hidden || !entry.translation_key || !isCarEntity(hass.entities, entry.entity_id))
-			continue;
-		const found = byDevice.get(entry.device_id) ?? new Map<string, string>();
-		const key = `${entry.entity_id.slice(0, entry.entity_id.indexOf('.'))}.${entry.translation_key}`;
-		if (!found.has(key)) found.set(key, entry.entity_id);
-		byDevice.set(entry.device_id, found);
+	if (!hass.entities) return [];
+	const others = otherCars(hass.entities);
+	const byDevice = new Map<string, HassEntityRegistryEntry[]>();
+	for (const entry of Object.values(hass.entities)) {
+		const id = entry.device_id;
+		if (!id || entry.hidden || !(others.has(id) || CAR_PLATFORMS.has(entry.platform ?? ''))) continue;
+		const list = byDevice.get(id);
+		if (list) list.push(entry);
+		else byDevice.set(id, [entry]);
 	}
 
 	const cars: Car[] = [];
-	for (const [id, found] of byDevice) {
-		const entities: Car['entities'] = {};
-		for (const role of Object.keys(ROLES) as CarRole[]) {
-			const [domain, keys] = ROLES[role];
-			for (const key of keys) {
-				const entityId = found.get(`${domain}.${key}`);
-				if (!entityId) continue;
-				entities[role] = entityId;
-				break;
-			}
-		}
-		if (!CAR_MARKERS.some((role) => entities[role])) continue;
-
-		const openings: Car['openings'] = [];
-		const windows: string[] = [];
-		const warnings: Car['warnings'] = [];
-		for (const [kind, entityId] of found) {
-			const [domain, key] = [kind.slice(0, kind.indexOf('.')), kind.slice(kind.indexOf('.') + 1)];
-			if (domain === 'binary_sensor' || domain === 'cover') {
-				const label = OPENINGS[key];
-				if (label) openings.push({ entityId, label });
-			}
-			if (domain !== 'binary_sensor') continue;
-			if (WINDOWS.has(key)) windows.push(entityId);
-			if (WARNINGS[key]) warnings.push({ entityId, label: WARNINGS[key] });
-			else if (isTireWarning(key)) warnings.push({ entityId, label: 'Check the tire pressure' });
-		}
+	for (const [id, entries] of byDevice) {
+		const parts = others.has(id) ? otherCar(entries) : knownCar(entries);
+		if (!parts) continue;
 		const device = hass.devices?.[id];
 		cars.push({
 			id,
 			name: device?.name_by_user || device?.name || 'Car',
 			...(device?.model && { model: device.model }),
-			entities,
-			openings,
-			windows,
-			warnings,
+			openings: [],
+			windows: [],
+			warnings: [],
+			...parts,
 		});
 	}
 	return cars.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** An entity's name without the car's: "Tank lid" for "Wagon Tank lid". */
+export function entityLabel(car: Pick<Car, 'name'>, entity: HassEntity): string {
+	const name =
+		entity.attributes.friendly_name ?? entity.entity_id.slice(entity.entity_id.indexOf('.') + 1).replaceAll('_', ' ');
+	const own = name.startsWith(`${car.name} `) ? name.slice(car.name.length + 1) : name;
+	return own.charAt(0).toUpperCase() + own.slice(1);
 }
 
 /** A number with the unit Home Assistant reports it in. */
@@ -187,6 +298,8 @@ export interface CarClimate {
 	step: number;
 	/** The mode that starts it (its first that isn't off). */
 	startMode: string;
+	/** It takes a temperature; one that doesn't only starts and stops. */
+	adjustable: boolean;
 }
 
 /** What a car is doing now (`getCarView`); null wherever it doesn't say. */
@@ -272,6 +385,12 @@ function placeOf(entity: HassEntity | undefined, states: States): string {
 	return states[entity.state]?.attributes.friendly_name ?? entity.state;
 }
 
+/** The lids another integration's car opens, by role: open, they're openings too. */
+const LIDS = [
+	['trunk', 'Trunk'],
+	['frunk', 'Frunk'],
+] as const;
+
 /** A car's `CarView` from the latest states. */
 export function getCarView(car: Car, states: States): CarView {
 	const { entities } = car;
@@ -286,18 +405,40 @@ export function getCarView(car: Car, states: States): CarView {
 		return value === null ? null : { value, unit: String(entity?.attributes.unit_of_measurement ?? '') };
 	};
 	const percent = (role: CarRole) => {
-		const value = num(of(role)?.state);
-		return value === null ? null : Math.round(Math.min(100, Math.max(0, value)));
+		const entity = of(role);
+		const value = num(entity?.state);
+		// Liters in the tank, or volts, aren't how full it is
+		const unit = entity?.attributes.unit_of_measurement;
+		return value === null || (unit && unit !== '%') ? null : Math.round(Math.min(100, Math.max(0, value)));
 	};
 
-	const lock = of('lock')?.state;
-	const charging = chargingOf(of('chargingState')?.state, of('charging')?.state, of('pluggedIn')?.state);
+	// Another integration's sensors, by what Home Assistant says each is
+	const sensors = (car.other?.sensors ?? []).flatMap((id) => {
+		const entity = states[id];
+		return entity && (entity.state === 'on' || entity.state === 'off') ? [entity] : [];
+	});
+	const byClass = (...classes: string[]) => sensors.filter((s) => classes.includes(String(s.attributes.device_class)));
+	const onOf = (deviceClass: string) => {
+		const found = byClass(deviceClass);
+		return found.length ? (found.some((s) => s.state === 'on') ? 'on' : 'off') : undefined;
+	};
+	const labels = (found: HassEntity[]) => found.filter((s) => s.state === 'on').map((s) => entityLabel(car, s));
+
+	// A lock's sensor is on while it's unlocked
+	const latch = onOf('lock');
+	const lock = of('lock')?.state ?? (latch && (latch === 'on' ? 'unlocked' : 'locked'));
+	const plugged = of('pluggedIn')?.state ?? onOf('plug');
+	const charging = car.other
+		? (otherCharging(of('chargingState')?.state) ?? chargingOf(undefined, onOf('battery_charging'), plugged))
+		: chargingOf(of('chargingState')?.state, of('charging')?.state, plugged);
 	const end = charging === 'charging' ? of('chargeEnd') : undefined;
 	const endMinutes = num(end?.state);
 	const shift = of('shift')?.state.toLowerCase();
 	const tracker = of('location');
 	const climate = of('climate');
-	const windowStates = car.windows.map((id) => states[id]?.state).filter((state) => state === 'on' || state === 'off');
+	const windowStates = [...car.windows.map((id) => states[id]?.state), ...byClass('window').map((s) => s.state)].filter(
+		(state) => state === 'on' || state === 'off',
+	);
 	const windowCover = of('windows')?.state;
 	const isOpen = (id: string) => ['on', 'open', 'opening'].includes(states[id]?.state ?? '');
 	const inside = num(climate?.attributes.current_temperature);
@@ -317,7 +458,13 @@ export function getCarView(car: Car, states: States): CarView {
 		// Locking and unlocking are neither yet
 		locked: lock === 'locked' ? true : lock === 'unlocked' ? false : null,
 		// A lid some cars have both a sensor and a cover for counts once
-		open: [...new Set(car.openings.filter((o) => isOpen(o.entityId)).map((o) => o.label))],
+		open: [
+			...new Set([
+				...car.openings.filter((o) => isOpen(o.entityId)).map((o) => o.label),
+				...labels(byClass('door', 'opening', 'garage_door')),
+				...(car.other ? LIDS.filter(([role]) => isOpen(entities[role] ?? '')).map(([, label]) => label) : []),
+			]),
+		],
 		windowsOpen: windowStates.length
 			? windowStates.filter((state) => state === 'on').length
 			: windowCover
@@ -326,10 +473,15 @@ export function getCarView(car: Car, states: States): CarView {
 		climate: climate ? climateOf(climate) : null,
 		inside: measure('insideTemp') ?? (inside === null ? null : { value: inside, unit: '°' }),
 		outside: measure('outsideTemp'),
-		driving: !!shift && shift !== 'p',
+		driving: (!!shift && shift !== 'p') || onOf('moving') === 'on',
 		engineOn: of('engine')?.state === 'on',
 		odometer: measure('odometer'),
-		warnings: [...new Set(car.warnings.filter((w) => states[w.entityId]?.state === 'on').map((w) => w.label))],
+		warnings: [
+			...new Set([
+				...car.warnings.filter((w) => states[w.entityId]?.state === 'on').map((w) => w.label),
+				...labels(byClass('problem')),
+			]),
+		],
 		latitude: num(tracker?.attributes.latitude),
 		longitude: num(tracker?.attributes.longitude),
 		zones: zonesOf(tracker, states),
@@ -361,8 +513,32 @@ function chargingOf(state?: string, charging?: string, plugged?: string): CarCha
 	return plugged === 'off' ? 'unplugged' : null;
 }
 
+const CHARGING = new Set(['charging', 'charge_in_progress', 'charging_system_charging', 'ac_charging', 'dc_charging']);
+const CHARGED = new Set(['complete', 'charging_complete', 'done', 'fully_charged', 'finished_fully_charged']);
+const PLUGGED = new Set([
+	'plugged_in',
+	'connected',
+	'waiting_for_charging',
+	'waiting_for_planned_charge',
+	'charge_ended',
+	'ready_for_charging',
+]);
+const UNPLUGGED = new Set(['disconnected', 'unplugged', 'not_plugged_in', 'not_connected']);
+
+/** Another integration's word for its charging; null for one that could mean anything, never a guess. */
+function otherCharging(state?: string): CarCharging | null {
+	const word = state?.toLowerCase().replace(/[^a-z]+/g, '_') ?? '';
+	if (CHARGING.has(word)) return 'charging';
+	if (CHARGED.has(word)) return 'complete';
+	if (PLUGGED.has(word)) return 'plugged';
+	return UNPLUGGED.has(word) ? 'unplugged' : null;
+}
+
+/** `climate` supported_features: takes one target temperature. */
+const TARGET_TEMPERATURE = 1;
+
 function climateOf(entity: HassEntity): CarClimate {
-	const { temperature, min_temp, max_temp, target_temp_step, hvac_modes } = entity.attributes;
+	const { temperature, min_temp, max_temp, target_temp_step, hvac_modes, supported_features } = entity.attributes;
 	const modes = Array.isArray(hvac_modes) ? hvac_modes.map(String) : [];
 	return {
 		on: entity.state !== 'off',
@@ -371,6 +547,7 @@ function climateOf(entity: HassEntity): CarClimate {
 		max: num(max_temp) ?? 85,
 		step: num(target_temp_step) || 1,
 		startMode: modes.find((mode) => mode !== 'off') ?? 'heat_cool',
+		adjustable: supported_features === undefined || (Number(supported_features) & TARGET_TEMPERATURE) !== 0,
 	};
 }
 
@@ -382,6 +559,7 @@ export function carsWatch(cars: readonly Car[]): EntityWatch {
 			...car.openings.map((o) => o.entityId),
 			...car.windows,
 			...car.warnings.map((w) => w.entityId),
+			...(car.other ? [...car.other.sensors, ...car.other.controls.map((c) => c.entityId), ...car.other.details] : []),
 		]),
 	);
 	return (id) => ids.has(id) || id.startsWith('zone.') || id.startsWith('person.');
@@ -502,8 +680,12 @@ export function carPins(cars: readonly { car: Car; view: CarView }[]) {
 }
 
 /**
- * Whether starting the car's climate can start an engine: by the entities it has, never by what they
- * report now (a fuel sensor that's unavailable doesn't make a car electric), and yes unless it's known
- * to be electric.
+ * Whether starting the car's climate starts an engine (`maybe` when it can't be told: a car of an
+ * integration the dashboards don't know, whose "battery" may be its 12V one). It goes by the entities the
+ * car has, never by what they report now (a fuel sensor that's unavailable doesn't make a car electric).
  */
-export const hasEngine = ({ entities }: Car): boolean => !!entities.fuel || !entities.battery;
+export function hasEngine({ entities, other }: Car): 'yes' | 'maybe' | 'no' {
+	if (entities.fuel) return 'yes';
+	if (other) return 'maybe';
+	return entities.battery ? 'no' : 'yes';
+}
