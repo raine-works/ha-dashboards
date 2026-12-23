@@ -103,7 +103,7 @@ Wall panels are LCD tablets in hallways and kitchens, used at night.
 - **Text at 0.94, not white.**
 - **A night level, driven by Home Bedtime** (the panels' status lights already dim to 10% then):
   surfaces and text 0.03–0.05 darker, the brand glow off, status chroma capped at about 0.13, the
-  alarm alone at full strength. Contrast still at least 4.5:1.
+  alarm alone at full strength. Contrast still at least 4.5:1. A panel with `night: false` keeps the day's.
 - **No large bright areas:** an on-light fills its icon tile, not its card.
 
 ## Color blindness

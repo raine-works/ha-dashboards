@@ -31,6 +31,8 @@ CONF_RELOAD = "reload"
 # else the first), doors labeled EXTERIOR_DOOR_LABEL, and a bedtime switch.
 CONF_ALARM_PANEL = "alarm_panel"
 CONF_BEDTIME_ENTITY = "bedtime_entity"
+# Bedtime's brightness all the time, so bedtime never changes it.
+CONF_STATUS_LIGHT_DIM = "status_light_dim"
 EXTERIOR_DOOR_LABEL = "exterior_door"
 
 # Bedtime (options): the rooms with a bedtime switch (areas), and when bedtime ends.

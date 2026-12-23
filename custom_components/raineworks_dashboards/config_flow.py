@@ -53,6 +53,7 @@ from .const import (
     CONF_RELOAD,
     CONF_SERVE_BUNDLE,
     CONF_STATUS_LIGHT,
+    CONF_STATUS_LIGHT_DIM,
     CONF_THERMOSTAT_PRESETS,
     CONF_WAKE,
     DEFAULT_BEDTIME_ENDS,
@@ -152,6 +153,7 @@ class DashboardsOptionsFlow(OptionsFlow):
                 CONF_MOTION: user_input.get(CONF_MOTION, MOTION_FULL),
                 CONF_ALARM_PANEL: user_input.get(CONF_ALARM_PANEL),
                 CONF_BEDTIME_ENTITY: user_input.get(CONF_BEDTIME_ENTITY),
+                CONF_STATUS_LIGHT_DIM: user_input.get(CONF_STATUS_LIGHT_DIM, False),
             }
             # Only what the form showed: the theme and the household aren't on it
             # while the themes or Warden haven't loaded (just after a restart), and
@@ -230,6 +232,11 @@ class DashboardsOptionsFlow(OptionsFlow):
             schema[vol.Optional(key, description=_suggested(options.get(key)))] = (
                 EntitySelector(EntitySelectorConfig(domain=domains))
             )
+        schema[
+            vol.Required(
+                CONF_STATUS_LIGHT_DIM, default=options.get(CONF_STATUS_LIGHT_DIM, False)
+            )
+        ] = BooleanSelector()
         return self.async_show_form(step_id="general", data_schema=vol.Schema(schema))
 
     async def async_step_house(

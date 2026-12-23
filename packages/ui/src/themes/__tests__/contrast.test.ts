@@ -79,6 +79,9 @@ describe('the night level', () => {
 		expect(isNight(true, 'on')).toBe(true);
 		expect(isNight(true, 'off')).toBe(false);
 		expect(isNight(true, undefined)).toBe(false);
+		// A panel told to stay bright (`night: false`); any other value keeps the night level
+		expect(isNight(true, 'on', false)).toBe(false);
+		expect(isNight(true, 'on', true)).toBe(true);
 		// A phone or desktop is someone's own screen
 		expect(isNight(false, 'on')).toBe(false);
 	});

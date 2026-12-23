@@ -60,6 +60,7 @@ For a tablet on the wall. See [Wall panels](wall-panels.md).
 | `timer` | `true` | The house's timers in the header: the next one's countdown, and all of them in its dialog ([Timers](#timers)) |
 | `color_scheme` | `dark` (default), `light`, `auto` | |
 | `theme` | a theme id | This panel in that theme ([Themes](themes.md)) |
+| `night` | `false` | Never dims for Home Bedtime ([At night](wall-panels.md#at-night)); else it does |
 | `motion` | `full`, `reduced` | `reduced` for a tablet that struggles, as for the Home card |
 | `house` | see below | |
 

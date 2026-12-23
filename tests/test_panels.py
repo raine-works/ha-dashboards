@@ -21,6 +21,7 @@ from pytest_homeassistant.common import (
 from custom_components.raineworks_dashboards import panels as panels_module
 from custom_components.raineworks_dashboards.const import (
     CONF_BEDTIME_ENTITY,
+    CONF_STATUS_LIGHT_DIM,
     DOMAIN,
     SUBENTRY_WALL_PANEL,
 )
@@ -120,6 +121,24 @@ async def test_finds_the_hardware_on_the_device(hass: HomeAssistant, panel) -> N
         WAKE,
         RELOAD,
     )
+
+
+async def test_dim_status_lights_ignore_bedtime(hass: HomeAssistant, panel) -> None:
+    """With the option on, the light is at bedtime's level whatever bedtime says."""
+    entry, calls = panel
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_STATUS_LIGHT_DIM: True}
+    )
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    hass.states.async_set(DOOR, "on")
+    await hass.async_block_till_done()
+    assert last(calls["on"])["brightness"] == 26
+    sent = len(calls["on"])
+    for bedtime in ("on", "off"):
+        hass.states.async_set("input_boolean.bedtime", bedtime)
+        await hass.async_block_till_done()
+    assert len(calls["on"]) == sent
 
 
 async def test_an_open_exterior_door_shows_amber(hass: HomeAssistant, panel) -> None:
