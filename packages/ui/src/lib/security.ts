@@ -6,6 +6,7 @@
  */
 import type { HassEntity, HomeAssistant } from '../types/homeassistant';
 import { isOpeningEntity, sensorName } from './alerts';
+import { isCarEntity } from './car-platforms';
 import type { EntityWatch } from './hass-store';
 import { entityArea } from './lights';
 import type { Beep, Chime } from './tones';
@@ -45,7 +46,9 @@ export interface GarageBay {
 	name: string;
 }
 
-const visible = (hass: Pick<HomeAssistant, 'entities'>, id: string) => !hass.entities?.[id]?.hidden;
+// A car's lock, doors and tailgate aren't the house's
+const visible = (hass: Pick<HomeAssistant, 'entities'>, id: string) =>
+	!hass.entities?.[id]?.hidden && !isCarEntity(hass.entities, id);
 const nameOf = (state: HassEntity) => (state.attributes.friendly_name as string | undefined) ?? state.entity_id;
 /** Drop a trailing word the card's context already says ("Front Entry" in a lock card is "Front"). */
 const shorten = (name: string, suffix: RegExp) => name.replace(suffix, '').trim() || name;

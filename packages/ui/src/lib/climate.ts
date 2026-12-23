@@ -5,6 +5,7 @@
  * @module
  */
 import type { HassEntity, HomeAssistant } from '../types/homeassistant';
+import { isCarEntity } from './car-platforms';
 import type { ThermostatZone } from './house-config';
 
 /** The preset's option while the thermostats match no preset (set by hand): shown, never picked. */
@@ -45,7 +46,7 @@ export interface Thermostat {
 
 /**
  * The thermostats the climate card shows: the house settings' `thermostats` (in their order, with
- * their names), else every visible `climate.*` by name.
+ * their names), else every visible `climate.*` by name but a car's.
  */
 export function discoverThermostats(
 	hass: Pick<HomeAssistant, 'entities'>,
@@ -56,7 +57,7 @@ export function discoverThermostats(
 	if (configured)
 		return configured.map((zone) => ({ entityId: zone.entityId, name: zone.name ?? nameOf(zone.entityId) }));
 	return Object.keys(states)
-		.filter((id) => id.startsWith('climate.') && !hass.entities?.[id]?.hidden)
+		.filter((id) => id.startsWith('climate.') && !hass.entities?.[id]?.hidden && !isCarEntity(hass.entities, id))
 		.map((entityId) => ({ entityId, name: nameOf(entityId) }))
 		.sort((a, b) => a.name.localeCompare(b.name));
 }

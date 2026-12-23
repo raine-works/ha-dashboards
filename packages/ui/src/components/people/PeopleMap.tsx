@@ -21,9 +21,17 @@ export interface MapZone {
 	radius: number;
 }
 
-/** The map's props: the people with a position, the zones, and who to center on. */
+/** Someone or something on the map: a person, or a car (`car`: its icon in place of a face). */
+export interface MapPin
+	extends Pick<PersonView, 'entityId' | 'name' | 'shortName' | 'initials' | 'picture' | 'isHome' | 'zone'> {
+	latitude: number;
+	longitude: number;
+	car?: boolean;
+}
+
+/** The map's props: the people (and cars) with a position, the zones, and who to center on. */
 export interface PeopleMapProps {
-	people: (PersonView & { latitude: number; longitude: number })[];
+	people: MapPin[];
 	zones: MapZone[];
 	/** Person to center on; null shows everyone. */
 	focus: string | null;
@@ -54,16 +62,23 @@ const GROUP_FACE_PX = 40;
 const GROUP_STEP_PX = 28;
 
 /** Home green, another zone blue, away outlined: the ring (and the dot in a group's list). */
-const ringOf = (person: PersonView) =>
+const ringOf = (person: MapPin) =>
 	person.isHome ? 'border-success' : person.zone ? 'border-info' : 'border-foreground';
-const dotOf = (person: PersonView) => (person.isHome ? 'bg-success' : person.zone ? 'bg-info' : 'bg-foreground');
+const dotOf = (person: MapPin) => (person.isHome ? 'bg-success' : person.zone ? 'bg-info' : 'bg-foreground');
 
-const faceOf = (person: PersonView) =>
-	person.picture
+// lucide's Car, as markup: Leaflet's markers are HTML strings
+const CAR_ICON =
+	'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>';
+
+const faceOf = (person: MapPin) => {
+	if (person.car)
+		return `<span class="flex size-full items-center justify-center bg-primary text-primary-foreground">${CAR_ICON}</span>`;
+	return person.picture
 		? `<img src="${escapeHtml(person.picture)}" alt="" class="size-full object-cover" />`
 		: `<span class="flex size-full items-center justify-center bg-muted font-semibold text-foreground text-sm">${escapeHtml(person.initials)}</span>`;
+};
 
-function avatarIcon(person: PersonView): L.DivIcon {
+function avatarIcon(person: MapPin): L.DivIcon {
 	return L.divIcon({
 		className: '', // drop Leaflet's white leaflet-div-icon box
 		iconSize: [44, 44],
@@ -76,7 +91,7 @@ function avatarIcon(person: PersonView): L.DivIcon {
  * People in about the same place: their faces stacked (up to three, then "+N"), centered on the
  * spot, with a card beside them naming everyone there (a dot each in their ring's color).
  */
-function groupIcon(group: PersonView[]): L.DivIcon {
+function groupIcon(group: MapPin[]): L.DivIcon {
 	const shown = group.slice(0, GROUP_FACES);
 	const extra = group.length - shown.length;
 	const faces = shown

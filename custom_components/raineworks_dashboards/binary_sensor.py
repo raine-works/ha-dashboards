@@ -24,6 +24,8 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.restore_state import RestoreEntity
 
+from .modules import CAR_PLATFORMS
+
 # A house's own list from before (a UI input_text holding a JSON list of lock ids)
 FORMER_FAULTS = "input_text.lock_faults"
 
@@ -126,12 +128,17 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """A fault sensor for every lock (a new lock gets one on the next reload)."""
+    """A fault sensor for every lock but a car's (a new one gets it on a reload)."""
     entities = er.async_get(hass)
     devices = dr.async_get(hass)
     faults = []
     for lock in entities.entities.values():
-        if lock.domain != "lock" or lock.disabled or lock.platform == "group":
+        if (
+            lock.domain != "lock"
+            or lock.disabled
+            or lock.platform == "group"
+            or lock.platform in CAR_PLATFORMS
+        ):
             continue
         state = hass.states.get(lock.entity_id)
         name = (

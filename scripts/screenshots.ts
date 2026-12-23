@@ -97,6 +97,7 @@ const SHOTS: Shot[] = [
 	{ name: 'energy', query: '?full', size: DIALOG, press: more('Energy') },
 	{ name: 'daily', query: '?full', size: DIALOG, press: more('Daily') },
 	{ name: 'vacuum', query: '?full', size: DIALOG, press: more('Vacuum') },
+	{ name: 'cars', query: '?full', size: DIALOG, press: [...more('Cars'), 'Hatchback'], settle: 4000 },
 	{ name: 'pets', query: '?full', size: DIALOG, press: ['Show pet care'] },
 	{ name: 'laundry', query: '?full', size: DIALOG, press: ['Laundry'], page: true },
 	{ name: 'guest-wifi', query: '?full&card=panel', size: PANEL, press: more('Guest Wi-Fi') },

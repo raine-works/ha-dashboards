@@ -148,11 +148,13 @@ describe('the dashboards bundle', () => {
 		// ~1.282MB with them; to 1.30MB for the robot vacuums' header chip, their discovery and problem
 		// toasts, ~1.298MB with them (their dialog, ~7KB, loads the first time it opens); down to ~1.24MB once the
 		// Daily dialog (the brief, the affirmation, the Study tab, their group-aware playback; ~35KB) loaded the
-		// first time it opens)
+		// first time it opens; ~1.296MB again by the daily brief on a speaker's controls); to 1.32MB for the
+		// cars: finding and reading them (~8KB), their chip, card and map pins, ~1.312MB with them (their
+		// dialog, ~20KB, loads the first time it opens)
 		const sizes = [bundlePath, ...(await staticChunks()).map((c) => join(dirname(bundlePath), c))].map(
 			(path) => Bun.file(path).size,
 		);
-		expect(sizes.reduce((a, b) => a + b, 0)).toBeLessThan(1_300_000);
+		expect(sizes.reduce((a, b) => a + b, 0)).toBeLessThan(1_320_000);
 	});
 
 	it('names a bundle by its content', () => {

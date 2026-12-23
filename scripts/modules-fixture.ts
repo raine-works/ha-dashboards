@@ -175,6 +175,47 @@ const HOUSES: { name: string; hass: House; house?: unknown }[] = [
 		},
 	},
 	{
+		// A car's lock isn't a door of the house, its climate no thermostat
+		name: 'only a car',
+		hass: {
+			states: states(
+				state('lock.car', {}, 'locked'),
+				state('climate.car', {}, 'off'),
+				state('cover.car_trunk', {}, 'open'),
+			),
+			entities: entries(
+				entry('lock.car', { platform: 'kia_uvo', translation_key: 'door_lock', device_id: 'car' }),
+				entry('climate.car', { platform: 'kia_uvo', translation_key: 'climate_control', device_id: 'car' }),
+				entry('cover.car_trunk', { platform: 'teslemetry', translation_key: 'vehicle_state_rt', device_id: 'car' }),
+			),
+			devices: { car: { id: 'car', name: 'Hatchback' } },
+		},
+		house: { car_controls: 'home' },
+	},
+	{
+		// The same integrations' wall charger, a car hidden, and one of another integration
+		name: 'car integrations without a car',
+		hass: {
+			states: states(
+				state('sensor.charger', {}, 'idle'),
+				state('lock.hidden_car', {}, 'locked'),
+				state('lock.other', {}, 'locked'),
+			),
+			entities: entries(
+				entry('sensor.charger', { platform: 'tessie', translation_key: 'wall_connector_state', device_id: 'charger' }),
+				entry('lock.hidden_car', {
+					platform: 'tessie',
+					translation_key: 'vehicle_state_locked',
+					device_id: 'x',
+					hidden: true,
+				}),
+				entry('lock.other', { platform: 'other', translation_key: 'door_lock', device_id: 'y' }),
+			),
+			devices: {},
+		},
+		house: { car_controls: 'nowhere' },
+	},
+	{
 		name: 'weather effects asked for',
 		hass: { states: states(state('weather.home', {}, 'snowy')) },
 		house: { weather_effects: true },
@@ -207,6 +248,7 @@ const SETTINGS: unknown[] = [
 		announce_speaker: ' media_player.kitchen ',
 		weather: 'weather.home',
 		weather_effects: false,
+		car_controls: 'same_zone',
 		alarm_panel: 'alarm_control_panel.alarmo',
 		thermostats: [{ entity: 'climate.main', name: 'Main Floor' }, 'climate.upstairs', { entity: 'light.nope' }, 42],
 		laundry: {
@@ -251,6 +293,7 @@ const SETTINGS: unknown[] = [
 		announce_speaker: 'light.kitchen',
 		weather: 'weather.home\n',
 		weather_effects: 'on',
+		car_controls: 'nowhere',
 		guest_wifi_qr: 'Image.Guest',
 		alarm_panel: '',
 		thermostats: 'climate.main',

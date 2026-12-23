@@ -12,7 +12,7 @@ The pictures are the demo house (`bun run demo`, at `?full`): its rooms, people,
 | [Cameras](#cameras) | [TVs](#tvs) | [To-do lists](#to-do-lists) | [Energy](#energy) |
 | [Climate](#climate) | [Messages](#messages) | [Daily](#daily) | [Robot vacuums](cards.md#robot-vacuums) |
 | [Bedtime](cards.md#bedtime) | [Assist](#assist) | [People](#people) | [Guest Wi-Fi](#guest-wi-fi) |
-| [Timers](cards.md#timers) | | [Notifications and alerts](#notifications-and-alerts) | [Holidays](#holidays) |
+| [Timers](cards.md#timers) | [Cars](cards.md#cars) | [Notifications and alerts](#notifications-and-alerts) | [Holidays](#holidays) |
 
 ## Lighting
 
@@ -210,7 +210,7 @@ conversation agent that can search).
 
 ![Where everyone is](images/people.webp)
 
-Who's home is in the header. Tap for where everyone is, how far away, their phone's battery, and a map.
+Who's home is in the header. Tap for where everyone is, how far away, their phone's battery, and a map, with your [cars](cards.md#cars) on it.
 
 **Needs:** `person.*` entities with a device tracker, such as the Companion app's.
 

@@ -9,6 +9,7 @@
 
 import { qrPath } from '@app/ui/lib/qr';
 import type { HassArea, HassDeviceRegistryEntry, HassEntity, HassEntityRegistryEntry } from '@app/ui/types';
+import { CAR_DEVICES, carEntities } from './cars';
 
 type Data = Record<string, unknown>;
 
@@ -318,7 +319,7 @@ const appliance = (id: string, machine: string, job: string, minutes: number) =>
 ];
 
 /** Where an entity sits and what it's from: its area, its integration, its labels and its device. */
-type Place = { area?: string; platform?: string; labels?: string[]; device?: string };
+type Place = { area?: string; platform?: string; labels?: string[]; device?: string; key?: string };
 
 /** Every entity the full house adds, with its place in the registries. */
 const added = (): Array<[HassEntity, Place?]> => [
@@ -467,6 +468,9 @@ const added = (): Array<[HassEntity, Place?]> => [
 	],
 	[entity('button.cat_feeder_give_snack', at(-26), { friendly_name: 'Cat Feeder Give snack' })],
 
+	// Two cars: an electric one charging at home, a petrol van out
+	...carEntities(entity),
+
 	// The washer running, the dryer done with
 	...appliance('washer', 'run', 'rinse', 24).map((s): [HassEntity] => [s]),
 	...appliance('dryer', 'stop', 'none', 0).map((s): [HassEntity] => [s]),
@@ -550,16 +554,19 @@ export const FULL_AREAS: Record<string, HassArea> = {
 };
 
 /** The full house's devices: those whose name shows, or that hold several entities together. */
-export const FULL_DEVICES: Record<string, HassDeviceRegistryEntry> = Object.fromEntries(
-	(
-		[
-			['living_room_tv', 'Living Room TV', 'living_room'],
-			['printer', 'Receipt printer', 'kitchen'],
-			['diffuser', 'Main Floor Scent', 'living_room'],
-			['guest_wifi', 'Rivera Guests', null],
-		] as const
-	).map(([id, name, area_id]) => [id, { id, name, name_by_user: null, area_id } as HassDeviceRegistryEntry]),
-);
+export const FULL_DEVICES: Record<string, HassDeviceRegistryEntry> = {
+	...CAR_DEVICES,
+	...Object.fromEntries(
+		(
+			[
+				['living_room_tv', 'Living Room TV', 'living_room'],
+				['printer', 'Receipt printer', 'kitchen'],
+				['diffuser', 'Main Floor Scent', 'living_room'],
+				['guest_wifi', 'Rivera Guests', null],
+			] as const
+		).map(([id, name, area_id]) => [id, { id, name, name_by_user: null, area_id } as HassDeviceRegistryEntry]),
+	),
+};
 
 /** The full house's states and entity registry entries, to add to the demo's. */
 export function fullHouse(): {
@@ -579,6 +586,7 @@ export function fullHouse(): {
 					labels: place.labels ?? [],
 					hidden: false,
 					platform: place.platform ?? 'demo',
+					...(place.key && { translation_key: place.key }),
 				},
 			]),
 		),

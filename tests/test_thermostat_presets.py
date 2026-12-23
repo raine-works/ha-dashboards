@@ -255,6 +255,17 @@ async def test_which_thermostats(hass: HomeAssistant, sent, setup) -> None:
     assert [call["entity_id"] for call in sent] == [UP, DOWN]
 
 
+async def test_a_cars_climate_is_never_set(hass: HomeAssistant, sent, setup) -> None:
+    """Setting a car's climate can start its engine: a house preset leaves it alone."""
+    er.async_get(hass).async_get_or_create(
+        "climate", "kia_uvo", "car", suggested_object_id="car"
+    )
+    thermostat(hass, "climate.car", "auto", 70)
+    await setup(ON)
+    await pick(hass, "Away")
+    assert {call["entity_id"] for call in sent} == {DOWN, UP}
+
+
 async def test_takes_over_the_helper_from_before(hass: HomeAssistant, setup) -> None:
     hass.states.async_set("input_select.thermostat_preset", "sleep")
     await setup(ON)

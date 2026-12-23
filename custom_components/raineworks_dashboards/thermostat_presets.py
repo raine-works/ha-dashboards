@@ -39,7 +39,7 @@ from .const import (
     CONF_THERMOSTAT_PRESETS,
     SUBENTRY_THERMOSTAT_PRESET,
 )
-from .modules import parse_house_config
+from .modules import CAR_PLATFORMS, parse_house_config
 
 OVERRIDE = "override"
 """The select's option while the thermostats match no preset (set by hand)."""
@@ -149,7 +149,7 @@ def add_default_presets(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 def preset_thermostats(hass: HomeAssistant, entry: ConfigEntry) -> list[str]:
     """The thermostats the presets set: the option's, else the dashboards' (the
-    house settings), else every one that isn't hidden or disabled."""
+    house settings), else every one that isn't hidden, disabled or a car's."""
     if chosen := entry.options.get(CONF_PRESET_THERMOSTATS):
         return list(chosen)
     house = parse_house_config(entry.options.get(CONF_HOUSE) or {})
@@ -162,7 +162,9 @@ def preset_thermostats(hass: HomeAssistant, entry: ConfigEntry) -> list[str]:
     found = {
         entity_id
         for entity_id, e in known.items()
-        if e.hidden_by is None and e.disabled_by is None
+        if e.hidden_by is None
+        and e.disabled_by is None
+        and e.platform not in CAR_PLATFORMS
     }
     found |= {i for i in hass.states.async_entity_ids("climate") if i not in known}
     return sorted(found)

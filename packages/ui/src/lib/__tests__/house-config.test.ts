@@ -10,11 +10,18 @@ import {
 import { findAlarmPanel } from '../security';
 
 describe('parseHouseConfig', () => {
+	it('takes where a car can be controlled, and anything else as anywhere', () => {
+		expect(parseHouseConfig({ car_controls: 'home' }).carControls).toBe('home');
+		expect(parseHouseConfig({ car_controls: 'same_zone' }).carControls).toBe('same_zone');
+		expect(parseHouseConfig({ car_controls: 'nowhere' }).carControls).toBe('anywhere');
+	});
+
 	it('gives a house with no settings discovery and no optional features', () => {
 		expect(parseHouseConfig(undefined)).toEqual({
 			announceSpeaker: undefined,
 			weather: undefined,
 			weatherEffects: false,
+			carControls: 'anywhere',
 			alarmPanel: undefined,
 			thermostats: undefined,
 			laundry: { washer: undefined, dryer: undefined },

@@ -34,6 +34,23 @@ PRINTER_PLATFORM = "escpos_printer"
 WINDOW_COVER_CLASSES = ("curtain", "blind", "shade", "shutter")
 # What can be plugged into a live input (LIVE_INPUT_KINDS in lib/house-config.ts)
 LIVE_INPUT_KINDS = ("turntable", "cd", "cassette", "radio", "computer", "other")
+# The car integrations (CAR_PLATFORMS in lib/car-platforms.ts): their locks aren't the
+# house's doors, nor their climates its thermostats
+CAR_PLATFORMS = ("kia_uvo", "tesla_fleet", "teslemetry", "tessie")
+# What makes a device of theirs a car, by domain (CAR_MARKERS and ROLES in lib/cars.ts)
+CAR_MARKERS = {
+    "lock": ("door_lock", "vehicle_state_locked"),
+    "device_tracker": ("location",),
+    "sensor": (
+        "odometer",
+        "vehicle_state_odometer",
+        "ev_battery_percentage",
+        "charge_state_battery_level",
+        "charge_state_usable_battery_level",
+    ),
+}
+# Where a car's controls work (CAR_CONTROLS in lib/car-platforms.ts)
+CAR_CONTROLS = ("anywhere", "home", "same_zone")
 BEDTIME_STEP_KINDS = (
     "rooms",
     "lights",
@@ -187,6 +204,7 @@ def parse_house_config(raw: Any) -> dict[str, Any]:
         # bool only: YAML's 'no' is already False, a quoted "no" isn't a setting
         if isinstance(value, bool)
     }
+    car_controls = config.get("car_controls")
     return _without_none(
         {
             "announceSpeaker": _entity_of(
@@ -194,6 +212,7 @@ def parse_house_config(raw: Any) -> dict[str, Any]:
             ),
             "weather": _entity_of(config.get("weather"), "weather"),
             "weatherEffects": config.get("weather_effects") is True,
+            "carControls": car_controls if car_controls in CAR_CONTROLS else "anywhere",
             "alarmPanel": _entity_of(config.get("alarm_panel"), "alarm_control_panel"),
             "thermostats": thermostats or None,
             "laundry": _without_none(
@@ -249,6 +268,7 @@ def check_house_settings(raw: Any) -> dict[str, list[str]]:
         "weather": "weather" in house,
         # Off is a setting too: a card's turns the integration's off
         "weather_effects": isinstance(raw.get("weather_effects"), bool),
+        "car_controls": raw.get("car_controls") == house["carControls"],
         "alarm_panel": "alarmPanel" in house,
         "thermostats": len(house.get("thermostats", []))
         == count(raw.get("thermostats"))
@@ -295,6 +315,31 @@ def _registry(hass: Snapshot) -> Mapping[str, Mapping[str, Any]]:
 
 def _has_domain(hass: Snapshot, domain: str) -> bool:
     return any(entity_id.startswith(f"{domain}.") for entity_id in _states(hass))
+
+
+def _is_car(hass: Snapshot, entity_id: str) -> bool:
+    return _registry(hass).get(entity_id, {}).get("platform") in CAR_PLATFORMS
+
+
+def _has_of_house(hass: Snapshot, domain: str) -> bool:
+    """Whether a domain has an entity that isn't a car's."""
+    return any(
+        entity_id.startswith(f"{domain}.") and not _is_car(hass, entity_id)
+        for entity_id in _states(hass)
+    )
+
+
+def _has_car(hass: Snapshot) -> bool:
+    """A device of a car integration with something only a car has: the Tesla ones
+    also make home batteries and wall chargers."""
+    return any(
+        entry.get("device_id")
+        and not entry.get("hidden")
+        and _is_car(hass, entity_id)
+        and entry.get("translation_key")
+        in CAR_MARKERS.get(entity_id.split(".", 1)[0], ())
+        for entity_id, entry in _registry(hass).items()
+    )
 
 
 def _has_service(hass: Snapshot, domain: str, service: str | None = None) -> bool:
@@ -543,13 +588,13 @@ _DETECT: dict[str, Detect] = {
         HOUSEHOLD_LIGHT_LABEL in _labels(e) for e in _registry(h).values()
     ),
     "bedtime": lambda h, _, __: bool(_bedtime_toggles(h)),
-    "security": lambda h, _, __: _has_domain(h, "lock") or _has_domain(h, "cover"),
+    "security": lambda h, _, __: _has_of_house(h, "lock") or _has_of_house(h, "cover"),
     "alarm": lambda h, house, _: (
         bool(_alarm_panel(h, house.get("alarmPanel"))) and _has_service(h, "alarmo")
     ),
     "cameras": lambda h, _, __: _has_domain(h, "camera"),
     "climate": lambda h, house, _: (
-        bool(house.get("thermostats")) or _has_domain(h, "climate")
+        bool(house.get("thermostats")) or _has_of_house(h, "climate")
     ),
     "thermostat_presets": lambda h, _, __: _thermostat_preset(h) is not None,
     "timers": lambda h, _, __: bool(_timer_lists(h)),
@@ -564,6 +609,7 @@ _DETECT: dict[str, Detect] = {
     "todo": lambda h, _, __: _has_domain(h, "todo"),
     "people": lambda h, _, members: bool(_people(h, members)),
     "pets": lambda h, _, __: bool(_pets(h)),
+    "cars": lambda h, _, __: _has_car(h),
     "vacuums": lambda h, _, __: bool(_vacuums(h)),
     "music": lambda h, _, __: _music(h),
     "tvs": lambda h, _, __: bool(_tvs(h)),

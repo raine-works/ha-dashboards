@@ -6,7 +6,15 @@
  */
 
 import type { PanelElementOptions } from '@app/ui/panel';
-import { CamerasSectionCard, ClimateCard, HeaderCard, LightingCard, MusicCard, SecurityCard } from './SectionCards';
+import {
+	CamerasSectionCard,
+	CarsSectionCard,
+	ClimateCard,
+	HeaderCard,
+	LightingCard,
+	MusicCard,
+	SecurityCard,
+} from './SectionCards';
 
 /** A section card's definition (its styles key added by the bundle). */
 export type SectionCardDefinition = Omit<PanelElementOptions, 'stylesKey'> &
@@ -62,6 +70,14 @@ export const SECTION_CARDS: SectionCardDefinition[] = [
 		card: {
 			name: 'Raineworks Cameras',
 			description: "Every camera's snapshot, each opening its live view and clips",
+		},
+	},
+	{
+		tag: 'raineworks-cars',
+		component: CarsSectionCard,
+		card: {
+			name: 'Raineworks Cars',
+			description: "Each car's charge or fuel, range and locks, with its controls and where it is a tap away",
 		},
 	},
 ];

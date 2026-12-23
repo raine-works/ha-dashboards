@@ -13,9 +13,9 @@ For desktops, laptops and phones (the Companion app included).
 
 - **Wide screens** (1024px and up): the header over Lighting, Security and Climate side by side,
   each column scrolling on its own. The header has three parts: the status (time, date, weather, and
-  chips for open doors, notices, laundry and robot vacuums only while there are some), who's home (people and pets),
+  chips for open doors, notices, laundry, robot vacuums and cars only while there are some), who's home (people and pets),
   and three quick actions, Assist, Cameras and Music (after a panel's Timers), with To-do, Daily,
-  Messages, TVs, Vacuum and Energy in More, which shows the to-do count.
+  Messages, TVs, Vacuum, Cars and Energy in More, which shows the to-do count.
 - **Lighting is rooms first**: a tile per room, by floor (what's on, its scene), in equal columns.
   A tap on a room opens it: its lights' switch at the top, then its scenes, colors, bedtime and a row
   per light; a light that's off shows only its name until it's on.
@@ -77,6 +77,7 @@ parts, each part is also a card, for Home Assistant's **sections** view (or any 
 | `custom:raineworks-climate` | Thermostats, scent diffusers, curtains and blinds, and fans | |
 | `custom:raineworks-music` | Music Assistant: now playing, browse and search, the queue and speaker groups | |
 | `custom:raineworks-cameras` | Every camera's snapshot, each opening its live view and clips | |
+| `custom:raineworks-cars` | A row per car: its charge or fuel, range and place, each opening its controls and map ([Cars](#cars)) | |
 
 Every one also takes `color_scheme`, `theme`, `motion` and `house`, as the whole dashboards do.
 
@@ -132,6 +133,7 @@ house:
   weather: weather.home                       # else the first weather entity
   alarm_panel: alarm_control_panel.alarmo     # else Alarmo's, else the first
   weather_effects: true                       # the weather outside over the dashboards, faintly (off by default)
+  car_controls: home                          # where a car can be controlled: anywhere (the default), home or same_zone
   thermostats:                                # else every visible thermostat
     - entity: climate.main_floor
       name: Main Floor
@@ -361,3 +363,48 @@ vacuum: the Pets dialog has it).
   button (`button` with the identify class), which Locate presses when there is one: Home
   Assistant's Matter vacuums send `vacuum.locate` as an Identify of 0 seconds, which Matter takes as
   "stop identifying", so a Matic did nothing; the button asks for 15.
+
+## Cars
+
+![A car's dialog: its charge, controls and place](images/cars.webp)
+
+Every car in Home Assistant shows on every card, whichever of these integrations it comes from; several at once are fine:
+
+| Car | Integration |
+| :--- | :--- |
+| Kia, Hyundai, Genesis | [Kia Uvo / Hyundai Bluelink](https://github.com/Hyundai-Kia-Connect/kia_uvo) (`kia_uvo`), from HACS |
+| Tesla | Home Assistant's own Tesla Fleet, Teslemetry or Tessie |
+
+- **The header** has a chip while a car needs a look: amber when it's parked with a door, trunk or hood open, else green
+  while one charges. Otherwise they're in More (**Cars**), and on a phone's header as a chip that stays.
+- **Its dialog**: its battery or fuel and range, what it's doing, its warnings (tires, fluids, low fuel), its controls,
+  and where it is on a map with when it was last heard from. With several cars, a chip each switches between them.
+- **On the map**: the [People](features.md#people) map has the cars on it too.
+- **Its controls** are the ones it has. A Tesla has the most: locks, climate, charging and its limit, the charge port,
+  trunk, frunk, windows, Sentry Mode, flash and honk. Kia Connect has locks, climate, windows on some cars, and flash and
+  honk once you enable their buttons in Home Assistant. What can't be undone from the sofa (unlocking, opening, honking)
+  takes a second tap. A button stays busy until the car reports what it was asked, or 10 seconds.
+- **Climate** starts at the temperature you set. In a car with an engine that starts the engine, so it takes a second
+  tap: never do it in a closed garage.
+- **Update** asks the car itself for its latest (Kia's Force refresh, Tesla's Wake). Each one uses a little of the car's
+  12V battery, and the makers limit how many a day.
+- A car's lock, doors and climate stay out of the house's: not in Security, the open doors, the thermostats or their
+  presets.
+- Outside every zone, its street is looked up on OpenStreetMap, as a person's is, while its dialog is open.
+
+### Where a car can be controlled
+
+Settings → Devices & services → Raineworks Dashboards → Configure → **House** → **Car controls** (`car_controls`):
+
+| Option | `car_controls` | Its controls work |
+| :--- | :--- | :--- |
+| Anywhere (the default) | `anywhere` | Always |
+| Only while the car is home | `home` | While the car is in the Home zone, wherever you are |
+| Only while the car and the dashboard are in the same zone | `same_zone` | While you and the car are in the same Home Assistant zone: home, or any other you've made (work, say) |
+
+- A wall panel is always at home; anyone else is where Home Assistant has their person. An account that's nobody's (a
+  shared tablet's) counts as at home.
+- While they're off the dialog says why, and still shows everything. When Home Assistant doesn't know where the car (or
+  you) is, they're off. **Update** always works, since where the car is may be old news.
+- It's a guard against controlling the wrong car at the wrong time, not a lock: Home Assistant itself, Assist and
+  automations still control the car for whoever may use its entities.

@@ -6,6 +6,7 @@
  * `onChange` (the page sets it on every card).
  */
 
+import { isCarEntity } from '@app/ui/lib/car-platforms';
 import type { HassEntity, HomeAssistant } from '@app/ui/types';
 import { FULL_AREAS, FULL_DEVICES, FULL_SERVICES, fullAction, fullAnswer, fullEvent, fullHouse } from './full-house';
 import {
@@ -30,7 +31,9 @@ const SERVICES: Record<string, string[]> = {
 	switch: ['turn_on', 'turn_off', 'toggle'],
 	lock: ['lock', 'unlock'],
 	cover: ['open_cover', 'close_cover', 'stop_cover', 'set_cover_position'],
-	climate: ['set_temperature', 'set_hvac_mode'],
+	climate: ['set_temperature', 'set_hvac_mode', 'turn_on', 'turn_off'],
+	number: ['set_value'],
+	button: ['press'],
 	select: ['select_option'],
 	fan: ['turn_on', 'turn_off', 'set_percentage', 'oscillate'],
 	todo: ['add_item', 'update_item', 'remove_item'],
@@ -131,6 +134,19 @@ export function createDemoHass(
 				attributes: { current_position: position },
 			}));
 		}
+		// The cars' climates start and stop, a house-wide preset never reaching them
+		if (domain === 'climate' && ids(data).some((id) => isCarEntity(hass.entities, id)))
+			return each(
+				data,
+				(s): Partial<HassEntity> =>
+					service === 'turn_off'
+						? { state: 'off' }
+						: {
+								state: String(data.hvac_mode ?? 'heat_cool'),
+								attributes: { ...s.attributes, temperature: Number(data.temperature) },
+							},
+			);
+		if (domain === 'number') return each(data, () => ({ state: String(data.value) }));
 		if (domain === 'climate') {
 			each(data, (s) =>
 				service === 'set_hvac_mode'
@@ -146,7 +162,9 @@ export function createDemoHass(
 		if (domain === 'timer_list') return timers.act(service, data);
 		if (domain === 'select') {
 			each(data, () => ({ state: String(data.option) }));
-			const zones = Object.keys(hass.states).filter((id) => id.startsWith('climate.'));
+			const zones = Object.keys(hass.states).filter(
+				(id) => id.startsWith('climate.') && !isCarEntity(hass.entities, id),
+			);
 			return each({ entity_id: zones }, (s) => ({ attributes: presetSetpoints(s.state) }));
 		}
 		if (domain === 'fan') {
