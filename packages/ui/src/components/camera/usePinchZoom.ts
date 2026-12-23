@@ -8,6 +8,9 @@ import type React from 'preact/compat';
 import { useState } from 'preact/compat';
 import { INITIAL_PINCH, type PinchAction, pinchReducer } from '../../lib/zoom';
 
+/** How a zoom that eases does, for the picture and what's on it alike. */
+export const ZOOM_EASE = '200ms ease-out';
+
 /**
  * Pinch to zoom (up to 5×, around the fingers), drag to pan while zoomed, double-tap to zoom in at
  * the tap or back out, and the wheel (a trackpad pinch, on desktop): `pinchReducer` over the view's
@@ -54,6 +57,8 @@ export function usePinchZoom(enabled: boolean) {
 	const { zoom, smooth } = state;
 	return {
 		zoom,
+		/** The last change eases (a double tap, a reset), rather than following the fingers. */
+		smooth,
 		reset: () => dispatch({ type: 'reset' }),
 		handlers,
 		/** On the view: unzoomed, a vertical swipe still scrolls the page; zoomed, every gesture is ours. */
@@ -61,7 +66,7 @@ export function usePinchZoom(enabled: boolean) {
 		/** On the zooming layer. */
 		style: {
 			transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`,
-			transition: smooth ? 'transform 200ms ease-out' : undefined,
+			transition: smooth ? `transform ${ZOOM_EASE}` : undefined,
 			willChange: zoom.scale > 1 ? 'transform' : undefined,
 		} as React.CSSProperties,
 	};

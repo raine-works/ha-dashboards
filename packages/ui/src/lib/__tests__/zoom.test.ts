@@ -11,6 +11,8 @@ import {
 	toggleZoom,
 	zoomAt,
 	zoomBetween,
+	zoomedBox,
+	zoomedSpot,
 } from '../zoom';
 
 const view = { width: 400, height: 300 };
@@ -121,5 +123,35 @@ describe('pinchReducer', () => {
 		const zoomed = run({ type: 'wheel', point: { x: 0, y: 0 }, view, deltaY: -100, pinch: true });
 		expect(zoomed.zoom.scale).toBeCloseTo(Math.E);
 		expect(pinchReducer(zoomed, { type: 'reset' }).zoom).toEqual(NO_ZOOM);
+	});
+});
+
+describe('what goes on a zoomed picture', () => {
+	const box = { left: 100, top: 50, width: 400, height: 200 };
+	/** A `calc(a% + bpx)` of a length, in px. */
+	const px = (value: string, length: number) => {
+		const [, percent, offset] = value.match(/^calc\((.+)% \+ (.+)px\)$/) ?? [];
+		return (Number(percent) / 100) * length + Number(offset);
+	};
+
+	it('is at its own spot when not zoomed', () => {
+		const { left, top } = zoomedSpot({ x: 0.25, y: 0.75 }, NO_ZOOM);
+		expect([px(left, 400), px(top, 200)]).toEqual([100, 150]);
+		expect(zoomedBox(box, NO_ZOOM)).toEqual(box);
+	});
+
+	it('stays on the same thing in the picture, zoomed and panned', () => {
+		const zoom = { scale: 2.5, x: 60, y: -30 };
+		const shown = zoomedBox(box, zoom);
+		expect(shown).toEqual({ left: -140, top: -130, width: 1000, height: 500 });
+		for (const spot of [
+			{ x: 0.5, y: 0.5 },
+			{ x: 0.1, y: 0.9 },
+		]) {
+			const { left, top } = zoomedSpot(spot, zoom);
+			// Its place in the box as laid out is its place in the picture as shown
+			expect(box.left + px(left, box.width)).toBeCloseTo(shown.left + spot.x * shown.width);
+			expect(box.top + px(top, box.height)).toBeCloseTo(shown.top + spot.y * shown.height);
+		}
 	});
 });

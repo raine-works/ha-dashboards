@@ -3,7 +3,7 @@
 	"version": "1.0.0",
 	"private": true,
 	"type": "module",
-	"description": "The dashboards: every card (home, kitchen, basement, hallway, each in src/<name>), built as one bundle to dist/dashboards.js and uploaded to Home Assistant's integration",
+	"description": "The dashboards: every card (src/home, src/wall-panel and the section cards in src/sections), built as one bundle to dist/dashboards.js and uploaded to Home Assistant's integration",
 	"scripts": {
 		"build": "bun scripts/build.ts",
 		"build:local": "bun scripts/build.ts --no-sync",
