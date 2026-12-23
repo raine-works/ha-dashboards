@@ -37,6 +37,14 @@ describe('component sources', () => {
 	});
 });
 
+describe('breakpoint variants', () => {
+	it('define the max- ones widest first, so a phone rule wins over a tablet one', () => {
+		const css = readFileSync(resolve(import.meta.dir, '../../styles/theme.css'), 'utf8');
+		const order = [...css.matchAll(/@custom-variant (max-\w+)/g)].map((match) => match[1]);
+		expect(order).toEqual(['max-xl', 'max-lg', 'max-md', 'max-sm']);
+	});
+});
+
 describe('icon tile tones', () => {
 	it('use theme tokens only', () => {
 		for (const [tone, classes] of Object.entries(ICON_TONES)) expect(classes, tone).not.toMatch(RAW_PALETTE);

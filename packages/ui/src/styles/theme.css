@@ -46,18 +46,6 @@
 		}
 	}
 }
-@custom-variant max-sm {
-	&:where([data-card] *) {
-		@container card (width < 40rem) {
-			@slot;
-		}
-	}
-	&:not(:where([data-card] *)) {
-		@media (width < 40rem) {
-			@slot;
-		}
-	}
-}
 @custom-variant md {
 	&:where([data-card] *) {
 		@container card (width >= 48rem) {
@@ -66,18 +54,6 @@
 	}
 	&:not(:where([data-card] *)) {
 		@media (width >= 48rem) {
-			@slot;
-		}
-	}
-}
-@custom-variant max-md {
-	&:where([data-card] *) {
-		@container card (width < 48rem) {
-			@slot;
-		}
-	}
-	&:not(:where([data-card] *)) {
-		@media (width < 48rem) {
 			@slot;
 		}
 	}
@@ -94,18 +70,6 @@
 		}
 	}
 }
-@custom-variant max-lg {
-	&:where([data-card] *) {
-		@container card (width < 64rem) {
-			@slot;
-		}
-	}
-	&:not(:where([data-card] *)) {
-		@media (width < 64rem) {
-			@slot;
-		}
-	}
-}
 @custom-variant xl {
 	&:where([data-card] *) {
 		@container card (width >= 80rem) {
@@ -118,6 +82,8 @@
 		}
 	}
 }
+/* The widest first: rules come out in the order their variants are defined, so on a phone, where all of
+   these match, `max-sm:` must come last to win over `max-md:` (as in Tailwind's own order) */
 @custom-variant max-xl {
 	&:where([data-card] *) {
 		@container card (width < 80rem) {
@@ -126,6 +92,42 @@
 	}
 	&:not(:where([data-card] *)) {
 		@media (width < 80rem) {
+			@slot;
+		}
+	}
+}
+@custom-variant max-lg {
+	&:where([data-card] *) {
+		@container card (width < 64rem) {
+			@slot;
+		}
+	}
+	&:not(:where([data-card] *)) {
+		@media (width < 64rem) {
+			@slot;
+		}
+	}
+}
+@custom-variant max-md {
+	&:where([data-card] *) {
+		@container card (width < 48rem) {
+			@slot;
+		}
+	}
+	&:not(:where([data-card] *)) {
+		@media (width < 48rem) {
+			@slot;
+		}
+	}
+}
+@custom-variant max-sm {
+	&:where([data-card] *) {
+		@container card (width < 40rem) {
+			@slot;
+		}
+	}
+	&:not(:where([data-card] *)) {
+		@media (width < 40rem) {
 			@slot;
 		}
 	}

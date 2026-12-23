@@ -107,7 +107,8 @@ const VacuumControls: React.FC<{ state: VacuumState; rooms: { id: string; name: 
 
 			{/* One slot for Start and Pause, so the row never shifts as it starts and stops */}
 			{/* Locate (a beep) is an icon at the row's end, so the three that move it share the width */}
-			<div className="flex gap-2 *:flex-1 *:data-[size=icon-xl]:flex-none">
+			{/* A phone hasn't room for all four at full padding: tighter there, and Locate wraps on the narrowest */}
+			<div className="flex flex-wrap gap-2 *:flex-1 *:data-[size=icon-xl]:flex-none max-sm:*:data-[size=xl]:px-3">
 				{(supports(VACUUM_FEATURE.START) || supports(VACUUM_FEATURE.PAUSE)) &&
 					(moving && supports(VACUUM_FEATURE.PAUSE) ? (
 						<Button

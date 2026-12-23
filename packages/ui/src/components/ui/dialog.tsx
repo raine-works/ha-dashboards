@@ -536,6 +536,12 @@ const DETAIL = 'sm:max-w-120 sm:rounded-dialog sm:p-pad';
 const WORKSPACE =
 	'flex h-[calc(var(--panel-height)*0.9)] touch:max-lg:h-[calc(var(--panel-height)-1rem)] w-[95vw] max-w-400 flex-col sm:max-w-400 short:h-[calc(var(--panel-height)-1rem)] short:gap-2 short:p-4 max-md:h-[calc(var(--panel-height)-1rem)] max-md:max-w-[calc(100%-1rem)] max-md:gap-3 max-md:p-4';
 
+// The close button reaches 52px down (60px on the wall panels), so where a dialog's padding is tight a header of
+// one line (no description on a phone) is as tall as the button leaves: what's under it starts clear of the button.
+// Not the sheets, whose taller top padding does it
+const HEADER_CLEAR =
+	'touch:*:data-[slot=dialog-header]:min-h-9 max-md:*:data-[slot=dialog-header]:min-h-9 short:*:data-[slot=dialog-header]:min-h-9 touch:max-md:*:data-[slot=dialog-header]:min-h-11 touch:short:*:data-[slot=dialog-header]:min-h-11';
+
 // Panel extension: a filled 40px target (48px on the wall panels) instead of shadcn's faint 16px icon
 const CLOSE_BUTTON =
 	"flex size-10 touch:size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none [&_svg:not([class*='size-'])]:size-5 [&_svg]:pointer-events-none [&_svg]:shrink-0";
@@ -598,6 +604,7 @@ const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps>(
 					// Panel extension: one column the dialog's own width (minmax(0, 1fr)): the implicit `auto` column grew to
 					// its widest child's content, so a ChipRow's chips widened the dialog past its edge instead of scrolling
 					'grid-cols-1',
+					showCloseButton && !sheetShaped && HEADER_CLEAR,
 					size === 'workspace' && WORKSPACE,
 					size === 'compact' && COMPACT,
 					size === 'fullscreen' && FULLSCREEN,
@@ -644,8 +651,12 @@ const DialogHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLD
 		<div
 			ref={ref}
 			data-slot="dialog-header"
-			// pr-10 / px-10: clear of the close button (centered titles stay centered on phones)
-			className={cn('flex flex-col gap-2 text-center max-sm:px-10 sm:pr-10 touch:sm:pr-12 sm:text-left', className)}
+			// pr-10 / px-10: clear of the close button (centered titles stay centered on phones); justify-center: in line
+			// with it where the header is taller than its one line
+			className={cn(
+				'flex flex-col justify-center gap-2 text-center max-sm:px-10 sm:pr-10 touch:sm:pr-12 sm:text-left',
+				className,
+			)}
 			{...props}
 		/>
 	),
