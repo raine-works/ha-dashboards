@@ -164,7 +164,7 @@ only over HTTPS.
 ![The weather, with charts and the ten-day forecast](images/weather.webp)
 
 Now in the header; tap it for the next 24 hours, rain, wind, the details and the daily forecast. The weather outside
-can also be drawn over the dashboards: see [Weather effects](cards.md#weather-effects).
+can also be drawn over the dashboards, thunderstorms included: see [Weather effects](cards.md#weather-effects).
 
 **Needs:** a `weather.*` entity with forecasts.
 
@@ -262,6 +262,20 @@ comes disabled; enable it first).
 A small character sits beside the date in the days before a holiday, and on it: tap it for a countdown, then a few
 jokes. On a holiday's own day in the calendar it's there too, and a cupcake marks a birthday. On the wall panels the
 holiday also has sounds, for the doors, the doorbell and the alarm; the button beside the character mutes them for an hour.
+
+![Christmas's gingerbread man, just tapped](images/holiday-tap.webp)
+
+In a holiday's days, more of the house joins in:
+
+- **Confetti**: each tap on the character makes it hop and throws a little confetti in the holiday's colors.
+- **Quick messages**: [Messages](#messages) opens on a category for the holiday, for the speakers, the phones and the
+  printed notes ("Cookies are ready").
+- **At the cameras**: talking through a camera leads with the holiday's lines, for visitors at the doorbell ("Happy
+  holidays! Thanks for stopping by.") and for the family indoors.
+- **The announcement chime** becomes the holiday's sound, even over a chime of your own. An automation can keep the usual
+  one with `holiday_chime: false` ([`announce`](reference/actions.md)).
+
+![Messages in December, open on Christmas](images/holiday-messages.webp)
 
 New Year's, Valentine's Day, St. Patrick's Day, Easter, Mother's Day, Father's Day, the 4th of July, Halloween,
 Thanksgiving and Christmas. See one now by adding `?holiday=halloween` to a dashboard's address.
