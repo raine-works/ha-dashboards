@@ -19,6 +19,8 @@ export interface DeviceRowProps {
 	tone?: IconTone;
 	iconStyle?: React.CSSProperties;
 	name: string;
+	/** Its name takes up to three lines before it's cut off: one its integration wrote, not a person. */
+	longName?: boolean;
 	/**
 	 * One status line: the state in words ("Locked", "Heat · 70° inside"). A state is never a button's
 	 * label; the button says what it does.
@@ -48,6 +50,7 @@ export const DeviceRow: React.FC<DeviceRowProps> = ({
 	tone,
 	iconStyle,
 	name,
+	longName = false,
 	status,
 	statusTone,
 	trailing,
@@ -57,7 +60,7 @@ export const DeviceRow: React.FC<DeviceRowProps> = ({
 }) => {
 	const text = (
 		<>
-			<span className="max-w-full truncate font-medium text-body">{name}</span>
+			<span className={cn('max-w-full font-medium text-body', longName ? 'line-clamp-3' : 'truncate')}>{name}</span>
 			{status && (
 				<span
 					className={cn(

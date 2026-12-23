@@ -561,6 +561,7 @@ const OtherControl: React.FC<{
 			icon={domain === 'lock' ? <Lock /> : <SlidersHorizontal />}
 			tone={state === 'on' ? 'on' : 'off'}
 			name={name}
+			longName
 			status={domain === 'button' ? undefined : (OTHER_STATES[state] ?? 'Unknown')}
 			trailing={
 				state === 'on' || state === 'unlocked' ? (
@@ -606,12 +607,14 @@ const OtherControl: React.FC<{
 const OTHER_STATES: Record<string, string> = { on: 'On', off: 'Off', locked: 'Locked', unlocked: 'Unlocked' };
 
 /** What else a car of an integration the dashboards don't know has: its controls, and its readings. */
-const OtherParts: React.FC<{ car: Car; gate: string | null; blocked: string | null; available: boolean }> = ({
-	car,
-	gate,
-	blocked,
-	available,
-}) => {
+const OtherParts: React.FC<{
+	car: Car;
+	gate: string | null;
+	blocked: string | null;
+	/** The climate's row above already says why it can't be started. */
+	explained: boolean;
+	available: boolean;
+}> = ({ car, gate, blocked, explained, available }) => {
 	const [all, setAll] = useState(false);
 	const { controls = [], details = [] } = car.other ?? {};
 	const readings = useHassSelector(
@@ -646,14 +649,14 @@ const OtherParts: React.FC<{ car: Car; gate: string | null; blocked: string | nu
 			))}
 			{controls.some((control) => control.starts) &&
 				(blocked ? (
-					<StartBlocked reason={blocked} />
+					!explained && <StartBlocked reason={blocked} />
 				) : (
 					<p className="text-caption text-muted-foreground touch:text-sm">
 						Some of these can start the engine or a heater that burns fuel: never in a closed garage.
 					</p>
 				))}
 			{details.length > 0 && (
-				<Button variant="outline" size="lg" onClick={() => setAll(!all)} aria-expanded={all}>
+				<Button variant="outline" size="lg" onClick={() => setAll(!all)} aria-expanded={all} className="mt-auto">
 					{all ? 'Show less' : 'Show everything it reports'}
 				</Button>
 			)}
@@ -815,10 +818,16 @@ export const CarDialog: React.FC<CarDialogProps> = ({ isOpen, onClose, cars, ini
 								</Alert>
 							)}
 							{/* Gone for a car with nothing to control */}
-							<section className={cn(CARD, 'gap-4 p-4 has-[>div:only-child:empty]:hidden')}>
+							<section className={cn(CARD, 'gap-4 p-4 has-[>div:only-child:empty]:hidden md:grow')}>
 								<CarControls state={shown} gate={gate} blocked={blocked} now={now} />
 								{shown.car.other && (
-									<OtherParts car={shown.car} gate={gate} blocked={blocked} available={shown.view.available} />
+									<OtherParts
+										car={shown.car}
+										gate={gate}
+										blocked={blocked}
+										explained={shown.view.climate?.on === false}
+										available={shown.view.available}
+									/>
 								)}
 							</section>
 						</div>

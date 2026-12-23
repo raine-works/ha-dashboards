@@ -61,6 +61,7 @@ control from a fixed set:
   it does ("Unlock"), the way today's "Open door" does.
 - Replaces the light, lock, garage, thermostat, curtain, fan and scent rows (five patterns today).
   Starts from `ui/switch-row.tsx` and `lighting/LightRow.tsx`.
+- `longName` lets a name an integration wrote (a car's "Front Defrost with Climate") wrap to three lines.
 
 ### Button
 
