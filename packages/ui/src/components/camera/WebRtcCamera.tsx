@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'preact/compat';
 import { useEntity, useHassApi, useHassConnection } from '../../context/HassContext';
 import { type CameraDetectionType, cameraPrefix, isCameraRecording } from '../../lib/cameras';
 import { cn } from '../../lib/utils';
-import { formatZoom } from '../../lib/zoom';
+import { formatZoom, type Zoom } from '../../lib/zoom';
 import type { HassEntity, HomeAssistant } from '../../types/homeassistant';
 import { Badge, Button } from '../ui';
 import { useCameraDetections } from './useCameraDetections';
@@ -119,10 +119,11 @@ export interface WebRtcCameraProps {
 	/** Whether the view is full screen now. */
 	fullscreen?: boolean;
 	/**
-	 * What goes on the picture itself (the viewer's widgets), given its zoom: drawn over the frame as
-	 * `contain` shows it, never the bars beside it, so a place in percent stays on the same thing in the picture.
+	 * What goes on the picture itself (the viewer's widgets): drawn over the frame as `contain` shows it, never
+	 * the bars beside it. It isn't zoomed with the picture: it places itself from the zoom (`zoomedSpot`), which
+	 * eases when `smooth`.
 	 */
-	overlay?: (scale: number) => React.ReactNode;
+	overlay?: (zoom: Zoom, smooth: boolean) => React.ReactNode;
 	/** More controls, before the corner's own: a group that goes above them where there's no room beside them. */
 	controls?: React.ReactNode;
 	/** Layout classes for the corner's controls (a `max-w-*`, to keep them off a second lens). */
@@ -514,24 +515,24 @@ export const WebRtcCamera: React.FC<WebRtcCameraProps> = ({
 						isWebRtcPlaying ? 'pointer-events-none opacity-0' : 'opacity-100'
 					}`}
 				/>
-
-				{/* The frame's own box, as object-contain lays it out: as big as fits, in the middle */}
-				{overlay && (frame || !entityPicture) && (
-					<div className="@container-size pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-						<div
-							data-slot="camera-picture"
-							className="relative shrink-0"
-							style={{
-								aspectRatio: `${frame?.width ?? 16} / ${frame?.height ?? 9}`,
-								width: `min(100cqw, ${(100 * (frame?.width ?? 16)) / (frame?.height ?? 9)}cqh)`,
-							}}
-						>
-							{overlay(zoom.zoom.scale)}
-						</div>
-					</div>
-				)}
 			</div>
 
+			{/* The frame's own box, as object-contain lays it out: as big as fits, in the middle. Beside what zooms,
+			    not in it: enlarged with the video, what's drawn on it would blur */}
+			{overlay && (frame || !entityPicture) && (
+				<div className="@container-size pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+					<div
+						data-slot="camera-picture"
+						className="relative shrink-0"
+						style={{
+							aspectRatio: `${frame?.width ?? 16} / ${frame?.height ?? 9}`,
+							width: `min(100cqw, ${(100 * (frame?.width ?? 16)) / (frame?.height ?? 9)}cqh)`,
+						}}
+					>
+						{overlay(zoom.zoom, zoom.smooth)}
+					</div>
+				</div>
+			)}
 			{/* Fallback Static Snapshot Poster (Displayed while streams are initiating) */}
 			{entityPicture && (
 				<img
@@ -587,7 +588,7 @@ export const WebRtcCamera: React.FC<WebRtcCameraProps> = ({
 					</div>
 
 					<Badge variant="secondary" className="bg-black/60 text-white">
-						{isWebRtcPlaying ? 'WebRTC · <100ms' : fallbackActive ? 'Live stream' : 'Connecting…'}
+						{isWebRtcPlaying ? 'WebRTC' : fallbackActive ? 'Live stream' : 'Connecting…'}
 					</Badge>
 				</div>
 			)}

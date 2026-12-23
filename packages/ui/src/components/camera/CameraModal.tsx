@@ -217,7 +217,13 @@ export const CameraModal: React.FC<CameraModalProps> = ({
 	// The widgets on the picture: the view an administrator is placing them on, and what they've opened
 	const isAdmin = useHassSelector((hass) => !!hass?.user?.is_admin, { watch: [] });
 	const widgets = useCameraWidgets(isOpen);
-	const [showWidgets, setShowWidgets] = useState(() => readStored(SHOW_WIDGETS_KEY) !== '0');
+	const [showInDialog, setShowInDialog] = useState(() => readStored(SHOW_WIDGETS_KEY) !== '0');
+	// Full screen is for the picture: it always starts without them, whatever the dialog shows
+	const [showInFull, setShowInFull] = useState(false);
+	useEffect(() => {
+		if (!liveFull.fullscreen) setShowInFull(false);
+	}, [liveFull.fullscreen]);
+	const showWidgets = liveFull.fullscreen ? showInFull : showInDialog;
 	const [editingView, setEditingView] = useState<string | null>(null);
 	const [addingWidget, setAddingWidget] = useState(false);
 	const [editedWidget, setEditedWidget] = useState<string | null>(null);
@@ -288,8 +294,9 @@ export const CameraModal: React.FC<CameraModalProps> = ({
 	// Another camera, or full screen (where the picker couldn't show), ends the editing
 	const editingWidgets = canEditWidgets && editingView === view && !liveFull.fullscreen;
 	const toggleWidgets = () => {
-		setShowWidgets(!showWidgets);
-		writeStored(SHOW_WIDGETS_KEY, showWidgets ? '0' : null);
+		if (liveFull.fullscreen) return setShowInFull(!showInFull);
+		setShowInDialog(!showInDialog);
+		writeStored(SHOW_WIDGETS_KEY, showInDialog ? '0' : null);
 	};
 	const changeWidget = (widget: CameraWidget, change: Partial<CameraWidget>) =>
 		widgets.save(
@@ -419,7 +426,7 @@ export const CameraModal: React.FC<CameraModalProps> = ({
 										onFullscreen={liveFull.toggle}
 										fullscreen={liveFull.fullscreen}
 										className={cn(liveFull.fullscreen && 'rounded-none border-0')}
-										overlay={(scale) =>
+										overlay={(zoom, smooth) =>
 											onPicture.length > 0 &&
 											(showWidgets || editingWidgets) && (
 												<ErrorBoundary name="Camera widgets" variant="inline">
@@ -427,7 +434,8 @@ export const CameraModal: React.FC<CameraModalProps> = ({
 														<CameraWidgetLayer
 															widgets={onPicture}
 															cameras={cameras}
-															scale={scale}
+															zoom={zoom}
+															smooth={smooth}
 															large={liveFull.fullscreen}
 															editing={editingWidgets}
 															onOpenCamera={openWidgetCamera}

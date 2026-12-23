@@ -42,10 +42,12 @@ import { LOCK_FAULTS_ENTITY, lockFaultEntity, lockFaultsIn } from '../../lib/sec
 import { cn } from '../../lib/utils';
 import { coverDoorView, type DoorAction, type DoorView, isShading, lockDoorView } from '../../lib/widget-doors';
 import { type Box, type LayoutWidget, layoutWidgets, type WidgetPlace } from '../../lib/widget-layout';
+import { type Zoom, zoomedBox, zoomedSpot } from '../../lib/zoom';
 import type { HomeAssistant } from '../../types/homeassistant';
 import { IconCurtains } from '../Icons';
 import { ChipRow } from '../ui';
 import { useDoorWidget } from './useDoorWidget';
+import { ZOOM_EASE } from './usePinchZoom';
 
 const KIND_ICONS: Record<Exclude<WidgetKind, 'cover'>, React.FC<{ className?: string }>> = {
 	light: Lightbulb,
@@ -127,7 +129,9 @@ function doorIn(hass: HomeAssistant | null, entityId: string): DoorView | null {
 interface WidgetLayerProps {
 	cameras: CameraDevice[];
 	/** The picture's zoom: widgets move with it and keep their own size. */
-	scale: number;
+	zoom: Zoom;
+	/** The zoom's last change eases, and so do they. */
+	smooth: boolean;
 	/** Full screen: bigger, for a screen held away. */
 	large: boolean;
 	/** An administrator is placing them: a drag moves one, a tap opens it, and nothing is switched. */
@@ -176,10 +180,10 @@ function boxIn(view: HTMLElement, element: HTMLElement): Box {
  * they're moved apart and out of what's over it (anything marked `data-over-picture` in the same view).
  */
 export const CameraWidgetLayer: React.FC<WidgetLayerProps & { widgets: CameraWidget[] }> = ({ widgets, ...shared }) => {
-	const { cameras, scale, large, editing } = shared;
+	const { cameras, zoom, large, editing } = shared;
 	const [layer, setLayer] = useState<HTMLDivElement | null>(null);
 	const [measured, setMeasured] = useState<Measured | null>(null);
-	const zoomed = scale > 1;
+	const zoomed = zoom.scale > 1;
 
 	const shown = useHassSelector(
 		(hass) =>
@@ -239,7 +243,7 @@ export const CameraWidgetLayer: React.FC<WidgetLayerProps & { widgets: CameraWid
 		return () => observer.disconnect();
 	}, [layer, zoomed, large, editing]);
 
-	const places = measured ? layoutWidgets(shown, { ...measured, scale }) : {};
+	const places = measured ? layoutWidgets(shown, { ...measured, scale: zoom.scale }) : {};
 	return (
 		<div ref={setLayer} className="absolute inset-0">
 			{widgets.map((widget) => {
@@ -378,7 +382,8 @@ const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget; pl
 	widget,
 	place,
 	cameras,
-	scale,
+	zoom,
+	smooth,
 	large,
 	editing,
 	onOpenCamera,
@@ -434,7 +439,11 @@ const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget; pl
 		const picture = (e.currentTarget as HTMLElement).closest('[data-slot="camera-picture"]');
 		if (!picture) return;
 		const point = { x: e.clientX - drag.hold.x, y: e.clientY - drag.hold.y };
-		setDrag({ ...drag, moved: true, spot: keepOnPicture(spotAt(point, picture.getBoundingClientRect())) });
+		setDrag({
+			...drag,
+			moved: true,
+			spot: keepOnPicture(spotAt(point, zoomedBox(picture.getBoundingClientRect(), zoom))),
+		});
 	};
 	const lift = (e: React.PointerEvent<HTMLButtonElement>) => {
 		endHold();
@@ -467,9 +476,9 @@ const CameraWidgetButton: React.FC<WidgetLayerProps & { widget: CameraWidget; pl
 				drag?.moved && 'z-10 cursor-grabbing',
 			)}
 			style={{
-				left: `${x * 100}%`,
-				top: `${y * 100}%`,
-				transform: `translate(-50%, -50%) scale(${1 / scale})`,
+				...zoomedSpot({ x, y }, zoom),
+				transform: 'translate(-50%, -50%)',
+				transition: smooth && !drag ? `left ${ZOOM_EASE}, top ${ZOOM_EASE}` : undefined,
 			}}
 			onClick={() => {
 				if (notATap.current) notATap.current = false;

@@ -71,6 +71,26 @@ export function toggleZoom(start: Zoom, at: { x: number; y: number }, view: Size
 	return start.scale > 1 ? NO_ZOOM : zoomBetween(start, TAP_ZOOM, at, at, view);
 }
 
+/**
+ * Where a spot on the picture (0 to 1 across and down it) is while the view is zoomed, for `left` and `top` in
+ * the picture's own box, which stays as it was laid out: what goes on the picture is placed there at its own
+ * size, not enlarged with it, which would blur it. The picture is in the view's middle, as the zoom is.
+ */
+export function zoomedSpot(spot: Point, { scale, x, y }: Zoom): { left: string; top: string } {
+	const at = (place: number, offset: number) => `calc(${(0.5 + (place - 0.5) * scale) * 100}% + ${offset}px)`;
+	return { left: at(spot.x, x), top: at(spot.y, y) };
+}
+
+/** A picture's box on the screen while the view is zoomed, from the box it's laid out in. */
+export function zoomedBox(box: { left: number; top: number } & Size, { scale, x, y }: Zoom) {
+	return {
+		left: box.left + x - ((scale - 1) * box.width) / 2,
+		top: box.top + y - ((scale - 1) * box.height) / 2,
+		width: box.width * scale,
+		height: box.height * scale,
+	};
+}
+
 /** "2.5×" */
 export const formatZoom = (scale: number) => `${Math.round(scale * 10) / 10}×`;
 
