@@ -2,7 +2,8 @@
 
 ```bash
 bun install
-bun run demo          # the cards on a made-up house, no Home Assistant (http://localhost:4173/?card=kitchen)
+bun run build:local   # the bundle the demo shows, into packages/dashboards/dist (or bun run dev)
+bun run demo          # the cards on a made-up house, no Home Assistant (http://localhost:4173, ?card=panel for a wall panel)
 bun run dev           # build on every change into packages/dashboards/dist
 bun test              # unit tests
 bun run typecheck

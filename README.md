@@ -127,7 +127,8 @@ house's voice, to one MP3), to-dos and the receipt printer.
 
 ```bash
 bun install
-bun run demo          # every card on a made-up house, no Home Assistant needed (http://localhost:4173)
+bun run build:local   # the bundle the demo shows
+bun run demo          # the dashboards on a made-up house, no Home Assistant needed (http://localhost:4173)
 bun run dev           # rebuild on every change
 bun test              # unit tests
 bun run lint          # Biome and the Tailwind lint

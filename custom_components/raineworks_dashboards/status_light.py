@@ -4,7 +4,7 @@ Highest priority first: the alarm triggered = pulsing red; arming (the exit
 delay) or the entry delay = pulsing amber, at the red's pace; an exterior door
 open = steady amber; armed = steady green; otherwise off. While the house is in
 bedtime everything but the triggered red shows at 10%. Pure: the panel driver
-(planned) turns it into light.turn_on calls on each panel's light, whatever the
+turns it into light.turn_on calls on each panel's light, whatever the
 hardware (a ROAMiQ panel's LED, a strip behind a tablet).
 """
 

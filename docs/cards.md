@@ -155,7 +155,7 @@ house:
       uri: sendspin://audio_source/abc123             # or a fixed Music Assistant URI
   bedtime_routines:                           # a room's bedtime extras, beyond what its labels say
     switch.bedroom_bedtime:
-      zone: Bedroom and Bath                    # else the room's own name
+      zone: Bedroom and Bath                    # its name in the dialog; an entry without one is ignored
       steps:
         - { kind: fan, text: Turns the fan on, actions: [fan.turn_on] }
   modules:                                    # turn a feature off
@@ -278,7 +278,7 @@ select: its options are the presets' names as you typed them (`Away`, not `away`
 ## Camera widgets
 
 A camera's picture can have widgets on it, each where the thing it's for is: the porch light on the
-porch, the driveway's camera at the gate. Everyone who opens the camera sees and uses them:
+porch, the driveway's camera at the gate. Everyone who opens the camera sees and uses them.
 
 A widget goes in one of two places, whichever the administrator picks:
 
@@ -286,6 +286,8 @@ A widget goes in one of two places, whichever the administrator picks:
   cover that isn't shut. **Hold one** (or point at it) to see its name; nothing is switched.
 - **Under the picture**, as a button with its name, in a row that scrolls sideways: for a scene, say, which is
   nowhere in the picture. A new scene starts there.
+
+What a tap does depends on what the widget is for:
 
 - **A light or a switch** turns on or off, and is lit while it's on.
 - **A lock** is amber and says so while it's unlocked, red when it's jammed. One tap locks it; unlocking takes two, the second within a few

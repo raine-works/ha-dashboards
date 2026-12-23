@@ -24,21 +24,24 @@ ha-dashboards/
 │   │       ├── components/<area>/# sections and dialogs: lighting, security, climate, music, camera…
 │   │       ├── context/          # HassContext (the hass store and selector hooks), house config, modules
 │   │       ├── lib/              # pure logic: discovery and data shaping, unit tested
+│   │       ├── hooks/            # shared hooks: useOptimistic, useBusy, useNow…
 │   │       ├── panel/            # definePanelElement(): the custom element, ShadowRoot and providers
-│   │       └── styles/theme.css  # the design tokens
+│   │       ├── styles/theme.css  # the design tokens
+│   │       ├── themes/           # the themes as data: presets, their CSS and Home Assistant themes, the editor's builder
+│   │       └── types/            # Home Assistant's types
 │   ├── dashboards/    # @app/dashboards: the cards (src/home, src/wall-panel, src/sections), one bundle
 │   ├── dashboard-build/ # the Bun build: React Compiler, CSS into the ShadowRoot, chunks
 │   ├── ha-client/     # the tools' websocket client (HA_URL / HA_TOKEN) and house snapshot
 │   ├── mcp/           # the setup MCP server run locally (stdio, no SDK): `bun run mcp`; the integration has its tools and more
 │   ├── kit/           # @raineworks/ha-dashboards on npm: house.yaml's parser, bedtime routines, the MCP (bundled)
 │   └── demo/          # a made-up house and mock hass: `bun run demo`
-└── scripts/           # house-audit, capability report, brand icons, holiday and modules fixtures, Tailwind lint
+└── scripts/           # house-audit, capability report, reference docs, themes.json, brand icons, screenshots, holiday and modules fixtures, Tailwind lint
 ```
 
 ## Build, test, deploy
 
 ```bash
-bun run demo            # the cards on the demo house, no Home Assistant
+bun run demo            # the cards on the demo house, no Home Assistant (needs a build: build:local or dev)
 bun run dev             # build on every change; never deploys
 bun run build:local     # build packages/dashboards/dist/dashboards.js
 bun run build           # build and upload to Home Assistant (POST /api/raineworks_dashboards/bundle)
@@ -173,15 +176,20 @@ module, with its detection tested.
 
 `custom_components/raineworks_dashboards` (Python 3.14, Home Assistant 2026.12+):
 
+- `config_flow.py`: setup, the options menu, and the wall panel and thermostat preset subentries
 - `serve.py` / `bundle.py`: the served bundle and the admin-only upload
 - `websocket_api.py`, `household.py`: `raineworks_dashboards/info` (the household and house settings)
 - `panels.py`, `hardware.py`, `status_light.py`: wall panels as config subentries and their hardware
 - `switch.py`, `datetime.py`, `binary_sensor.py`, `sensor.py`: bedtime, the holiday mute, lock
   faults, affirmations
+- `themes.py`: the themes in Home Assistant, and the custom ones ([Themes](#themes))
 - `select.py`, `thermostat_presets.py`: the thermostat presets (each a config subentry) and the select that sets them
 - `timer_list.py`: the house's timers, a Home Assistant timer list kept through restarts and announced as each ends
 - `notify.py`, `announce.py`, `speech.py`, `todo.py`, `printer.py`, `clips.py`, `sounds.py`, `chimes.py`: actions, the
   clip upload, and the announcements' chimes (the integration's, and the house's own uploaded in the options)
+- `holidays.py`: the dashboards' holiday calendar ported to Python, for the holiday chime, held to the TypeScript by
+  `tests/fixtures/holidays.json`: after changing `lib/holidays.ts`, run `bun scripts/holiday-fixture.ts`
+- `files.py`: recordings, clips and chimes written whole or not at all
 - `llm_api.py`, `modules.py`: the setup tools, an LLM API Home Assistant's MCP server serves
   (administrators only; changes go through Home Assistant's own websocket commands as the caller), and
   the dashboards' module detection and house settings parser ported to Python, held to the TypeScript by
