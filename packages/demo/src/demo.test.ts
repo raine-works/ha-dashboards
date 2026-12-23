@@ -116,6 +116,15 @@ describe('the demo house', () => {
 		expect(report.filter((r) => r.state !== 'on')).toEqual([]);
 	});
 
+	it('starts a car with its mode alone, keeping the temperature set before', async () => {
+		const demo = createDemoHass(() => {}, { full: true });
+		const van = 'climate.van_climate_control';
+		await demo.get().callService('climate', 'set_temperature', { entity_id: van, temperature: 70, hvac_mode: 'auto' });
+		expect(demo.get().states[van]?.state).toBe('off');
+		await demo.get().callService('climate', 'set_hvac_mode', { entity_id: van, hvac_mode: 'auto' });
+		expect(demo.get().states[van]).toMatchObject({ state: 'auto', attributes: { temperature: 70 } });
+	});
+
 	it('answers for the integration as the full house, and leaves its own actions working', async () => {
 		const demo = createDemoHass(() => {}, { full: true });
 		const hass = demo.get();

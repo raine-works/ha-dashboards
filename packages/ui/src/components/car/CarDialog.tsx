@@ -39,6 +39,7 @@ import { useEntity, useHassApi, useHassSelector } from '../../context/HassContex
 import { useBusy } from '../../hooks/useBusy';
 import { useNow } from '../../hooks/useNow';
 import { useOptimistic } from '../../hooks/useOptimistic';
+import { climateActions } from '../../lib/car-start';
 import {
 	type Car,
 	type CarClimate,
@@ -100,6 +101,7 @@ const StartBlocked: React.FC<{ reason: string }> = ({ reason }) => (
 
 /** Its climate: a target to start it at, changed while it runs only when asked (a car takes seconds to answer). */
 const ClimateControl: React.FC<{
+	car: Car;
 	climate: CarClimate;
 	entityId: string;
 	/** Whether starting its climate starts an engine. */
@@ -108,21 +110,17 @@ const ClimateControl: React.FC<{
 	disabled: boolean;
 	/** Why its engine can't be started now (`startGate`); stopping it always works. */
 	blocked: string | null;
-}> = ({ climate, entityId, engine, inside, disabled, blocked }) => {
+}> = ({ car, climate, entityId, engine, inside, disabled, blocked }) => {
 	const { callService, waitFor } = useHassApi();
 	const busy = useBusy();
 	const [picked, setPicked] = useState<number | null>(null);
 	const target = picked ?? climate.target ?? Math.round((climate.min + climate.max) / 2);
 	const step = (by: number) =>
 		setPicked(Math.min(climate.max, Math.max(climate.min, Math.round((target + by * climate.step) * 10) / 10)));
-	// The temperature with the mode, in one call: some cars only take it as they start
 	const run = () =>
 		busy.run('run', async () => {
-			const data = { entity_id: entityId, hvac_mode: climate.startMode };
-			const sent = climate.adjustable
-				? await callService('climate', 'set_temperature', { ...data, temperature: target })
-				: await callService('climate', 'set_hvac_mode', data);
-			if (sent === undefined) return;
+			for (const { service, data } of climateActions(car, climate, target))
+				if ((await callService('climate', service, { entity_id: entityId, ...data })) === undefined) return;
 			await waitFor((hass) => (hass.states[entityId]?.state ?? 'off') !== 'off');
 		});
 	const stop = () =>
@@ -408,6 +406,7 @@ const CarControls: React.FC<{ state: CarState; gate: string | null; blocked: str
 
 			{view.climate && entities.climate && (
 				<ClimateControl
+					car={car}
 					climate={view.climate}
 					entityId={entities.climate}
 					engine={hasEngine(car)}
@@ -562,6 +561,7 @@ const OtherControl: React.FC<{
 			icon={domain === 'lock' ? <Lock /> : <SlidersHorizontal />}
 			tone={state === 'on' ? 'on' : 'off'}
 			name={name}
+			longName
 			status={domain === 'button' ? undefined : (OTHER_STATES[state] ?? 'Unknown')}
 			trailing={
 				state === 'on' || state === 'unlocked' ? (
@@ -607,12 +607,14 @@ const OtherControl: React.FC<{
 const OTHER_STATES: Record<string, string> = { on: 'On', off: 'Off', locked: 'Locked', unlocked: 'Unlocked' };
 
 /** What else a car of an integration the dashboards don't know has: its controls, and its readings. */
-const OtherParts: React.FC<{ car: Car; gate: string | null; blocked: string | null; available: boolean }> = ({
-	car,
-	gate,
-	blocked,
-	available,
-}) => {
+const OtherParts: React.FC<{
+	car: Car;
+	gate: string | null;
+	blocked: string | null;
+	/** The climate's row above already says why it can't be started. */
+	explained: boolean;
+	available: boolean;
+}> = ({ car, gate, blocked, explained, available }) => {
 	const [all, setAll] = useState(false);
 	const { controls = [], details = [] } = car.other ?? {};
 	const readings = useHassSelector(
@@ -647,14 +649,14 @@ const OtherParts: React.FC<{ car: Car; gate: string | null; blocked: string | nu
 			))}
 			{controls.some((control) => control.starts) &&
 				(blocked ? (
-					<StartBlocked reason={blocked} />
+					!explained && <StartBlocked reason={blocked} />
 				) : (
 					<p className="text-caption text-muted-foreground touch:text-sm">
 						Some of these can start the engine or a heater that burns fuel: never in a closed garage.
 					</p>
 				))}
 			{details.length > 0 && (
-				<Button variant="outline" size="lg" onClick={() => setAll(!all)} aria-expanded={all}>
+				<Button variant="outline" size="lg" onClick={() => setAll(!all)} aria-expanded={all} className="mt-auto">
 					{all ? 'Show less' : 'Show everything it reports'}
 				</Button>
 			)}
@@ -816,10 +818,16 @@ export const CarDialog: React.FC<CarDialogProps> = ({ isOpen, onClose, cars, ini
 								</Alert>
 							)}
 							{/* Gone for a car with nothing to control */}
-							<section className={cn(CARD, 'gap-4 p-4 has-[>div:only-child:empty]:hidden')}>
+							<section className={cn(CARD, 'gap-4 p-4 has-[>div:only-child:empty]:hidden md:grow')}>
 								<CarControls state={shown} gate={gate} blocked={blocked} now={now} />
 								{shown.car.other && (
-									<OtherParts car={shown.car} gate={gate} blocked={blocked} available={shown.view.available} />
+									<OtherParts
+										car={shown.car}
+										gate={gate}
+										blocked={blocked}
+										explained={shown.view.climate?.on === false}
+										available={shown.view.available}
+									/>
 								)}
 							</section>
 						</div>

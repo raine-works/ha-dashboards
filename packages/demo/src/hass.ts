@@ -134,18 +134,14 @@ export function createDemoHass(
 				attributes: { current_position: position },
 			}));
 		}
-		// The cars' climates start and stop, a house-wide preset never reaching them
+		// The cars' climates start and stop, a house-wide preset never reaching them. A temperature is only kept
+		// for the next start, whatever mode comes with it, as most cars' integrations do
 		if (domain === 'climate' && ids(data).some((id) => isCarEntity(hass.entities, id)))
-			return each(
-				data,
-				(s): Partial<HassEntity> =>
-					service === 'turn_off'
-						? { state: 'off' }
-						: {
-								state: String(data.hvac_mode ?? 'heat_cool'),
-								attributes: { ...s.attributes, temperature: Number(data.temperature) },
-							},
-			);
+			return each(data, (s): Partial<HassEntity> => {
+				if (service === 'set_temperature')
+					return { attributes: { ...s.attributes, temperature: Number(data.temperature) } };
+				return { state: service === 'turn_off' ? 'off' : String(data.hvac_mode ?? 'heat_cool') };
+			});
 		if (domain === 'number') return each(data, () => ({ state: String(data.value) }));
 		if (domain === 'climate') {
 			each(data, (s) =>

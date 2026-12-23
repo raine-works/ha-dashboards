@@ -73,14 +73,18 @@ STARTS = re.compile(
     r"engine|ignition|start_vehicle|remote_?start|autostart|climat|air_?con|precond"
     r"|preheat|preclimat|hvac|webasto|auxiliary|aux_?heat"
 )
-STARTS_NOTHING = re.compile(r"(^|_)(stop|cancel|battery|departure|rpm|enginerpm)(_|$)")
+STARTS_NOTHING = re.compile(
+    r"(^|_)(stop|cancel|battery|departure|rpm|enginerpm"
+    r"|with_climate|desired)(_|$)"
+)
 # An integration's own action that starts one ("start_climate", "engine_start")
 START_ACTION = re.compile(
     r"^(remote_?)?start_(climate|engine|vehicle|preheat)"
     r"|(engine|preheat|auxheat|climatisation|remote)_?start$"
 )
 # The engine's own sensor (its role in lib/cars.ts)
-ENGINE_SENSOR = "engine_is_running"
+ENGINE_SENSOR = re.compile(r"(^|_)engine(_(on|running|is_running|status|state))?$")
+NOT_ENGINE_SENSOR = re.compile(r"check|light|warn|fault|block")
 
 
 @dataclass(frozen=True)
@@ -152,7 +156,16 @@ def discover(hass: HomeAssistant) -> dict[str, EngineCar]:
                 and STARTS.search(key)
                 and not STARTS_NOTHING.search(key)
             ),
-            engine=first("binary_sensor", ENGINE_SENSOR),
+            engine=next(
+                (
+                    entity_id
+                    for entity_id, key in sorted(named.items())
+                    if entity_id.startswith("binary_sensor.")
+                    and ENGINE_SENSOR.search(key)
+                    and not NOT_ENGINE_SENSOR.search(key)
+                ),
+                None,
+            ),
             lock=first("lock", "door_lock") or first("lock"),
             tracker=first("device_tracker", "location") or first("device_tracker"),
         )

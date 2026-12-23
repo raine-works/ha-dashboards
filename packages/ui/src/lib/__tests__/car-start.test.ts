@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { HomeAssistant } from '../../types/homeassistant';
-import { type GarageDoor, garageDoors, startGate } from '../car-start';
-import type { Car } from '../cars';
+import { climateActions, type GarageDoor, garageDoors, startGate } from '../car-start';
+import { type Car, discoverCars } from '../cars';
 
 const car = (entities: Car['entities'], other?: Car['other']): Car => ({
 	id: 'wagon',
@@ -81,5 +81,51 @@ describe('garageDoors', () => {
 
 	it('never takes a car’s tailgate for one', () => {
 		expect(garageDoors(hass(cover('cover.wagon_tailgate', 'closed')))).toEqual([]);
+	});
+});
+
+describe('climateActions', () => {
+	const off = { on: false, adjustable: true, startMode: 'heat_cool' };
+	const other: Car['other'] = { sensors: [], controls: [], details: [] };
+	const services = (...args: Parameters<typeof climateActions>) => climateActions(...args).map((a) => a.service);
+
+	it('starts it with the mode on its own: most integrations drop one sent with the temperature', () => {
+		expect(climateActions({ other }, off, 70)).toEqual([
+			{ service: 'set_temperature', data: { temperature: 70 } },
+			{ service: 'set_hvac_mode', data: { hvac_mode: 'heat_cool' } },
+		]);
+		expect(services({}, off, 70)).toEqual(['set_temperature', 'set_hvac_mode']);
+		expect(services({ other }, { ...off, adjustable: false }, 70)).toEqual(['set_hvac_mode']);
+	});
+
+	it('sends a new temperature while it runs once to a car known by name, with the mode to another', () => {
+		expect(services({}, { ...off, on: true }, 70)).toEqual(['set_temperature']);
+		expect(services({ other }, { ...off, on: true }, 70)).toEqual(['set_temperature', 'set_hvac_mode']);
+	});
+});
+
+describe('a car told by its names', () => {
+	it('has its engine, and only what starts it counts as starting it', () => {
+		const ids = [
+			'climate.suv_climate',
+			'sensor.suv_fuel_level',
+			'sensor.suv_odometer',
+			'binary_sensor.suv_engine',
+			'binary_sensor.suv_check_engine_light',
+			'lock.suv_door_lock',
+			'button.suv_remote_start',
+			'button.suv_remote_stop',
+			'switch.suv_front_defrost_with_climate',
+		];
+		const hass = {
+			states: Object.fromEntries(ids.map((id) => [id, { entity_id: id, state: 'off', attributes: {} }])),
+			entities: Object.fromEntries(
+				ids.map((id) => [id, { entity_id: id, platform: 'ha_kia_hyundai', device_id: 'suv' }]),
+			),
+			devices: { suv: { id: 'suv', name: 'SUV' } },
+		} as unknown as HomeAssistant;
+		const [suv] = discoverCars(hass);
+		expect(suv?.entities.engine).toBe('binary_sensor.suv_engine');
+		expect(suv?.other?.controls.filter((c) => c.starts).map((c) => c.entityId)).toEqual(['button.suv_remote_start']);
 	});
 });

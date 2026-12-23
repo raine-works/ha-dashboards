@@ -195,7 +195,8 @@ export const CarInsights: React.FC<{ state: CarState; isOpen: boolean; children?
 					title={levelSeries.length > 1 ? 'Charge and fuel' : levelSeries[0].name}
 					detail={`Last ${HISTORY_DAYS} days`}
 					legend={shownLevels}
-					className="h-64 shrink-0"
+					// In two columns the charts share out whatever height the panel has left
+					className="h-64 shrink-0 md:h-auto md:grow md:basis-64"
 				>
 					{shownLevels.length > 0 ? (
 						<Suspense fallback={loading}>
@@ -214,7 +215,7 @@ export const CarInsights: React.FC<{ state: CarState; isOpen: boolean; children?
 				</ChartCard>
 			)}
 
-			<div className="grid shrink-0 gap-4 lg:grid-cols-2 lg:*:last:odd:col-span-2">
+			<div className="grid shrink-0 gap-4 empty:hidden md:grow lg:grid-cols-2 lg:*:last:odd:col-span-2">
 				{(distances.length > 0 || (waiting && entities.odometer)) && (
 					<ChartCard
 						title="Driven"

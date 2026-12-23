@@ -451,8 +451,8 @@ An engine left running in a closed garage fills it, and the house, with carbon m
   [Security](phone-alerts.md) one, which can't be turned off.
   - Asked for in Home Assistant (a dashboard, an automation, Assist, the integration's own action): pushed at once.
   - From the maker's app or the key: pushed when Home Assistant sees the engine or climate come on while the car is
-    locked and at home. That's only as quick as the integration updates (Kia Connect asks every 30 minutes unless you
-    change it), and a short start in between can be missed. Away from home it looks the same as someone driving, so it
+    locked and at home. That's only as quick as the integration updates (every 10 to 30 minutes for Kia's, unless
+    you change it), and a short start in between can be missed. Away from home it looks the same as someone driving, so it
     isn't pushed.
 - Only the dashboards hold a start back. Home Assistant itself, automations, the maker's app and the key still start the
   car with the garage closed: the push is what tells you.
