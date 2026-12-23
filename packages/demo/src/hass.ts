@@ -7,6 +7,7 @@
  */
 
 import type { HassEntity, HomeAssistant } from '@app/ui/types';
+import { FULL_AREAS, FULL_DEVICES, FULL_SERVICES, fullAction, fullAnswer, fullEvent, fullHouse } from './full-house';
 import {
 	AREAS,
 	DEMO_CAMERA_WIDGETS,
@@ -58,8 +59,13 @@ const ids = (data: Data): string[] => {
  *
  * @param onChange Handed each new hass.
  * @param options `cameras`: two cameras with widgets on their pictures, and an administrator, who can change them.
+ * `full`: those, and every other optional feature (`full-house.ts`), whose settings are `FULL_HOUSE`.
  */
-export function createDemoHass(onChange: (hass: HomeAssistant) => void, { cameras = false } = {}) {
+export function createDemoHass(
+	onChange: (hass: HomeAssistant) => void,
+	{ full = false, cameras = full }: { full?: boolean; cameras?: boolean } = {},
+) {
+	const extra = full ? fullHouse() : undefined;
 	let hass: HomeAssistant;
 	const now = () => new Date().toISOString();
 
@@ -135,6 +141,8 @@ export function createDemoHass(onChange: (hass: HomeAssistant) => void, { camera
 			if (service === 'set_temperature') each({ entity_id: PRESET_SELECT }, () => ({ state: 'override' }));
 			return;
 		}
+		if (full && (domain === 'media_player' || domain === 'alarm_control_panel'))
+			return each(data, (s) => fullAction(domain, service, data, s) ?? {});
 		if (domain === 'timer_list') return timers.act(service, data);
 		if (domain === 'select') {
 			each(data, () => ({ state: String(data.option) }));
@@ -170,6 +178,11 @@ export function createDemoHass(onChange: (hass: HomeAssistant) => void, { camera
 			queueMicrotask(send);
 			return () => widgetListeners.delete(send);
 		}
+		const event = full ? fullEvent(message) : undefined;
+		if (event !== undefined) {
+			queueMicrotask(() => callback(event as T));
+			return () => {};
+		}
 		if (message.type === 'todo/item/subscribe')
 			queueMicrotask(() => callback({ items: DEMO_TODO[String(message.entity_id)] ?? [] } as T));
 		if (message.type === 'persistent_notification/subscribe')
@@ -178,15 +191,21 @@ export function createDemoHass(onChange: (hass: HomeAssistant) => void, { camera
 	};
 
 	hass = {
-		states: { ...demoStates(), ...(cameras && demoCameraStates()) },
-		entities: DEMO_ENTITIES,
-		devices: DEMO_DEVICES,
-		areas: AREAS,
+		states: { ...demoStates(), ...(cameras && demoCameraStates()), ...extra?.states },
+		entities: { ...DEMO_ENTITIES, ...extra?.entities },
+		devices: { ...DEMO_DEVICES, ...(full && FULL_DEVICES) },
+		areas: { ...AREAS, ...(full && FULL_AREAS) },
 		floors: FLOORS,
 		services: Object.fromEntries(
-			Object.entries(SERVICES).map(([domain, list]) => [domain, Object.fromEntries(list.map((s) => [s, {}]))]),
+			Object.entries({ ...SERVICES, ...(full && FULL_SERVICES) }).map(([domain, list]) => [
+				domain,
+				Object.fromEntries(list.map((s) => [s, {}])),
+			]),
 		),
-		config: { unit_system: { length: 'mi' }, components: ['assist_pipeline', 'todo', 'calendar', 'weather'] },
+		config: {
+			unit_system: { length: 'mi' },
+			components: ['assist_pipeline', 'todo', 'calendar', 'weather', ...(full ? ['raineworks_dashboards'] : [])],
+		},
 		themes: { darkMode: true },
 		user: { id: 'demo-user', name: 'Alex Rivera', is_admin: cameras, is_owner: false },
 		callService: async (domain, service, data = {}) => {
@@ -197,7 +216,7 @@ export function createDemoHass(onChange: (hass: HomeAssistant) => void, { camera
 			// A service call with a response (calendars' events, scripts): none in the demo
 			if (message.type === 'call_service') {
 				act(String(message.domain), String(message.service), (message.service_data as Data) ?? {});
-				return { response: {} } as T;
+				return ((full && fullAnswer(message)) || { response: {} }) as T;
 			}
 			if (message.type === 'raineworks_dashboards/camera_widgets/save') {
 				cameraWidgets = { ...cameraWidgets, [String(message.view)]: message.widgets as unknown[] };
@@ -209,7 +228,7 @@ export function createDemoHass(onChange: (hass: HomeAssistant) => void, { camera
 				const mapping = DEMO_VACUUM_AREAS[String(message.entity_id)];
 				return { entity_id: message.entity_id, options: mapping ? { vacuum: { area_mapping: mapping } } : {} } as T;
 			}
-			return [] as T;
+			return ((full && fullAnswer(message)) || []) as T;
 		},
 		connection: {
 			subscribeEvents: async () => () => {},
