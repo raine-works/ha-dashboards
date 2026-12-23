@@ -143,6 +143,12 @@ describe('brief audio', () => {
 				media_content_id: AUDIO_URL,
 				media_position: 117,
 			}),
+			// Finished, and parked back at its start
+			'media_player.office': speaker('media_player.office', 'idle', {
+				media_content_id: AUDIO_URL,
+				media_position: 0,
+				media_position_updated_at: '2026-10-20T14:02:00+00:00',
+			}),
 			'media_player.basement': speaker('media_player.basement', 'playing', { media_content_id: 'spotify://track/1' }),
 			'media_player.tv': speaker('media_player.tv', 'playing', { media_content_id: AUDIO_URL, mass_player_type: null }),
 		};

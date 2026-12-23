@@ -7,6 +7,7 @@
 import type { HassEntity } from '../types/homeassistant';
 import { addDays, isSameDay, parseCalendarTime, startOfDay } from './calendar';
 import type { IntercomTarget } from './intercom';
+import { isParkedAtStart } from './music';
 import { formatTime as time } from './time';
 import { finiteNumber as num } from './values';
 
@@ -233,6 +234,8 @@ function recordingSpeakers(states: Record<string, HassEntity>, file: string, kno
 		const updatedAt = typeof a.media_position_updated_at === 'string' ? Date.parse(a.media_position_updated_at) : NaN;
 		const playing = s.state === 'playing';
 		if (!playing && duration != null && position != null && position >= duration - 2) return [];
+		const positionUpdatedAt = Number.isNaN(updatedAt) ? undefined : updatedAt;
+		if (isParkedAtStart({ state: s.state, position: position ?? undefined, positionUpdatedAt })) return [];
 		return [
 			{
 				entityId: s.entity_id,
@@ -240,7 +243,7 @@ function recordingSpeakers(states: Record<string, HassEntity>, file: string, kno
 				members: [String(a.friendly_name ?? s.entity_id)],
 				state: playing ? ('playing' as const) : ('paused' as const),
 				position,
-				positionUpdatedAt: Number.isNaN(updatedAt) ? undefined : updatedAt,
+				positionUpdatedAt,
 				duration,
 			},
 		];

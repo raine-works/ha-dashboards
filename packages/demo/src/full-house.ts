@@ -920,6 +920,16 @@ export function fullAction(
 			return { state: 'paused' };
 		case 'media_play_pause':
 			return { state: before.state === 'playing' ? 'paused' : 'playing' };
+		case 'clear_playlist':
+			// What the queue held goes, as Music Assistant's does
+			return {
+				state: 'idle',
+				attributes: Object.fromEntries(
+					Object.keys(before.attributes)
+						.filter((name) => name.startsWith('media_') || name === 'entity_picture')
+						.map((name) => [name, undefined]),
+				),
+			};
 		case 'volume_set':
 			return { state: before.state, attributes: { volume_level: Number(data.volume_level) } };
 		case 'volume_mute':

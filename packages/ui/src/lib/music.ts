@@ -364,16 +364,31 @@ export function toMusicPlayer(entity: HassEntity, inputs: LiveInput[] = liveInpu
 /** Whether a player supports a `MEDIA_FEATURE`. */
 export const supports = (player: Pick<MusicPlayer, 'features'>, feature: number) => (player.features & feature) !== 0;
 
+// How long a recording can sit idle at its very start while it loads, before it counts as finished
+const RECORDING_LOAD_MS = 60 * 1000;
+
 /**
- * Played to its end: idle (or paused) within 2 seconds of the track's length. Music Assistant
- * leaves a finished track loaded, which would otherwise look paused.
+ * A spoken recording (the brief, the scripture) that finished: Music Assistant 2.11 parks a finished
+ * queue back at the start of its last item, idle, and Home Assistant isn't told it ended. One still
+ * loading reports the same for a moment, so only after a minute there.
  */
-export const hasEnded = (player: MusicPlayer) =>
+export const isParkedAtStart = (
+	{ state, position, positionUpdatedAt }: Pick<MusicPlayer, 'position' | 'positionUpdatedAt'> & { state: string },
+	now = Date.now(),
+): boolean =>
+	state === 'idle' && position === 0 && positionUpdatedAt !== undefined && now - positionUpdatedAt > RECORDING_LOAD_MS;
+
+/**
+ * Played to its end: idle (or paused) within 2 seconds of the track's length, or a recording parked
+ * back at its start (`isParkedAtStart`). Music Assistant leaves a finished track loaded, which would
+ * otherwise look paused.
+ */
+export const hasEnded = (player: MusicPlayer, now = Date.now()) =>
 	player.state !== 'playing' &&
 	player.duration !== undefined &&
 	player.duration > 0 &&
 	player.position !== undefined &&
-	player.position >= player.duration - 2;
+	(player.position >= player.duration - 2 || (player.kind === 'brief' && isParkedAtStart(player, now)));
 
 /**
  * A track is loaded: playing, or paused. Music Assistant's WiiM and Sonos players report a pause
