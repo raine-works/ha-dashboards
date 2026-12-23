@@ -90,7 +90,7 @@ is tonal too, tinted amber.
 ### CheckRow
 
 One of several things to pick (the speakers an announcement plays on, the people a message goes
-to): the name, a muted word ("Off", "Playing"), and a check at the end, an empty ring until picked;
+to): the name, a muted word ("Off", "Playing") or, for more than a word, a line under the name, and a check at the end, an empty ring until picked;
 the whole row is the target (`ui/check-row.tsx`). Rows stack on one surface in a `SectionGroup`,
 whose actions are All / None. Picking many is a check, never a radio circle.
 

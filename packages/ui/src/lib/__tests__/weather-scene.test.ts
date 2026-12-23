@@ -14,7 +14,9 @@ describe('weatherScene', () => {
 	it('draws each of Home Assistant’s conditions but exceptional', () => {
 		const shown = (condition: string) => {
 			const s = weatherScene(weather(condition), day);
-			return s && [s.sky, s.clouds, s.fog && 'fog', s.fall, s.wind && 'wind', s.lightning && 'glow'].filter(Boolean);
+			return (
+				s && [s.sky, s.clouds, s.fog && 'fog', s.fall, s.wind && 'wind', s.lightning && 'lightning'].filter(Boolean)
+			);
 		};
 		expect(shown('sunny')).toEqual(['sun']);
 		expect(shown('clear-night')).toEqual(['stars']);
@@ -26,8 +28,8 @@ describe('weatherScene', () => {
 		expect(shown('snowy')).toEqual([1, 'snow']);
 		expect(shown('snowy-rainy')).toEqual([2, 'sleet']);
 		expect(shown('hail')).toEqual([2, 'hail']);
-		expect(shown('lightning')).toEqual([3, 'glow']);
-		expect(shown('lightning-rainy')).toEqual([2, 'pour', 'glow']);
+		expect(shown('lightning')).toEqual([3, 'lightning']);
+		expect(shown('lightning-rainy')).toEqual([2, 'pour', 'lightning']);
 		expect(shown('windy')).toEqual(['sun', 'wind']);
 		expect(shown('windy-variant')).toEqual([2, 'wind']);
 	});

@@ -6,6 +6,8 @@ for each kind of push. The choice is kept by the integration for that person, so
 every phone they have. Only a household member signed in sees it: never a wall panel's shared user
 or the admin.
 
+![Phone Alerts: a switch for each kind of push](images/phone-alerts.webp)
+
 | Kind | `category` | What it covers |
 | :--- | :--- | :--- |
 | Security | `security` | The alarm going off, doors left open, locks that didn't lock. **Always on**: it can't be turned off |

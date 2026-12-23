@@ -11,6 +11,7 @@
 import type React from 'preact/compat';
 import { useEffect, useId, useState } from 'preact/compat';
 import { makeGust, makeLeaf } from '../../lib/gusts';
+import { makeFlash } from '../../lib/lightning';
 import type { WeatherFall, WeatherScene } from '../../lib/weather-scene';
 import styles from './weather.css' with { type: 'text' };
 
@@ -186,6 +187,38 @@ const Gusts: React.FC<{ strength: 1 | 2; paused: boolean }> = ({ strength, pause
 	);
 };
 
+/** One flash of lightning after another, each made up as the last one dies away. */
+const Lightning: React.FC<{ paused: boolean }> = ({ paused }) => {
+	const [flash, setFlash] = useState(makeFlash);
+	const [lit, setLit] = useState(false);
+	const { id, left, width, strength, flickers, pause, seconds } = flash;
+	useEffect(() => {
+		if (lit || paused) return;
+		const timer = setTimeout(() => setLit(true), pause * 1000);
+		return () => clearTimeout(timer);
+	}, [lit, paused, pause]);
+	if (!lit) return null;
+	return (
+		<div
+			key={id}
+			className="weather-lightning weather-falling"
+			data-flickers={flickers}
+			style={
+				{
+					left: `${left - width / 2}%`,
+					width: `${width}%`,
+					'--weather-strength': strength,
+					animationDuration: `${seconds}s`,
+				} as React.CSSProperties
+			}
+			onAnimationEnd={() => {
+				setLit(false);
+				setFlash(makeFlash());
+			}}
+		/>
+	);
+};
+
 /** One leaf after another tumbling across, each at its own height and pace. */
 const Leaves: React.FC<{ strength: 1 | 2 }> = ({ strength }) => {
 	const [leaf, setLeaf] = useState(() => makeLeaf(strength));
@@ -324,7 +357,7 @@ const WeatherLayers: React.FC<{ scene: WeatherScene; paused?: boolean }> = ({ sc
 					<div className="weather-fog" data-far="" />
 				</>
 			)}
-			{lightning && <div className="weather-lightning" />}
+			{lightning && <Lightning paused={paused === true} />}
 			{wind !== 0 && <Wind strength={wind} heading={heading} leaves={!fall} paused={paused === true} />}
 			{fall && <Falling fall={fall} lean={lean} />}
 		</div>

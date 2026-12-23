@@ -82,7 +82,7 @@
 					"home_path": "The Home dashboard's path (/dashboard-home/home): to-do pushes open their item there.",
 					"music_speakers": "The speakers the music player lists, in this order: Music Assistant's. Empty lists the ones labeled Household Speaker, or every one if none is.",
 					"message_speakers": "The speakers the Messages dialog offers. Only speakers that play announcements can be picked. Empty offers every one.",
-					"message_tvs": "The TVs the Messages dialog offers. Empty offers every Raineworks TV."
+					"message_tvs": "The TVs the Messages dialog offers. Empty offers every TV of the Google TV by Raineworks integration."
 				}
 			},
 			"chimes": {

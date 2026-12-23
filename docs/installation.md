@@ -46,12 +46,12 @@ room, so it shows the lamps and ceiling lights people switch, not every LED in t
 Scenes show on their rooms when you use [Stateful Scenes](https://github.com/hugobloem/stateful_scenes).
 
 Speakers and TVs work the same way, but only if you want them to. The dashboards list every speaker
-and every Raineworks TV until you give one of them the label:
+and every TV of Google TV by Raineworks until you give one of them the label:
 
 - **Household Speaker** (`household_speaker`), on the speakers' `media_player`s (Music Assistant's,
   where it's in use): from then on
   only labeled speakers show in the music player, the Messages dialog and the Daily dialog's Play on.
-- **Household TV** (`household_tv`), on Raineworks TV's `media_player`s: from then on only labeled
+- **Household TV** (`household_tv`), on Google TV by Raineworks' `media_player`s: from then on only labeled
   TVs show in the TVs dialog, the Messages dialog and Party mode's Show on TVs. Party mode lists
   Music Assistant's display for each labeled TV that's available, matched to it by name.
 
@@ -62,7 +62,7 @@ whatever their label. Left empty, it lists them as above. Bedtime routines still
 The Messages dialog can have its own too: **Settings → Devices & services → Raineworks Dashboards →
 Configure → House → Messages speakers and Messages TVs** pick exactly which it offers (only speakers
 that play announcements can be picked). Left empty, it offers every speaker that plays announcements
-and every Raineworks TV (the labels above still apply).
+and every TV of Google TV by Raineworks (the labels above still apply).
 
 Put speakers and TVs in their rooms' areas too: a message sent from the Messages dialog to a TV and a
 speaker in the same area shows on the TV (a card sized to the message) and is spoken only by the
@@ -71,7 +71,7 @@ Assistant's, Sonos's) shows in the dialog as its group, one row naming every spe
 picks the whole group, which hears the message together.
 
 Announcements play on speakers that support them (Music Assistant, Sonos, Google Cast, ESPHome,
-Raineworks TV); one that doesn't is left out, and the announce action names it in its answer
+Google TV by Raineworks); one that doesn't is left out, and the announce action names it in its answer
 (`unsupported`). The chime and the message are joined into one file, and each speaker gets it its
 own way:
 

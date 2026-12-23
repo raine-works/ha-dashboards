@@ -3,6 +3,7 @@ import { parseCameraWidgets } from '@app/ui/lib/camera-widgets';
 import { parseHouseConfig } from '@app/ui/lib/house-config';
 import { type ModuleHass, moduleReport } from '@app/ui/lib/modules';
 import { applyTimerMessage, type HouseTimer, type TimerListMessage, timerSecondsLeft } from '@app/ui/lib/timers';
+import { FULL_HOUSE } from './full-house';
 import { createDemoHass } from './hass';
 
 describe('the demo house', () => {
@@ -106,5 +107,22 @@ describe('the demo house', () => {
 		await demo.get().callWS?.({ type: 'raineworks_dashboards/camera_widgets/save', view: 'driveway', widgets: [] });
 		expect(views.driveway).toEqual([]);
 		expect(views.front_yard).toHaveLength(5);
+	});
+
+	it('has every feature as the full house', () => {
+		// The weather effects are an option, which `?weather=` shows in the demo
+		const house = parseHouseConfig({ ...FULL_HOUSE, weather_effects: true });
+		const report = moduleReport({ hass: createDemoHass(() => {}, { full: true }).get() as ModuleHass, house });
+		expect(report.filter((r) => r.state !== 'on')).toEqual([]);
+	});
+
+	it('answers for the integration as the full house, and leaves its own actions working', async () => {
+		const demo = createDemoHass(() => {}, { full: true });
+		const hass = demo.get();
+		expect(await hass.callWS?.<unknown>({ type: 'raineworks_dashboards/info' })).toMatchObject({
+			household: ['person.alex', 'person.sam'],
+		});
+		await hass.callService('media_player', 'media_pause', { entity_id: 'media_player.living_room' });
+		expect(demo.get().states['media_player.living_room']?.state).toBe('paused');
 	});
 });

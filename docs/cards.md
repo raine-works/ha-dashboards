@@ -3,7 +3,7 @@
 The dashboards are made to replace Home Assistant's own interface, and the two cards below are whole
 dashboards: put one in a `panel: true` view, alone. For a house that only wants a part of them, the
 [section cards](#section-cards-your-own-layout) are the same parts one at a time, to place among its own
-cards.
+cards. What each part does, with pictures, is in [Features](features.md).
 
 ## `custom:home-dashboard`
 
@@ -128,7 +128,7 @@ house:
   announce_speaker: media_player.kitchen      # the timers, the daily brief's first pick
   music_speakers: [media_player.kitchen]      # the music player's speakers, in this order (else the labeled ones, or every one)
   message_speakers: [media_player.kitchen]    # the Messages dialog's speakers (else every one that announces)
-  message_tvs: [media_player.den_tv]          # the Messages dialog's TVs (else every Raineworks TV)
+  message_tvs: [media_player.den_tv]          # the Messages dialog's TVs (else every Google TV)
   weather: weather.home                       # else the first weather entity
   alarm_panel: alarm_control_panel.alarmo     # else Alarmo's, else the first
   weather_effects: true                       # the weather outside over the dashboards, faintly (off by default)
@@ -174,9 +174,17 @@ house:
 
 ## Weather effects
 
+![Snow falling faintly over the Home dashboard](images/weather-effects.webp)
+
 The weather outside, drawn faintly and in motion over a whole dashboard: rain, a downpour, snow, sleet,
-hail, wind, clouds, fog, the sun's glow, the stars, and a slow glow for distant lightning. They follow the
-weather entity as it changes.
+hail, wind, clouds, fog, the sun's glow, the stars, and thunderstorms: faint flashes of lightning at
+random, over heavy rain when it's raining too. All of them are silent. They follow the weather entity as it changes.
+
+![A thunderstorm: a flash of lightning over the rain](images/weather-lightning.webp)
+
+| Pouring | Windy | A clear night |
+| --- | --- | --- |
+| ![Heavy rain, falling at a slant](images/weather-rain.webp) | ![A gust of wind](images/weather-wind.webp) | ![Stars](images/weather-night.webp) |
 
 - **On and off**: Settings → Devices & services → Raineworks Dashboards → Configure → **House** →
   **Weather effects**. Off by default. A card's `house: { weather_effects: false }` (or `true`) wins for
@@ -186,15 +194,20 @@ weather entity as it changes.
   condition, each drawn as it goes and none alike, with a few leaves when nothing is falling); its cloud coverage; and the sun, whose glow rises on the left and sets on the right.
 - **Never in the way**: they let every tap through, sit under dialogs, toasts and the tab bar, fade out
   toward the bottom of the screen, and keep text at 4.5:1 or better.
+- **Lightning is gentle**: each flash is a faint light along the top of the screen, somewhere new each time, that
+  flickers one to three times and dies away. The next comes seconds later, never on a beat, and there are never more than
+  three flickers in a second.
 - **When they rest**: they pause behind an open dialog and in a hidden tab. With reduced motion (the
   device's, the integration's Animations, or a card's `motion: reduced`) nothing falls or blows: only the
   still light of the sun, stars, clouds or fog stays. A wall panel hides them during bedtime.
-- **See one now**: add `?weather=snowy` to a dashboard's address, or any other
+- **See one now**: add `?weather=snowy` (or `?weather=lightning-rainy` for a thunderstorm) to a dashboard's address, or any other
   [Home Assistant condition](https://www.home-assistant.io/integrations/weather/#condition-mapping), even
   with the effects off. Reload the page to go back to the real weather.
 - The section cards don't draw them: a page of your own layout holds other cards too.
 
 ## Bedtime
+
+![Home Bedtime asking first, with what it will do](images/bedtime.webp)
 
 Each room's bedtime (the integration's Bedtime switches) and Home Bedtime turn things off by label,
 so a new lamp, TV or speaker joins bedtime once it's labeled and in its room:
@@ -213,6 +226,8 @@ are your own automations, triggered by the Bedtime switches; the dialog lists th
 from the same labels the automations use.
 
 ## Timers
+
+![Two timers running on a wall panel](images/timers.webp)
 
 A wall panel with `timer: true` has the house's timers in its header: the next one counting down, how
 many more there are, and **Done** once one has finished. A tap opens them all.
@@ -277,6 +292,8 @@ select: its options are the presets' names as you typed them (`Away`, not `away`
 
 ## Camera widgets
 
+![Lights, a lock and another camera on the picture, and a scene under it](images/cameras.webp)
+
 A camera's picture can have widgets on it, each where the thing it's for is: the porch light on the
 porch, the driveway's camera at the gate. Everyone who opens the camera sees and uses them.
 
@@ -317,6 +334,8 @@ their Home Assistant account may read. The integration keeps them (`.storage/rai
 so they need its version from the same release as the dashboards or later; without it there's no pencil.
 
 ## Robot vacuums
+
+![A robot vacuum's dialog, with its rooms](images/vacuum.webp)
 
 Every robot vacuum in Home Assistant shows on every card (a Matter vacuum such as a Matic, a
 Roborock, any `vacuum.*`; never a Litter-Robot, whose litter box Home Assistant also calls a

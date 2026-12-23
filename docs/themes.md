@@ -15,6 +15,8 @@ stay the same in every theme.
 
 ## Picking your theme
 
+![The Appearance dialog](images/appearance.webp)
+
 On the Home dashboard, open **Appearance** (in the More menu on a wide screen, the sun or moon
 button on a phone): choose Light, Dark or Auto, and a theme. Your choice is saved to your Home
 Assistant profile, so it follows you to every device. **House theme** goes back to the house's.

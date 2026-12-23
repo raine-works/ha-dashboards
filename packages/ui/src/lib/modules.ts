@@ -289,7 +289,7 @@ export const MODULES: readonly DashboardModule[] = [
 		id: 'tvs',
 		name: 'TVs',
 		description: "Power, what's on with its poster, volume, the TV's apps and inputs, and a remote",
-		needs: 'The Raineworks TV integration (raine-works/ha-googletv)',
+		needs: 'The Google TV by Raineworks integration (raine-works/ha-googletv)',
 		watch: ['media_player'],
 		detect: ({ hass }) => discoverTvs(states(hass), hass).length > 0,
 	},
