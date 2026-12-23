@@ -366,7 +366,7 @@ vacuum: the Pets dialog has it).
 
 ## Cars
 
-![A car's dialog: its charge, controls and place](images/cars.webp)
+![A car's dialog: its charge and driving over the last days, and its controls](images/cars.webp)
 
 Every car in Home Assistant shows on every card, whichever integration it comes from; several at once are fine:
 
@@ -380,6 +380,10 @@ Every car in Home Assistant shows on every card, whichever integration it comes 
   while one charges. Otherwise they're in More (**Cars**), and on a phone's header as a chip that stays.
 - **Its dialog**: its battery or fuel and range, what it's doing, its warnings (tires, fluids, low fuel), its controls,
   and where it is on a map with when it was last heard from. With several cars, a chip each switches between them.
+- **Its charts**, each for a car that reports what it's drawn from: its charge or fuel over the last 7 days, how far it
+  was driven each day of the last 14, how much it charged each day (worked out from its charging power, so about right),
+  and its temperatures over the last 24 hours. Its tires' pressures are beside them. They're read from Home Assistant's
+  history, so a new car's fill in over its first days, and a sensor you've left out of the recorder has none.
 - **On the map**: the [People](features.md#people) map has the cars on it too.
 - **Its controls** are the ones it has. A Tesla has the most: locks, climate, charging and its limit, the charge port,
   trunk, frunk, windows, Sentry Mode, flash and honk. Kia Connect has locks, climate, windows on some cars, and flash and

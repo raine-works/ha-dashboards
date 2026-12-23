@@ -1,7 +1,7 @@
 /**
- * The cars' dialog: how much each has left to drive on, what it's doing, its controls (each there
- * when the car has it, and off with the reason where the house's Car controls setting says so) and
- * where it is. Loaded when it first opens (CarDialogOnDemand.tsx).
+ * The cars' dialog: how much each has left to drive on, what it's doing and its controls (each there
+ * when the car has it, and off with the reason where the house's Car controls setting says so) beside
+ * its readings, their charts (CarInsights.tsx) and where it is. Loaded when it first opens (CarDialogOnDemand.tsx).
  *
  * @module
  */
@@ -11,6 +11,7 @@ import {
 	BatteryCharging,
 	CarFront,
 	Car as CarIcon,
+	Clock,
 	Fan,
 	Fuel,
 	Lightbulb,
@@ -42,7 +43,6 @@ import {
 	type CarClimate,
 	type CarRole,
 	type CarView,
-	carEnergy,
 	carPins,
 	carStatus,
 	chargeLeft,
@@ -76,10 +76,14 @@ import {
 	Switch,
 } from '../ui';
 import type { CarDialogProps } from './CarDialogOnDemand';
+import { CarInsights } from './CarInsights';
 import { type CarState, useCarGate } from './useCars';
 
 // The map brings Leaflet (~150KB): only for a car whose place is known
 const PeopleMap = lazy(() => import('../people/PeopleMap').then((m) => ({ default: m.PeopleMap })));
+
+/** The charts' card (`ChartCard`), for what sits beside them. */
+const CARD = 'flex shrink-0 flex-col rounded-lg border bg-card';
 
 /** `cover` supported_features: can be closed from here (Tesla's frunk only opens). */
 const COVER_CLOSE = 2;
@@ -631,13 +635,17 @@ const CarPlace: React.FC<{ state: CarState; isOpen: boolean; now: number }> = ({
 	const zones = useMapZones(isOpen);
 	const street = usePlace({ ...view, inZone: !!view.zones?.length }, isOpen);
 	const pins = carPins([state]);
+	const ago = view.updated ? formatAgo(view.updated, now) : undefined;
+	// A car that never says where it is still says when it was last heard from
+	const located = car.entities.location !== undefined;
+	if (!located && !ago) return null;
 	return (
-		<section className="flex flex-col gap-3">
+		<section className={cn(CARD, 'gap-3 p-3', pins.length > 0 ? 'min-h-52' : 'self-start')}>
 			<DeviceRow
-				icon={pins.length ? <MapPin /> : <MapPinOff />}
+				icon={!located ? <Clock /> : pins.length ? <MapPin /> : <MapPinOff />}
 				tone={view.place === 'Home' ? 'success' : 'off'}
-				name={street ?? view.place}
-				status={view.updated ? `Updated ${formatAgo(view.updated, now).toLowerCase()}` : undefined}
+				name={located ? (street ?? view.place) : 'Last heard from'}
+				status={located && ago ? `Updated ${ago.toLowerCase()}` : ago}
 			/>
 			{isOpen && pins.length > 0 && (
 				<Suspense
@@ -648,9 +656,8 @@ const CarPlace: React.FC<{ state: CarState; isOpen: boolean; now: number }> = ({
 						</div>
 					}
 				>
-					{/* Its drags are the map's, never the sheet's */}
-					<div data-sheet-no-drag>
-						<PeopleMap key={car.id} people={pins} zones={zones} focus={null} className="h-48" />
+					<div className="relative min-h-48 flex-1">
+						<PeopleMap key={car.id} people={pins} zones={zones} focus={null} className="absolute inset-0" />
 					</div>
 				</Suspense>
 			)}
@@ -692,26 +699,21 @@ export const CarDialog: React.FC<CarDialogProps> = ({ isOpen, onClose, cars, ini
 	const now = useNow(isOpen, 30_000);
 	const shown = cars.find((c) => c.car.id === pick) ?? cars.find((c) => c.car.id === initial) ?? cars[0];
 	const gate = useCarGate(shown?.view);
-	const outside = shown?.view.outside;
-	const odometer = shown?.view.odometer;
-	const facts = [
-		odometer && `${formatMeasure(odometer)} driven`,
-		outside && `${formatMeasure(outside)} outside`,
-	].filter(Boolean);
 	const close = () => {
 		setPick(null);
 		onClose();
 	};
 
+	const level = shown && (shown.view.battery ?? shown.view.fuel);
 	return (
 		<Dialog open={isOpen} onOpenChange={(open) => !open && close()}>
-			<DialogContent size="detail" className="gap-5">
+			<DialogContent size="workspace">
 				<DialogHeader>
 					<DialogTitle>{shown?.car.name ?? 'Cars'}</DialogTitle>
 					<DialogDescription>{shown ? (shown.car.model ?? 'Car') : 'No cars'}</DialogDescription>
 				</DialogHeader>
 				{cars.length > 1 && (
-					<ChipRow>
+					<ChipRow className="shrink-0">
 						{cars.map((c) => (
 							<Button
 								key={c.car.id}
@@ -726,40 +728,62 @@ export const CarDialog: React.FC<CarDialogProps> = ({ isOpen, onClose, cars, ini
 					</ChipRow>
 				)}
 				{shown && (
-					<>
-						<div className="flex items-center gap-3">
-							<IconTile tone={shown.view.charging === 'charging' ? 'success' : shown.view.driving ? 'info' : 'off'}>
-								{shown.view.driving ? <CarFront /> : <CarIcon />}
-							</IconTile>
-							<div className="flex min-w-0 flex-1 flex-col">
-								<span className="truncate font-medium text-body">{carEnergy(shown.view) ?? carStatus(shown.view)}</span>
-								<span className="truncate text-caption text-muted-foreground touch:text-sm">
-									{[carEnergy(shown.view) && carStatus(shown.view), ...facts].filter(Boolean).join(' · ')}
-								</span>
-							</div>
+					// Only this scrolls, never the title and the close button: all of it on a phone, each column side by side
+					<div
+						key={shown.car.id}
+						className="grid min-h-0 flex-1 content-start gap-4 max-md:overflow-y-auto md:grid-cols-[minmax(0,1fr)_22rem] md:content-stretch lg:grid-cols-[minmax(0,1fr)_24rem]"
+					>
+						{/* Now and what it can be asked to do: first on a phone, at the side elsewhere */}
+						<div className="flex min-w-0 flex-col gap-4 md:col-start-2 md:row-start-1 md:min-h-0 md:overflow-y-auto">
+							<section className={cn(CARD, 'gap-4 p-4')}>
+								<div className="flex items-center gap-4">
+									<IconTile tone={shown.view.charging === 'charging' ? 'success' : shown.view.driving ? 'info' : 'off'}>
+										{shown.view.driving ? <CarFront /> : <CarIcon />}
+									</IconTile>
+									{level != null && (
+										<span className="font-light text-5xl tabular-nums leading-none tracking-tight">
+											<NumberFlow value={level} suffix="%" />
+										</span>
+									)}
+									<div className="flex min-w-0 flex-1 flex-col">
+										<span className="truncate font-semibold text-lg">
+											{shown.view.range ? formatMeasure(shown.view.range) : carStatus(shown.view)}
+										</span>
+										{shown.view.range && (
+											<span className="truncate text-muted-foreground text-sm">{carStatus(shown.view)}</span>
+										)}
+									</div>
+								</div>
+								<Energy view={shown.view} />
+							</section>
+							{shown.view.warnings.length > 0 && (
+								<Alert variant="warning" className="shrink-0">
+									<TriangleAlert />
+									<AlertTitle>{shown.view.warnings[0]}</AlertTitle>
+									{shown.view.warnings.length > 1 && (
+										<AlertDescription>{shown.view.warnings.slice(1).join(' · ')}</AlertDescription>
+									)}
+								</Alert>
+							)}
+							{gate && (
+								<Alert className="shrink-0">
+									<Lock />
+									<AlertTitle>{gate}</AlertTitle>
+								</Alert>
+							)}
+							{/* Gone for a car with nothing to control */}
+							<section className={cn(CARD, 'gap-4 p-4 has-[>div:only-child:empty]:hidden')}>
+								<CarControls state={shown} gate={gate} now={now} />
+								{shown.car.other && <OtherParts car={shown.car} gate={gate} available={shown.view.available} />}
+							</section>
 						</div>
-						<Energy view={shown.view} />
-						{shown.view.warnings.length > 0 && (
-							<Alert variant="warning">
-								<TriangleAlert />
-								<AlertTitle>{shown.view.warnings[0]}</AlertTitle>
-								{shown.view.warnings.length > 1 && (
-									<AlertDescription>{shown.view.warnings.slice(1).join(' · ')}</AlertDescription>
-								)}
-							</Alert>
-						)}
-						{gate && (
-							<Alert>
-								<Lock />
-								<AlertTitle>{gate}</AlertTitle>
-							</Alert>
-						)}
-						<CarControls key={shown.car.id} state={shown} gate={gate} now={now} />
-						{shown.car.other && (
-							<OtherParts key={`other-${shown.car.id}`} car={shown.car} gate={gate} available={shown.view.available} />
-						)}
-						<CarPlace state={shown} isOpen={isOpen} now={now} />
-					</>
+						{/* What it's been doing, and where it is */}
+						<div className="flex min-w-0 flex-col gap-4 md:col-start-1 md:row-start-1 md:min-h-0 md:overflow-y-auto">
+							<CarInsights state={shown} isOpen={isOpen}>
+								<CarPlace state={shown} isOpen={isOpen} now={now} />
+							</CarInsights>
+						</div>
+					</div>
 				)}
 			</DialogContent>
 		</Dialog>

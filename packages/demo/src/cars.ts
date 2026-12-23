@@ -13,6 +13,10 @@ const HOME = { latitude: 40.0, longitude: -91.8 };
 const TEMPS = { min_temp: 60, max_temp: 82, target_temp_step: 1 };
 const READ_WRITE = { supported_features: 3 };
 
+/** A pressure sensor for each tire. */
+const tires = (key: string, places: string[], psi: string[]): Row[] =>
+	places.map((place, i) => ['sensor', `${key}_${place}`, psi[i], { unit_of_measurement: 'psi' }]);
+
 const HATCHBACK: Row[] = [
 	['lock', 'vehicle_state_locked', 'locked'],
 	[
@@ -26,6 +30,9 @@ const HATCHBACK: Row[] = [
 	['sensor', 'charge_state_battery_range', '198.4', { unit_of_measurement: 'mi' }],
 	['sensor', 'charge_state_charging_state', 'charging'],
 	['sensor', 'charge_state_minutes_to_full_charge', new Date(Date.now() + 95 * 60_000).toISOString()],
+	['sensor', 'charge_state_charger_power', '7.2', { unit_of_measurement: 'kW', device_class: 'power' }],
+	['sensor', 'climate_state_inside_temp', '58', { unit_of_measurement: '°F' }],
+	...tires('vehicle_state_tpms_pressure', ['fl', 'fr', 'rl', 'rr'], ['42', '42', '41', '42']),
 	['sensor', 'climate_state_outside_temp', '41', { unit_of_measurement: '°F' }],
 	['sensor', 'drive_state_shift_state', 'p'],
 	['sensor', 'vehicle_state_odometer', '8214.6', { unit_of_measurement: 'mi' }],
@@ -52,6 +59,8 @@ const VAN: Row[] = [
 	['sensor', 'fuel_level', '58', { unit_of_measurement: '%' }],
 	['sensor', 'total_driving_range', '271', { unit_of_measurement: 'mi' }],
 	['sensor', 'odometer', '23180', { unit_of_measurement: 'mi' }],
+	['sensor', 'outside_temperature', '41', { unit_of_measurement: '°F' }],
+	...tires('tire_pressure', ['front_left', 'front_right', 'rear_left', 'rear_right'], ['35', '34', '35', '35']),
 	['sensor', 'last_updated_at', new Date(Date.now() - 12 * 60_000).toISOString()],
 	['binary_sensor', 'front_left_door_is_open', 'off', { device_class: 'door' }],
 	['binary_sensor', 'trunk_is_open', 'off', { device_class: 'door' }],
@@ -81,3 +90,62 @@ export const carEntities = (
 export const CAR_DEVICES: Record<string, HassDeviceRegistryEntry> = Object.fromEntries(
 	CARS.map(({ id, name, model }) => [`car_${id}`, { id: `car_${id}`, name, model, area_id: null }]),
 );
+
+const HOUR = 3_600_000;
+/** How far each car goes, hour by hour: to work and back on weekdays, an errand on some evenings and weekends. */
+const milesIn = (van: boolean, time: number) => {
+	const date = new Date(time);
+	const [hour, day] = [date.getHours(), date.getDate()];
+	const weekend = date.getDay() % 6 === 0;
+	if (weekend) return hour === 11 || hour === 15 ? 6 + ((day * 7) % 17) : 0;
+	if (hour === 8 || hour === 17) return (van ? 7 : 14) + (day % 3);
+	return hour === 19 && day % (van ? 2 : 3) === 0 ? 5 + (day % 5) : 0;
+};
+
+/** The hours of a period, oldest first. */
+const hoursOf = (from: number, to: number) =>
+	Array.from({ length: Math.ceil((to - from) / HOUR) }, (_, i) => from + i * HOUR);
+
+/** How far a car's odometer moved in a period, for its statistics; null for any other sensor. */
+export function carDistance(entityId: string, from: number, to: number): number | null {
+	if (!/^sensor\.(hatchback|van)_.*odometer$/.test(entityId)) return null;
+	return hoursOf(from, Math.min(to, Date.now())).reduce((sum, t) => sum + milesIn(entityId.includes('van'), t), 0);
+}
+
+/** A car's sensors over a period, as Home Assistant's history answers: each ends at what it is now. */
+export function carHistory(ids: readonly string[], from: number): Record<string, { s: string; lu: number }[]> {
+	const hours = hoursOf(from, Date.now());
+	const of = (id: string): number[] => {
+		const van = id.includes('van');
+		const miles = hours.map((t) => milesIn(van, t));
+		const at = (t: number) => new Date(t).getHours();
+		// Overnight, two nights in three; the van fills up on a Saturday
+		const charges = (t: number) => !van && at(t) < 3 && new Date(t).getDate() % 3 !== 0;
+		if (/battery_level|fuel_level/.test(id)) {
+			let level = van ? 46 : 58;
+			const levels = hours.map((t, i) => {
+				level -= miles[i] * (van ? 0.27 : 0.42);
+				if (charges(t)) level = Math.min(80, level + 12);
+				if (van && new Date(t).getDay() === 6 && at(t) === 12) level = 96;
+				return level;
+			});
+			const target = van ? 58 : 64;
+			const drift = target - levels[levels.length - 1];
+			return levels.map((l, i) => Math.round(Math.max(4, Math.min(100, l + (drift * i) / levels.length))));
+		}
+		if (id.endsWith('charger_power')) return hours.map((t) => (charges(t) ? 7.2 : 0));
+		if (id.endsWith('odometer')) {
+			let left = (van ? 23_180 : 8214.6) - miles.reduce((a, b) => a + b, 0);
+			return miles.map((m) => {
+				left += m;
+				return left;
+			});
+		}
+		const outside = (t: number) => Math.round(41 - 8 * Math.cos(((at(t) - 3) / 12) * Math.PI));
+		if (id.endsWith('inside_temp')) return hours.map((t, i) => (miles[i] ? 70 : outside(t) + 12));
+		return /outside_temp/.test(id) ? hours.map(outside) : [];
+	};
+	return Object.fromEntries(
+		ids.map((id) => [id, of(id).map((value, i) => ({ s: String(value), lu: hours[i] / 1000 }))]),
+	);
+}
