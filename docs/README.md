@@ -4,7 +4,7 @@
 | :--- | :--- |
 | [Installation](installation.md) | The integration, your first dashboard, labeling lights |
 | [Features](features.md) | What each part does and how to use it, with pictures: lighting, the alarm, cameras, climate, music and Party mode, TVs, messages, Assist, calendars, to-dos, the daily brief, pets, energy and more |
-| [The cards](cards.md) | `custom:home-dashboard` and `custom:wall-panel-dashboard`, the section cards for your own layout, their options, the `house` settings, bedtime, timers, thermostat presets, weather effects, camera widgets and robot vacuums |
+| [The cards](cards.md) | `custom:home-dashboard` and `custom:wall-panel-dashboard`, the section cards for your own layout, their options, the `house` settings, bedtime, timers, thermostat presets, weather effects, camera widgets, robot vacuums and cars |
 | [Themes](themes.md) | Picking a theme, the house theme, a theme for one dashboard |
 | [Phone alerts](phone-alerts.md) | Which pushes each household member gets, and sending a push in a category |
 | [Wall panels](wall-panels.md) | Tablets on the wall: their hardware, the status light, a shared user, the WebView they need (139 or later) |

@@ -10,6 +10,7 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.raineworks_dashboards.binary_sensor import is_fault
+from custom_components.raineworks_dashboards.modules import CAR_PLATFORMS
 
 FAULT = "binary_sensor.front_door_fault"
 
@@ -104,3 +105,17 @@ async def test_a_renamed_lock_is_still_followed(
     hass.states.async_set("lock.front_entry", "locked")
     await hass.async_block_till_done()
     assert hass.states.get(FAULT).state == "off"
+
+
+async def test_a_cars_lock_has_no_fault_sensor(
+    hass: HomeAssistant, lock: str, setup
+) -> None:
+    """Only the house's doors: a car's lock isn't one."""
+    entities = er.async_get(hass)
+    for platform in CAR_PLATFORMS:
+        entry = entities.async_get_or_create(
+            "lock", platform, "car", suggested_object_id=f"{platform}_car"
+        )
+        hass.states.async_set(entry.entity_id, "locked")
+    await setup()
+    assert hass.states.async_entity_ids("binary_sensor") == [FAULT]

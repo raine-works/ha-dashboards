@@ -4,8 +4,9 @@
  *
  * @module
  */
-import type { HassEntity } from '../types/homeassistant';
+import type { HassEntity, HomeAssistant } from '../types/homeassistant';
 import type { CameraDevice } from './cameras';
+import { isCarEntity } from './car-platforms';
 import type { EntityWatch } from './hass-store';
 import { isUnavailable } from './values';
 
@@ -97,8 +98,11 @@ export const openingsWatch =
 		return !entity || isOpeningEntity(entity);
 	};
 
-/** Doors, windows and garage doors: binary sensors and covers by device class. */
-export function discoverOpenings(states: Record<string, HassEntity>): Opening[] {
+/**
+ * Doors, windows and garage doors: binary sensors and covers by device class. With the entity
+ * registry, a car's doors and windows are left out (its own dialog has them).
+ */
+export function discoverOpenings(states: Record<string, HassEntity>, entities?: HomeAssistant['entities']): Opening[] {
 	const openings: Opening[] = [];
 	for (const id in states) {
 		// A domain test first: the house's thousand-odd other entities cost nothing more
@@ -112,7 +116,7 @@ export function discoverOpenings(states: Record<string, HassEntity>): Opening[] 
 				: domain === 'cover'
 					? COVER_KINDS[deviceClass ?? '']
 					: undefined;
-		if (!kind) continue;
+		if (!kind || isCarEntity(entities, id)) continue;
 
 		const isOpen = domain === 'cover' ? entity.state === 'open' || entity.state === 'opening' : entity.state === 'on';
 		openings.push({

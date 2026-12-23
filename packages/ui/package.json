@@ -18,6 +18,7 @@
 		"./alerts/open-sensors": "./src/components/alerts/OpenSensorsDialog.tsx",
 		"./laundry": "./src/components/laundry/LaundryCard.tsx",
 		"./climate": "./src/components/climate/ClimateSection.tsx",
+		"./cars": "./src/components/car/CarsCard.tsx",
 		"./people": "./src/components/people/PeopleDialog.tsx",
 		"./pets": "./src/components/pets/PetsDialog.tsx",
 		"./header": "./src/components/header/PanelHeader.tsx",

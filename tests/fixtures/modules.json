@@ -31,6 +31,7 @@
 				"people": "missing",
 				"pets": "missing",
 				"vacuums": "missing",
+				"cars": "missing",
 				"music": "missing",
 				"tvs": "missing",
 				"messages": "missing",
@@ -235,6 +236,7 @@
 				"people": "on",
 				"pets": "on",
 				"vacuums": "on",
+				"cars": "missing",
 				"music": "on",
 				"tvs": "on",
 				"messages": "on",
@@ -289,6 +291,7 @@
 				"people": "missing",
 				"pets": "missing",
 				"vacuums": "missing",
+				"cars": "missing",
 				"music": "missing",
 				"tvs": "missing",
 				"messages": "missing",
@@ -350,6 +353,7 @@
 				"people": "missing",
 				"pets": "missing",
 				"vacuums": "missing",
+				"cars": "missing",
 				"music": "missing",
 				"tvs": "missing",
 				"messages": "missing",
@@ -542,6 +546,7 @@
 				"people": "missing",
 				"pets": "missing",
 				"vacuums": "missing",
+				"cars": "missing",
 				"music": "on",
 				"tvs": "missing",
 				"messages": "missing",
@@ -661,6 +666,7 @@
 				"people": "missing",
 				"pets": "missing",
 				"vacuums": "missing",
+				"cars": "missing",
 				"music": "missing",
 				"tvs": "on",
 				"messages": "missing",
@@ -671,6 +677,351 @@
 				"assist": "on",
 				"holidays": "off",
 				"guest_wifi": "on"
+			}
+		},
+		{
+			"name": "only a car",
+			"hass": {
+				"states": {
+					"lock.car": {
+						"entity_id": "lock.car",
+						"state": "locked",
+						"attributes": {}
+					},
+					"climate.car": {
+						"entity_id": "climate.car",
+						"state": "off",
+						"attributes": {}
+					},
+					"cover.car_trunk": {
+						"entity_id": "cover.car_trunk",
+						"state": "open",
+						"attributes": {}
+					}
+				},
+				"entities": {
+					"lock.car": {
+						"entity_id": "lock.car",
+						"labels": [],
+						"hidden": false,
+						"platform": "kia_uvo",
+						"translation_key": "door_lock",
+						"device_id": "car"
+					},
+					"climate.car": {
+						"entity_id": "climate.car",
+						"labels": [],
+						"hidden": false,
+						"platform": "kia_uvo",
+						"translation_key": "climate_control",
+						"device_id": "car"
+					},
+					"cover.car_trunk": {
+						"entity_id": "cover.car_trunk",
+						"labels": [],
+						"hidden": false,
+						"platform": "teslemetry",
+						"translation_key": "vehicle_state_rt",
+						"device_id": "car"
+					}
+				},
+				"devices": { "car": { "id": "car", "name": "Hatchback" } }
+			},
+			"house": { "car_controls": "home" },
+			"states": {
+				"lighting": "missing",
+				"bedtime": "missing",
+				"security": "missing",
+				"alarm": "missing",
+				"cameras": "missing",
+				"climate": "missing",
+				"thermostat_presets": "missing",
+				"timers": "missing",
+				"covers": "missing",
+				"fans": "missing",
+				"diffusers": "missing",
+				"weather": "missing",
+				"weather_effects": "missing",
+				"calendar": "missing",
+				"todo": "missing",
+				"notifications": "on",
+				"people": "missing",
+				"pets": "missing",
+				"vacuums": "missing",
+				"cars": "on",
+				"music": "missing",
+				"tvs": "missing",
+				"messages": "missing",
+				"printer": "missing",
+				"laundry": "missing",
+				"energy": "on",
+				"daily": "missing",
+				"assist": "on",
+				"holidays": "on",
+				"guest_wifi": "missing"
+			}
+		},
+		{
+			"name": "only another car",
+			"hass": {
+				"states": {
+					"lock.wagon_lock": {
+						"entity_id": "lock.wagon_lock",
+						"state": "locked",
+						"attributes": {}
+					},
+					"climate.wagon_climate": {
+						"entity_id": "climate.wagon_climate",
+						"state": "off",
+						"attributes": {}
+					},
+					"sensor.wagon_total_odometer": {
+						"entity_id": "sensor.wagon_total_odometer",
+						"state": "9",
+						"attributes": {}
+					}
+				},
+				"entities": {
+					"lock.wagon_lock": {
+						"entity_id": "lock.wagon_lock",
+						"labels": [],
+						"hidden": false,
+						"platform": "some_brand",
+						"device_id": "car"
+					},
+					"climate.wagon_climate": {
+						"entity_id": "climate.wagon_climate",
+						"labels": [],
+						"hidden": false,
+						"platform": "some_brand",
+						"device_id": "car"
+					},
+					"sensor.wagon_total_odometer": {
+						"entity_id": "sensor.wagon_total_odometer",
+						"labels": [],
+						"hidden": false,
+						"platform": "some_brand",
+						"device_id": "car"
+					}
+				},
+				"devices": { "car": { "id": "car", "name": "Wagon" } }
+			},
+			"house": {},
+			"states": {
+				"lighting": "missing",
+				"bedtime": "missing",
+				"security": "missing",
+				"alarm": "missing",
+				"cameras": "missing",
+				"climate": "missing",
+				"thermostat_presets": "missing",
+				"timers": "missing",
+				"covers": "missing",
+				"fans": "missing",
+				"diffusers": "missing",
+				"weather": "missing",
+				"weather_effects": "missing",
+				"calendar": "missing",
+				"todo": "missing",
+				"notifications": "on",
+				"people": "missing",
+				"pets": "missing",
+				"vacuums": "missing",
+				"cars": "on",
+				"music": "missing",
+				"tvs": "missing",
+				"messages": "missing",
+				"printer": "missing",
+				"laundry": "missing",
+				"energy": "on",
+				"daily": "missing",
+				"assist": "on",
+				"holidays": "on",
+				"guest_wifi": "missing"
+			}
+		},
+		{
+			"name": "what looks like a car",
+			"hass": {
+				"states": {
+					"device_tracker.phone_place": {
+						"entity_id": "device_tracker.phone_place",
+						"state": "home",
+						"attributes": {}
+					},
+					"lock.fuel_store_lock": {
+						"entity_id": "lock.fuel_store_lock",
+						"state": "locked",
+						"attributes": {}
+					}
+				},
+				"entities": {
+					"device_tracker.phone_place": {
+						"entity_id": "device_tracker.phone_place",
+						"labels": [],
+						"hidden": false,
+						"platform": "mobile_app",
+						"device_id": "phone"
+					},
+					"sensor.phone_car_odometer": {
+						"entity_id": "sensor.phone_car_odometer",
+						"labels": [],
+						"hidden": false,
+						"platform": "mobile_app",
+						"device_id": "phone"
+					},
+					"lawn_mower.mower_robot": {
+						"entity_id": "lawn_mower.mower_robot",
+						"labels": [],
+						"hidden": false,
+						"platform": "other",
+						"device_id": "mower"
+					},
+					"sensor.mower_mileage": {
+						"entity_id": "sensor.mower_mileage",
+						"labels": [],
+						"hidden": false,
+						"platform": "other",
+						"device_id": "mower"
+					},
+					"device_tracker.mower_place": {
+						"entity_id": "device_tracker.mower_place",
+						"labels": [],
+						"hidden": false,
+						"platform": "other",
+						"device_id": "mower"
+					},
+					"lock.fuel_store_lock": {
+						"entity_id": "lock.fuel_store_lock",
+						"labels": [],
+						"hidden": false,
+						"platform": "other",
+						"device_id": "lock"
+					},
+					"sensor.fuel_store_battery": {
+						"entity_id": "sensor.fuel_store_battery",
+						"labels": [],
+						"hidden": false,
+						"platform": "other",
+						"device_id": "lock"
+					}
+				},
+				"devices": {}
+			},
+			"house": {},
+			"states": {
+				"lighting": "missing",
+				"bedtime": "missing",
+				"security": "on",
+				"alarm": "missing",
+				"cameras": "missing",
+				"climate": "missing",
+				"thermostat_presets": "missing",
+				"timers": "missing",
+				"covers": "missing",
+				"fans": "missing",
+				"diffusers": "missing",
+				"weather": "missing",
+				"weather_effects": "missing",
+				"calendar": "missing",
+				"todo": "missing",
+				"notifications": "on",
+				"people": "missing",
+				"pets": "missing",
+				"vacuums": "missing",
+				"cars": "missing",
+				"music": "missing",
+				"tvs": "missing",
+				"messages": "missing",
+				"printer": "missing",
+				"laundry": "missing",
+				"energy": "on",
+				"daily": "missing",
+				"assist": "on",
+				"holidays": "on",
+				"guest_wifi": "missing"
+			}
+		},
+		{
+			"name": "car integrations without a car",
+			"hass": {
+				"states": {
+					"sensor.charger": {
+						"entity_id": "sensor.charger",
+						"state": "idle",
+						"attributes": {}
+					},
+					"lock.hidden_car": {
+						"entity_id": "lock.hidden_car",
+						"state": "locked",
+						"attributes": {}
+					},
+					"lock.other": {
+						"entity_id": "lock.other",
+						"state": "locked",
+						"attributes": {}
+					}
+				},
+				"entities": {
+					"sensor.charger": {
+						"entity_id": "sensor.charger",
+						"labels": [],
+						"hidden": false,
+						"platform": "tessie",
+						"translation_key": "wall_connector_state",
+						"device_id": "charger"
+					},
+					"lock.hidden_car": {
+						"entity_id": "lock.hidden_car",
+						"labels": [],
+						"hidden": true,
+						"platform": "tessie",
+						"translation_key": "vehicle_state_locked",
+						"device_id": "x"
+					},
+					"lock.other": {
+						"entity_id": "lock.other",
+						"labels": [],
+						"hidden": false,
+						"platform": "other",
+						"translation_key": "door_lock",
+						"device_id": "y"
+					}
+				},
+				"devices": {}
+			},
+			"house": { "car_controls": "nowhere" },
+			"states": {
+				"lighting": "missing",
+				"bedtime": "missing",
+				"security": "on",
+				"alarm": "missing",
+				"cameras": "missing",
+				"climate": "missing",
+				"thermostat_presets": "missing",
+				"timers": "missing",
+				"covers": "missing",
+				"fans": "missing",
+				"diffusers": "missing",
+				"weather": "missing",
+				"weather_effects": "missing",
+				"calendar": "missing",
+				"todo": "missing",
+				"notifications": "on",
+				"people": "missing",
+				"pets": "missing",
+				"vacuums": "missing",
+				"cars": "missing",
+				"music": "missing",
+				"tvs": "missing",
+				"messages": "missing",
+				"printer": "missing",
+				"laundry": "missing",
+				"energy": "on",
+				"daily": "missing",
+				"assist": "on",
+				"holidays": "on",
+				"guest_wifi": "missing"
 			}
 		},
 		{
@@ -705,6 +1056,7 @@
 				"people": "missing",
 				"pets": "missing",
 				"vacuums": "missing",
+				"cars": "missing",
 				"music": "missing",
 				"tvs": "missing",
 				"messages": "missing",
@@ -749,6 +1101,7 @@
 				"people": "missing",
 				"pets": "missing",
 				"vacuums": "missing",
+				"cars": "missing",
 				"music": "missing",
 				"tvs": "missing",
 				"messages": "missing",
@@ -796,6 +1149,7 @@
 				"people": "missing",
 				"pets": "missing",
 				"vacuums": "missing",
+				"cars": "missing",
 				"music": "missing",
 				"tvs": "missing",
 				"messages": "on",
@@ -814,6 +1168,7 @@
 			"raw": null,
 			"parsed": {
 				"weatherEffects": false,
+				"carControls": "anywhere",
 				"laundry": {},
 				"liveInputs": [],
 				"tts": { "streaming": false },
@@ -826,6 +1181,7 @@
 			"raw": "not a mapping",
 			"parsed": {
 				"weatherEffects": false,
+				"carControls": "anywhere",
 				"laundry": {},
 				"liveInputs": [],
 				"tts": { "streaming": false },
@@ -838,6 +1194,7 @@
 			"raw": ["a", "list"],
 			"parsed": {
 				"weatherEffects": false,
+				"carControls": "anywhere",
 				"laundry": {},
 				"liveInputs": [],
 				"tts": { "streaming": false },
@@ -850,6 +1207,7 @@
 			"raw": {},
 			"parsed": {
 				"weatherEffects": false,
+				"carControls": "anywhere",
 				"laundry": {},
 				"liveInputs": [],
 				"tts": { "streaming": false },
@@ -863,6 +1221,7 @@
 				"announce_speaker": " media_player.kitchen ",
 				"weather": "weather.home",
 				"weather_effects": false,
+				"car_controls": "same_zone",
 				"alarm_panel": "alarm_control_panel.alarmo",
 				"thermostats": [
 					{ "entity": "climate.main", "name": "Main Floor" },
@@ -937,6 +1296,7 @@
 				"announceSpeaker": "media_player.kitchen",
 				"weather": "weather.home",
 				"weatherEffects": false,
+				"carControls": "same_zone",
 				"alarmPanel": "alarm_control_panel.alarmo",
 				"thermostats": [
 					{ "entityId": "climate.main", "name": "Main Floor" },
@@ -995,6 +1355,7 @@
 					"announce_speaker",
 					"weather",
 					"weather_effects",
+					"car_controls",
 					"alarm_panel",
 					"laundry",
 					"guest_wifi_qr",
@@ -1012,6 +1373,7 @@
 				"announce_speaker": "light.kitchen",
 				"weather": "weather.home\n",
 				"weather_effects": "on",
+				"car_controls": "nowhere",
 				"guest_wifi_qr": "Image.Guest",
 				"alarm_panel": "",
 				"thermostats": "climate.main",
@@ -1029,6 +1391,7 @@
 			"parsed": {
 				"weather": "weather.home",
 				"weatherEffects": false,
+				"carControls": "home",
 				"laundry": {},
 				"liveInputs": [],
 				"tts": { "streaming": false },
@@ -1042,6 +1405,7 @@
 				"ignored": [
 					"announce_speaker",
 					"weather_effects",
+					"car_controls",
 					"guest_wifi_qr",
 					"alarm_panel",
 					"thermostats",

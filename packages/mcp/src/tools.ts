@@ -81,6 +81,7 @@ export function checkHouseSettings(parsed: unknown): { understood: string[]; ign
 		weather: !!house.weather,
 		// Off is a setting too: a card's turns the integration's off
 		weather_effects: typeof raw.weather_effects === 'boolean',
+		car_controls: raw.car_controls === house.carControls,
 		alarm_panel: !!house.alarmPanel,
 		thermostats: (house.thermostats?.length ?? 0) === count(raw.thermostats) && count(raw.thermostats) > 0,
 		laundry: !!(house.laundry.washer || house.laundry.dryer),

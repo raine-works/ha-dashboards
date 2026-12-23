@@ -186,7 +186,7 @@ export const AlarmCard: React.FC = () => {
 
 	const openNow = useHassSelector(
 		(hass) =>
-			discoverOpenings(hass?.states ?? {})
+			discoverOpenings(hass?.states ?? {}, hass?.entities)
 				.filter((o) => o.isOpen)
 				.map((o) => o.name),
 		{ watch: openingsWatch(() => getHass()?.states) },
@@ -202,7 +202,7 @@ export const AlarmCard: React.FC = () => {
 		const states = getHass()?.states ?? {};
 		const sensors = armBlockers(states[alarmEntity], states);
 		// Alarmo didn't say which: list whatever is open
-		const fallback = discoverOpenings(states)
+		const fallback = discoverOpenings(states, getHass()?.entities)
 			.filter((o) => o.isOpen)
 			.map((o) => o.name);
 		if (sensors.length || fallback.length) setBlocked({ mode, sensors: sensors.length ? sensors : fallback });

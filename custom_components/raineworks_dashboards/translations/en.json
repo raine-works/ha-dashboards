@@ -50,6 +50,7 @@
 					"announce_speaker": "Announcing speaker",
 					"weather": "Weather",
 					"weather_effects": "Weather effects",
+					"car_controls": "Car controls",
 					"thermostats": "Thermostats",
 					"tts_engine": "Voice (text-to-speech)",
 					"tts_voice": "Voice name",
@@ -69,6 +70,7 @@
 					"announce_speaker": "Where the house's timers announce that they're done, and the Daily dialog's first speaker.",
 					"weather": "Else the first weather entity.",
 					"weather_effects": "Shows the weather outside, faintly and in motion, over the dashboards: rain, snow, wind, clouds, fog, the sun's glow or the stars, following the weather entity. Still for a device or dashboard with reduced motion, and off on a wall panel during bedtime.",
+					"car_controls": "Where the dashboards let a car be controlled (locked, started, opened): anywhere, only while it's in the Home zone, or only while it's in the same zone as the dashboard (a wall panel is at home; anyone else's is where their person is). A guard in the dashboards, not a permission: Home Assistant itself still allows it.",
 					"thermostats": "The climate card's thermostats, in this order; else every thermostat.",
 					"tts_engine": "The house's voice for the intercom's typed messages and camera talkback; else the first text-to-speech entity.",
 					"tts_voice": "Named on every call, so a change of the engine's default never changes it.",
@@ -525,6 +527,15 @@
 				"state": {
 					"override": "Override"
 				}
+			}
+		}
+	},
+	"selector": {
+		"car_controls": {
+			"options": {
+				"anywhere": "Anywhere",
+				"home": "Only while the car is home",
+				"same_zone": "Only while the car and the dashboard are in the same zone"
 			}
 		}
 	}

@@ -9,6 +9,7 @@ import type React from 'preact/compat';
 import { ModuleGate } from '../../context/Modules';
 import { cn } from '../../lib/utils';
 import { AssistButton } from '../assist/AssistOverlay';
+import { CarButton } from '../car/CarButton';
 import { BirthdayEgg, HolidayEgg } from '../holiday/HolidayEgg';
 import { HolidayMuteButton } from '../holiday/HolidayMute';
 import { LaundryButton } from '../laundry/LaundryButton';
@@ -31,6 +32,7 @@ import {
 } from './HeaderControls';
 
 export { AssistButton } from '../assist/AssistOverlay';
+export { CarButton } from '../car/CarButton';
 export { EnergyButton } from '../energy/EnergyDialog';
 export { BirthdayEgg, HolidayEgg } from '../holiday/HolidayEgg';
 export { LaundryButton } from '../laundry/LaundryButton';
@@ -127,6 +129,10 @@ const PanelHeaderContent: React.FC<PanelHeaderProps> = ({
 					{/* While a robot vacuum cleans, heads home or needs help */}
 					<ModuleGate id="vacuums">
 						<VacuumButton size="md" />
+					</ModuleGate>
+					{/* While a car charges, or is parked with something open */}
+					<ModuleGate id="cars">
+						<CarButton size="md" />
 					</ModuleGate>
 				</div>
 			</div>

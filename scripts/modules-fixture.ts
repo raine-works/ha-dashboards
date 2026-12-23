@@ -175,6 +175,83 @@ const HOUSES: { name: string; hass: House; house?: unknown }[] = [
 		},
 	},
 	{
+		// A car's lock isn't a door of the house, its climate no thermostat
+		name: 'only a car',
+		hass: {
+			states: states(
+				state('lock.car', {}, 'locked'),
+				state('climate.car', {}, 'off'),
+				state('cover.car_trunk', {}, 'open'),
+			),
+			entities: entries(
+				entry('lock.car', { platform: 'kia_uvo', translation_key: 'door_lock', device_id: 'car' }),
+				entry('climate.car', { platform: 'kia_uvo', translation_key: 'climate_control', device_id: 'car' }),
+				entry('cover.car_trunk', { platform: 'teslemetry', translation_key: 'vehicle_state_rt', device_id: 'car' }),
+			),
+			devices: { car: { id: 'car', name: 'Hatchback' } },
+		},
+		house: { car_controls: 'home' },
+	},
+	{
+		// A car of an integration the dashboards don't know, found by what it reports
+		name: 'only another car',
+		hass: {
+			states: states(
+				state('lock.wagon_lock', {}, 'locked'),
+				state('climate.wagon_climate', {}, 'off'),
+				state('sensor.wagon_total_odometer', {}, '9'),
+			),
+			entities: entries(
+				entry('lock.wagon_lock', { platform: 'some_brand', device_id: 'car' }),
+				entry('climate.wagon_climate', { platform: 'some_brand', device_id: 'car' }),
+				entry('sensor.wagon_total_odometer', { platform: 'some_brand', device_id: 'car' }),
+			),
+			devices: { car: { id: 'car', name: 'Wagon' } },
+		},
+		house: {},
+	},
+	{
+		// A phone that reports the car it's in, a robot's mileage, and a lock whose name says fuel
+		name: 'what looks like a car',
+		hass: {
+			states: states(state('device_tracker.phone_place', {}, 'home'), state('lock.fuel_store_lock', {}, 'locked')),
+			entities: entries(
+				entry('device_tracker.phone_place', { platform: 'mobile_app', device_id: 'phone' }),
+				entry('sensor.phone_car_odometer', { platform: 'mobile_app', device_id: 'phone' }),
+				entry('lawn_mower.mower_robot', { platform: 'other', device_id: 'mower' }),
+				entry('sensor.mower_mileage', { platform: 'other', device_id: 'mower' }),
+				entry('device_tracker.mower_place', { platform: 'other', device_id: 'mower' }),
+				entry('lock.fuel_store_lock', { platform: 'other', device_id: 'lock' }),
+				entry('sensor.fuel_store_battery', { platform: 'other', device_id: 'lock' }),
+			),
+			devices: {},
+		},
+		house: {},
+	},
+	{
+		// The same integrations' wall charger, a car hidden, and one of another integration
+		name: 'car integrations without a car',
+		hass: {
+			states: states(
+				state('sensor.charger', {}, 'idle'),
+				state('lock.hidden_car', {}, 'locked'),
+				state('lock.other', {}, 'locked'),
+			),
+			entities: entries(
+				entry('sensor.charger', { platform: 'tessie', translation_key: 'wall_connector_state', device_id: 'charger' }),
+				entry('lock.hidden_car', {
+					platform: 'tessie',
+					translation_key: 'vehicle_state_locked',
+					device_id: 'x',
+					hidden: true,
+				}),
+				entry('lock.other', { platform: 'other', translation_key: 'door_lock', device_id: 'y' }),
+			),
+			devices: {},
+		},
+		house: { car_controls: 'nowhere' },
+	},
+	{
 		name: 'weather effects asked for',
 		hass: { states: states(state('weather.home', {}, 'snowy')) },
 		house: { weather_effects: true },
@@ -207,6 +284,7 @@ const SETTINGS: unknown[] = [
 		announce_speaker: ' media_player.kitchen ',
 		weather: 'weather.home',
 		weather_effects: false,
+		car_controls: 'same_zone',
 		alarm_panel: 'alarm_control_panel.alarmo',
 		thermostats: [{ entity: 'climate.main', name: 'Main Floor' }, 'climate.upstairs', { entity: 'light.nope' }, 42],
 		laundry: {
@@ -251,6 +329,7 @@ const SETTINGS: unknown[] = [
 		announce_speaker: 'light.kitchen',
 		weather: 'weather.home\n',
 		weather_effects: 'on',
+		car_controls: 'nowhere',
 		guest_wifi_qr: 'Image.Guest',
 		alarm_panel: '',
 		thermostats: 'climate.main',

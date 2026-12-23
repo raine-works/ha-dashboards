@@ -5,6 +5,7 @@
  * @module
  */
 
+import { CarsCard } from '@app/ui/cars';
 import { ClimateSection } from '@app/ui/climate';
 import { EmptyState } from '@app/ui/components';
 import { PanelHeader } from '@app/ui/header';
@@ -100,6 +101,13 @@ export const SecurityCard: React.FC<PanelComponentProps> = ({ config }) => {
 export const ClimateCard: React.FC<PanelComponentProps> = () => (
 	<ModuleCard id="climate">
 		<ClimateSection />
+	</ModuleCard>
+);
+
+/** Each car: what it's doing, with its controls and place a tap away. */
+export const CarsSectionCard: React.FC<PanelComponentProps> = () => (
+	<ModuleCard id="cars">
+		<CarsCard />
 	</ModuleCard>
 );
 

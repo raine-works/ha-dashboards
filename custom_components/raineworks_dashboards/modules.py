@@ -19,9 +19,12 @@ from collections.abc import Callable, Iterable, Mapping
 import json
 from pathlib import Path
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .const import DOMAIN
+
+if TYPE_CHECKING:
+    from homeassistant.helpers import entity_registry as er
 
 MODULES_FILE = Path(__file__).parent / "modules.json"
 
@@ -34,6 +37,36 @@ PRINTER_PLATFORM = "escpos_printer"
 WINDOW_COVER_CLASSES = ("curtain", "blind", "shade", "shutter")
 # What can be plugged into a live input (LIVE_INPUT_KINDS in lib/house-config.ts)
 LIVE_INPUT_KINDS = ("turntable", "cd", "cassette", "radio", "computer", "other")
+# The car integrations the dashboards know by name (CAR_PLATFORMS in
+# lib/car-platforms.ts); any other's cars are found by what they report (other_cars)
+CAR_PLATFORMS = ("kia_uvo", "tesla_fleet", "teslemetry", "tessie")
+# What makes a device of theirs a car, by domain (CAR_MARKERS and ROLES in lib/cars.ts)
+CAR_MARKERS = {
+    "lock": ("door_lock", "vehicle_state_locked"),
+    "device_tracker": ("location",),
+    "sensor": (
+        "odometer",
+        "vehicle_state_odometer",
+        "ev_battery_percentage",
+        "charge_state_battery_level",
+        "charge_state_usable_battery_level",
+    ),
+}
+# What only a car reports, by the words in an entity's name (EVIDENCE there)
+CAR_EVIDENCE = (
+    re.compile(r"(^|_)(odometer|mileage)(_|$)"),
+    re.compile(
+        r"(^|_)(fuel|fuelrange|autonomy|distance_to_empty"
+        r"|(electric|battery|driving|ev|total|estimated|remaining)_range)(_|$)"
+    ),
+    re.compile(r"(^|_)(tire|tyre)s?(_|$)"),
+)
+# A phone has the car it's in among its sensors (Android Auto's), and is not one; a
+# robot may report its mileage
+NEVER_CARS = "mobile_app"
+NEVER_CAR_DOMAINS = {"vacuum", "lawn_mower"}
+# Where a car's controls work (CAR_CONTROLS in lib/car-platforms.ts)
+CAR_CONTROLS = ("anywhere", "home", "same_zone")
 BEDTIME_STEP_KINDS = (
     "rooms",
     "lights",
@@ -187,6 +220,7 @@ def parse_house_config(raw: Any) -> dict[str, Any]:
         # bool only: YAML's 'no' is already False, a quoted "no" isn't a setting
         if isinstance(value, bool)
     }
+    car_controls = config.get("car_controls")
     return _without_none(
         {
             "announceSpeaker": _entity_of(
@@ -194,6 +228,12 @@ def parse_house_config(raw: Any) -> dict[str, Any]:
             ),
             "weather": _entity_of(config.get("weather"), "weather"),
             "weatherEffects": config.get("weather_effects") is True,
+            # Someone who set a limit and mistyped it wanted one
+            "carControls": car_controls
+            if car_controls in CAR_CONTROLS
+            else "anywhere"
+            if car_controls is None
+            else "home",
             "alarmPanel": _entity_of(config.get("alarm_panel"), "alarm_control_panel"),
             "thermostats": thermostats or None,
             "laundry": _without_none(
@@ -249,6 +289,7 @@ def check_house_settings(raw: Any) -> dict[str, list[str]]:
         "weather": "weather" in house,
         # Off is a setting too: a card's turns the integration's off
         "weather_effects": isinstance(raw.get("weather_effects"), bool),
+        "car_controls": raw.get("car_controls") == house["carControls"],
         "alarm_panel": "alarmPanel" in house,
         "thermostats": len(house.get("thermostats", []))
         == count(raw.get("thermostats"))
@@ -295,6 +336,99 @@ def _registry(hass: Snapshot) -> Mapping[str, Mapping[str, Any]]:
 
 def _has_domain(hass: Snapshot, domain: str) -> bool:
     return any(entity_id.startswith(f"{domain}.") for entity_id in _states(hass))
+
+
+def _entity_keys(entries: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    """What to call each of a device's entities: its integration's own name for it,
+    else its id without the words they all start with (the device's name)."""
+    words = [entity_id.split(".", 1)[1].split("_") for entity_id in entries]
+    shared = 0
+    while len(words) > 1 and all(
+        len(w) > shared + 1 and w[shared] == words[0][shared] for w in words
+    ):
+        shared += 1
+    return [
+        (entry.get("translation_key") or "_".join(own[shared:])).lower()
+        for own, entry in zip(words, entries.values(), strict=True)
+    ]
+
+
+def other_cars(entities: Mapping[str, Mapping[str, Any]]) -> set[str]:
+    """The devices of integrations not in CAR_PLATFORMS that are cars, by what they
+    report (otherCars in lib/car-platforms.ts), from registry entries by entity id."""
+    devices: dict[str, dict[str, Mapping[str, Any]]] = {}
+    for entity_id, entry in entities.items():
+        if (device := entry.get("device_id")) and entry.get(
+            "platform"
+        ) not in CAR_PLATFORMS:
+            devices.setdefault(device, {})[entity_id] = entry
+    cars = set()
+    for device, entries in devices.items():
+        domains = {entity_id.split(".", 1)[0] for entity_id in entries}
+        if domains & NEVER_CAR_DOMAINS or any(
+            entry.get("platform") == NEVER_CARS for entry in entries.values()
+        ):
+            continue
+        keys = _entity_keys(entries)
+        evidence = sum(any(e.search(key) for key in keys) for e in CAR_EVIDENCE)
+        beside = len(domains & {"device_tracker", "lock"})
+        if evidence and evidence + beside > 1:
+            cars.add(device)
+    return cars
+
+
+def car_entities(entities: Mapping[str, Mapping[str, Any]]) -> set[str]:
+    """Every entity that's a car's: its lock isn't a door of the house, nor its
+    climate a thermostat."""
+    others = other_cars(entities)
+    return {
+        entity_id
+        for entity_id, entry in entities.items()
+        if entry.get("platform") in CAR_PLATFORMS or entry.get("device_id") in others
+    }
+
+
+def registered_car_entities(registry: er.EntityRegistry) -> set[str]:
+    """``car_entities`` of Home Assistant's own registry. A disabled entity still
+    says what its device is."""
+    return car_entities(
+        {
+            entry.entity_id: {
+                "platform": entry.platform,
+                "translation_key": entry.translation_key,
+                "device_id": entry.device_id,
+            }
+            for entry in registry.entities.values()
+        }
+    )
+
+
+def _has_of_house(hass: Snapshot, domain: str) -> bool:
+    """Whether a domain has an entity that isn't a car's."""
+    cars = car_entities(_registry(hass))
+    return any(
+        entity_id.startswith(f"{domain}.") and entity_id not in cars
+        for entity_id in _states(hass)
+    )
+
+
+def _has_car(hass: Snapshot) -> bool:
+    """A device of a car integration with something only a car has: the Tesla ones
+    also make home batteries and wall chargers. Or another integration's car."""
+    others = other_cars(_registry(hass))
+    return any(
+        entry.get("device_id")
+        and not entry.get("hidden")
+        and (
+            entry["device_id"] in others
+            or (
+                entry.get("platform") in CAR_PLATFORMS
+                and entry.get("translation_key")
+                in CAR_MARKERS.get(entity_id.split(".", 1)[0], ())
+            )
+        )
+        for entity_id, entry in _registry(hass).items()
+    )
 
 
 def _has_service(hass: Snapshot, domain: str, service: str | None = None) -> bool:
@@ -543,13 +677,13 @@ _DETECT: dict[str, Detect] = {
         HOUSEHOLD_LIGHT_LABEL in _labels(e) for e in _registry(h).values()
     ),
     "bedtime": lambda h, _, __: bool(_bedtime_toggles(h)),
-    "security": lambda h, _, __: _has_domain(h, "lock") or _has_domain(h, "cover"),
+    "security": lambda h, _, __: _has_of_house(h, "lock") or _has_of_house(h, "cover"),
     "alarm": lambda h, house, _: (
         bool(_alarm_panel(h, house.get("alarmPanel"))) and _has_service(h, "alarmo")
     ),
     "cameras": lambda h, _, __: _has_domain(h, "camera"),
     "climate": lambda h, house, _: (
-        bool(house.get("thermostats")) or _has_domain(h, "climate")
+        bool(house.get("thermostats")) or _has_of_house(h, "climate")
     ),
     "thermostat_presets": lambda h, _, __: _thermostat_preset(h) is not None,
     "timers": lambda h, _, __: bool(_timer_lists(h)),
@@ -564,6 +698,7 @@ _DETECT: dict[str, Detect] = {
     "todo": lambda h, _, __: _has_domain(h, "todo"),
     "people": lambda h, _, members: bool(_people(h, members)),
     "pets": lambda h, _, __: bool(_pets(h)),
+    "cars": lambda h, _, __: _has_car(h),
     "vacuums": lambda h, _, __: bool(_vacuums(h)),
     "music": lambda h, _, __: _music(h),
     "tvs": lambda h, _, __: bool(_tvs(h)),

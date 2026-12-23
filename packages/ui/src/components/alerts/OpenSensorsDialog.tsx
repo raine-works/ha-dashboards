@@ -98,7 +98,8 @@ export const OpenSensorsDialog: React.FC<OpenSensorsDialogProps> = ({ isOpen, on
 
 	// Open ones, and doors on their way closed (they stay until they report closed)
 	const listed = useHassSelector(
-		(hass) => (isOpen && hass ? discoverOpenings(hass.states).filter((o) => o.isOpen || o.isClosing) : []),
+		(hass) =>
+			isOpen && hass ? discoverOpenings(hass.states, hass.entities).filter((o) => o.isOpen || o.isClosing) : [],
 		{ watch: openingsWatch(() => getHass()?.states) },
 	);
 	const open = listed.filter((o) => o.isOpen);

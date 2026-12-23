@@ -51,7 +51,7 @@ the way when it doesn't:
 - **Music**: a Music Assistant player with the whole queue, browsing, podcasts, speaker groups and a
   party mode (the queue and podcasts need [ha-music-assistant](https://github.com/raine-works/ha-music-assistant))
 - **The header**: clock, weather with forecasts and charts, calendar, to-do lists with assignment,
-  notifications, people on a map, pets, laundry, robot vacuums, energy, TVs, the daily brief, and
+  notifications, people on a map, pets, laundry, robot vacuums, cars, energy, TVs, the daily brief, and
   Assist with voice
 - **Messages**: announcements on your speakers and TVs (typed or recorded), pushes to phones, notes
   on a receipt printer

@@ -3,6 +3,7 @@
 import { Button, ChipRow, Separator } from '@app/ui/components';
 import {
 	BirthdayEgg,
+	CarButton,
 	ColorSchemeButton,
 	DailyBriefButton,
 	DateSummary,
@@ -117,6 +118,10 @@ export const PhoneHeader: React.FC<PhoneHeaderProps> = ({
 					{/* The robot vacuums: always here, since the phone header has no More menu */}
 					<ModuleGate id="vacuums">
 						<VacuumButton size="sm" always />
+					</ModuleGate>
+					{/* The cars: always here too */}
+					<ModuleGate id="cars">
+						<CarButton size="sm" always />
 					</ModuleGate>
 					{/* The house's live draw (tap for energy) */}
 					<ModuleGate id="energy">

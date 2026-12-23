@@ -199,6 +199,10 @@ module, with its detection tested.
   Security always comes through), see [docs/phone-alerts.md](docs/phone-alerts.md)
 - `camera_widgets.py`: the widgets on the cameras' pictures (`raineworks_dashboards/camera_widgets/subscribe` for
   anyone, only what they may read; `…/save` for administrators), see [docs/cards.md](docs/cards.md#camera-widgets)
+- Cars: a car's lock, climate and doors are never the house's, so anything that goes over the house's locks, climates or
+  openings leaves them out: `isCarEntity` (`lib/car-platforms.ts`), and `car_entities` in `modules.py`, its port. Cars of
+  the integrations in `CAR_PLATFORMS` are known by name, any other's by what they report
+  ([docs/cards.md](docs/cards.md#cars))
 - `vacuums.py`: robot vacuums: `raineworks_dashboards/vacuum_areas` (the areas each vacuum's map is
   matched to, for any user; Home Assistant's own entity settings are admin-only) and a push (category
   `cleaning`) when one gets a problem, taken back once it's gone ([docs/cards.md](docs/cards.md#robot-vacuums))

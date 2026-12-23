@@ -66,7 +66,7 @@ export const PanelAlerts: React.FC<PanelAlertsProps> = ({ doorbellPopup = true, 
 		(hass) =>
 			hass && Object.keys(hass.states).length > 0
 				? {
-						openings: discoverOpenings(hass.states),
+						openings: discoverOpenings(hass.states, hass.entities),
 						doorbells: discoverDoorbells(hass.states),
 						alarms: discoverAlarmPanels(hass.states),
 					}

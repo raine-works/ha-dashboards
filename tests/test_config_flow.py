@@ -197,6 +197,29 @@ async def test_weather_effects_turn_on_and_off(
     assert shown(await _open(hass, entry, "house")) is False
 
 
+async def test_where_a_car_can_be_controlled(
+    hass: HomeAssistant, hass_ws_client, setup
+) -> None:
+    """Anywhere until someone limits it, which is also how the limit comes off."""
+    entry = await setup()
+    client = await hass_ws_client(hass)
+
+    async def house() -> dict:
+        await client.send_json_auto_id({"type": "raineworks_dashboards/info"})
+        return (await client.receive_json())["result"]["house"]
+
+    for picked in ("home", "same_zone", "anywhere"):
+        result = await _open(hass, entry, "house")
+        await hass.config_entries.options.async_configure(
+            result["flow_id"], {"car_controls": picked}
+        )
+        await hass.async_block_till_done()
+        expected = None if picked == "anywhere" else picked
+        assert (await house()).get("car_controls") == expected
+        schema = (await _open(hass, entry, "house"))["data_schema"].schema
+        assert next(k for k in schema if k == "car_controls").default() == picked
+
+
 async def test_music_speakers_are_picked_ordered_and_cleared(
     hass: HomeAssistant, hass_ws_client, setup
 ) -> None:

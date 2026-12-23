@@ -1,5 +1,5 @@
 /**
- * The people dialog: where everyone is, their phone battery, and a map.
+ * The people dialog: where everyone is, their phone battery, and a map (with the cars on it).
  *
  * @module
  */
@@ -18,7 +18,9 @@ import {
 import type React from 'preact/compat';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'preact/compat';
 import { useHassSelector } from '../../context/HassContext';
+import { useModule } from '../../context/Modules';
 import { useNow } from '../../hooks/useNow';
+import { carPins } from '../../lib/cars';
 import {
 	discoverPeople,
 	formatAgo,
@@ -27,9 +29,9 @@ import {
 	PEOPLE_WATCH,
 	type PersonBattery,
 	type PersonView,
-	reverseGeocode,
 } from '../../lib/people';
 import { cn } from '../../lib/utils';
+import { useCars } from '../car/useCars';
 import {
 	Avatar,
 	AvatarFallback,
@@ -43,7 +45,7 @@ import {
 	DialogTitle,
 	NumberFlow,
 } from '../ui';
-import type { MapZone } from './PeopleMap';
+import { useMapZones, usePlace } from './useLocation';
 
 // The map brings Leaflet (~150KB): loaded when the dialog first shows it, not with the page
 const PeopleMap = lazy(() => import('./PeopleMap').then((m) => ({ default: m.PeopleMap })));
@@ -71,25 +73,6 @@ const Battery: React.FC<{ battery: PersonBattery }> = ({ battery }) => {
 	);
 };
 
-/** Street and town for someone outside every zone (looked up once per spot). */
-function usePlace(person: PersonView, enabled: boolean): string | null {
-	const [place, setPlace] = useState<string | null>(null);
-	const { latitude: lat, longitude: lon } = person;
-	const lookup = enabled && !person.zone && lat != null && lon != null;
-	useEffect(() => {
-		if (!lookup || lat == null || lon == null) {
-			setPlace(null);
-			return;
-		}
-		let active = true;
-		reverseGeocode(lat, lon).then((p) => active && setPlace(p));
-		return () => {
-			active = false;
-		};
-	}, [lookup, lat, lon]);
-	return place;
-}
-
 const PersonTile: React.FC<{
 	person: PersonView;
 	isOpen: boolean;
@@ -98,7 +81,7 @@ const PersonTile: React.FC<{
 	focused: boolean;
 	onFocus: () => void;
 }> = ({ person, isOpen, imperial, now, focused, onFocus }) => {
-	const place = usePlace(person, isOpen);
+	const place = usePlace({ ...person, inZone: !!person.zone }, isOpen);
 	const located = person.latitude != null && person.longitude != null;
 
 	let badge: 'success' | 'info' | 'outline' = 'outline';
@@ -174,20 +157,11 @@ export const PeopleDialog: React.FC<PeopleDialogProps> = ({ isOpen, onClose }) =
 		watch: PEOPLE_WATCH,
 	});
 	const located = useMemo(() => locatedPeople(people), [people]);
-	const zones = useHassSelector<MapZone[]>(
-		(hass) =>
-			isOpen && hass
-				? Object.values(hass.states)
-						.filter((s) => s.entity_id.startsWith('zone.') && !s.attributes.passive)
-						.flatMap((s) => {
-							const { latitude, longitude, radius } = s.attributes;
-							return typeof latitude === 'number' && typeof longitude === 'number'
-								? [{ entityId: s.entity_id, latitude, longitude, radius: typeof radius === 'number' ? radius : 100 }]
-								: [];
-						})
-				: [],
-		{ watch: ['zone'] },
-	);
+	const zones = useMapZones(isOpen);
+	// The cars on the same map, once the house has any
+	const cars = useCars();
+	const showCars = useModule('cars');
+	const pins = useMemo(() => [...located, ...(showCars ? carPins(cars) : [])], [located, cars, showCars]);
 
 	const imperial = useHassSelector((hass) => hass?.config?.unit_system?.length === 'mi', { watch: [] });
 	const homeCount = people.filter((p) => p.isHome).length;
@@ -222,7 +196,7 @@ export const PeopleDialog: React.FC<PeopleDialogProps> = ({ isOpen, onClose }) =
 					))}
 				</div>
 
-				{isOpen && located.length > 0 && (
+				{isOpen && pins.length > 0 && (
 					<div className="relative min-h-0">
 						<Suspense
 							fallback={
@@ -232,7 +206,7 @@ export const PeopleDialog: React.FC<PeopleDialogProps> = ({ isOpen, onClose }) =
 								</div>
 							}
 						>
-							<PeopleMap people={located} zones={zones} focus={focus} className="h-full" />
+							<PeopleMap people={pins} zones={zones} focus={focus} className="h-full" />
 						</Suspense>
 						{focus && (
 							<Button

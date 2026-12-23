@@ -9,6 +9,7 @@
  * @module
  */
 import { BEDTIME_STEP_KINDS, type BedtimeRoutine, type BedtimeStepKind } from './bedtime';
+import { CAR_CONTROLS, type CarControls } from './car-platforms';
 import { deepEqual } from './hass-store';
 import type { LiveInputSetting } from './music';
 
@@ -51,7 +52,8 @@ export interface HouseTts {
 
 /**
  * The house's settings, parsed (`parseHouseConfig`): `laundry`, `liveInputs`, `tts`, `bedtimeRoutines`,
- * `modules` and `weatherEffects` are always there (empty or off when unset), the rest optional.
+ * `modules`, `weatherEffects` and `carControls` are always there (empty, off or anywhere when unset), the rest
+ * optional.
  */
 export interface HouseConfig {
 	/** The speaker that announces for the house (the timers, the Daily dialog's first pick). */
@@ -60,6 +62,8 @@ export interface HouseConfig {
 	weather?: string;
 	/** The weather effects over the dashboards (components/weather/WeatherEffects.tsx); off unless turned on. */
 	weatherEffects: boolean;
+	/** Where a car's controls work (`carGate` in lib/cars.ts); anywhere unless set. */
+	carControls: CarControls;
 	/** The alarm panel; else the first Alarmo panel, else the first `alarm_control_panel.*`. */
 	alarmPanel?: string;
 	/** The thermostats the climate card shows; else every visible `climate.*`. */
@@ -158,6 +162,9 @@ export function parseHouseConfig(raw: unknown): HouseConfig {
 		announceSpeaker: entityOf(config.announce_speaker, 'media_player'),
 		weather: entityOf(config.weather, 'weather'),
 		weatherEffects: config.weather_effects === true,
+		// Someone who set a limit and mistyped it wanted one
+		carControls:
+			CAR_CONTROLS.find((c) => c === config.car_controls) ?? (config.car_controls == null ? 'anywhere' : 'home'),
 		alarmPanel: entityOf(config.alarm_panel, 'alarm_control_panel'),
 		thermostats: thermostats.length ? thermostats : undefined,
 		laundry: { washer: appliance(laundry.washer, 'Washer'), dryer: appliance(laundry.dryer, 'Dryer') },

@@ -4,6 +4,7 @@ from typing import Any
 
 from homeassistant.auth.models import User
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 import pytest
 from pytest_homeassistant.common import MockUser, async_fire_time_changed
 from pytest_homeassistant.typing import WebSocketGenerator
@@ -200,3 +201,28 @@ async def test_they_are_stored_and_loaded_again(
     assert hass_storage[STORAGE_KEY]["data"] == {
         "views": {"gate": [LAMP], "front_door": [GATE]}
     }
+
+
+async def test_a_car_is_never_a_widget(
+    hass: HomeAssistant,
+    setup,
+    hass_ws_client: WebSocketGenerator,
+    hass_storage: dict[str, Any],
+) -> None:
+    """Its own dialog asks twice and keeps the Car controls limit."""
+    car = {**LAMP, "id": "c", "entity_id": "lock.van_door_lock"}
+    er.async_get(hass).async_get_or_create(
+        "lock", "kia_uvo", "van", suggested_object_id="van_door_lock"
+    )
+    hass_storage[STORAGE_KEY] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": STORAGE_KEY,
+        "data": {"views": {"front_door": [LAMP, car]}},
+    }
+    await setup()
+    admin = await hass_ws_client(hass)
+    # One saved before isn't shown to anyone, an administrator included
+    assert await _subscribe(admin) == {"front_door": [LAMP]}
+    refused = await _call(admin, type=SAVE, view="front_door", widgets=[car])
+    assert refused["error"]["message"] == "A car is controlled from its own dialog"

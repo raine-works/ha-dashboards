@@ -10,6 +10,7 @@ import {
 	Bell,
 	BellRing,
 	CalendarDays,
+	Car,
 	Cctv,
 	LayoutGrid,
 	ListTodo,
@@ -30,6 +31,7 @@ import { useWallPanel } from '../../context/WallPanel';
 import { useLinkedParams } from '../../hooks/useLinkedParams';
 import { discoverOpenings, openingsWatch } from '../../lib/alerts';
 import { formatEventWhen } from '../../lib/calendar';
+import { carEnergy } from '../../lib/cars';
 import { discoverPeople, householdFirstName, PEOPLE_WATCH } from '../../lib/people';
 import {
 	discoverFeeders,
@@ -50,6 +52,8 @@ import { CalendarDialog } from '../calendar/CalendarDialog';
 import { useNextCalendarEvent } from '../calendar/useCalendar';
 import { CameraModal } from '../camera';
 import { useCameraActivity } from '../camera/useCameraDetections';
+import { CarDialogOnDemand } from '../car/CarDialogOnDemand';
+import { useCars } from '../car/useCars';
 import { EnergyDialog, HouseWatts } from '../energy/EnergyDialog';
 import { useEnergyModel } from '../energy/useEnergy';
 import { IconRobotVacuum } from '../Icons';
@@ -308,9 +312,12 @@ export const SidebarButton: React.FC<HeaderButtonProps> = ({ size = 'icon-xl', c
 /** How many doors, windows and garage doors are open (discovered by device class). */
 export function useOpenCount(): number {
 	const { getHass } = useHassApi();
-	return useHassSelector((hass) => (hass ? discoverOpenings(hass.states).filter((o) => o.isOpen).length : 0), {
-		watch: openingsWatch(() => getHass()?.states),
-	});
+	return useHassSelector(
+		(hass) => (hass ? discoverOpenings(hass.states, hass.entities).filter((o) => o.isOpen).length : 0),
+		{
+			watch: openingsWatch(() => getHass()?.states),
+		},
+	);
 }
 
 /** Amber "N Open" while any door, window or garage is open (nothing otherwise); lists them. */
@@ -520,10 +527,11 @@ export const CamerasButton: React.FC<HeaderButtonProps> = ({ size = 'icon-xl', c
 	);
 };
 
-type MoreDialog = 'brief' | 'intercom' | 'tv' | 'vacuum' | 'energy' | 'wifi' | 'appearance' | 'push';
+type MoreDialog = 'brief' | 'intercom' | 'tv' | 'vacuum' | 'car' | 'energy' | 'wifi' | 'appearance' | 'push';
 
 /** What the More menu can open (besides Appearance and Phone alerts), by its label. */
 export const MORE_ITEMS = {
+	car: 'Cars',
 	brief: 'Daily',
 	energy: 'Energy',
 	wifi: 'Guest Wi-Fi',
@@ -587,6 +595,8 @@ export const MoreButton: React.FC<{ tvRemote?: boolean; colorSchemePicker?: bool
 	// The robot vacuums: here while they're docked (the header's chip shows them at work)
 	const vacuums = useVacuums();
 	const vacuumTile = useModule('vacuums') && vacuums.length > 0;
+	const cars = useCars();
+	const carTile = useModule('cars') && cars.length > 0;
 	const close = () => {
 		setDialog(null);
 		clearLink();
@@ -624,10 +634,12 @@ export const MoreButton: React.FC<{ tvRemote?: boolean; colorSchemePicker?: bool
 		!tvTile &&
 		!todoTile &&
 		!vacuumTile &&
+		!carTile &&
 		!colorSchemePicker &&
 		!dialog
 	)
 		return null;
+	const carHint = cars.length === 1 && cars[0] ? (carEnergy(cars[0].view) ?? undefined) : undefined;
 	// What's waiting on the to-do lists shows on More itself, as To-do's count did
 	const waiting = todoTile ? todo.count : 0;
 
@@ -658,25 +670,28 @@ export const MoreButton: React.FC<{ tvRemote?: boolean; colorSchemePicker?: bool
 							todo: todoTile,
 							tv: tvTile,
 							vacuum: vacuumTile,
+							car: carTile,
 						}).map((item) =>
-							item === 'brief'
-								? tile(item, Newspaper, MORE_ITEMS[item])
-								: item === 'energy'
-									? tile(item, Zap, MORE_ITEMS[item], <HouseWatts />)
-									: item === 'wifi'
-										? tile(item, Wifi, MORE_ITEMS[item])
-										: item === 'intercom'
-											? tile(item, MessagesSquare, MORE_ITEMS[item])
-											: item === 'todo'
-												? tile(item, ListTodo, MORE_ITEMS[item], todo.count > 0 ? `${todo.count} left` : undefined)
-												: item === 'vacuum'
-													? tile(
-															item,
-															IconRobotVacuum,
-															vacuums.length > 1 ? 'Vacuums' : MORE_ITEMS[item],
-															vacuums.length === 1 ? vacuums[0]?.view.label : undefined,
-														)
-													: tile(item, TvIcon, MORE_ITEMS[item], tvsOn > 0 ? `${tvsOn} on` : undefined),
+							item === 'car'
+								? tile(item, Car, cars.length > 1 ? MORE_ITEMS[item] : 'Car', carHint)
+								: item === 'brief'
+									? tile(item, Newspaper, MORE_ITEMS[item])
+									: item === 'energy'
+										? tile(item, Zap, MORE_ITEMS[item], <HouseWatts />)
+										: item === 'wifi'
+											? tile(item, Wifi, MORE_ITEMS[item])
+											: item === 'intercom'
+												? tile(item, MessagesSquare, MORE_ITEMS[item])
+												: item === 'todo'
+													? tile(item, ListTodo, MORE_ITEMS[item], todo.count > 0 ? `${todo.count} left` : undefined)
+													: item === 'vacuum'
+														? tile(
+																item,
+																IconRobotVacuum,
+																vacuums.length > 1 ? 'Vacuums' : MORE_ITEMS[item],
+																vacuums.length === 1 ? vacuums[0]?.view.label : undefined,
+															)
+														: tile(item, TvIcon, MORE_ITEMS[item], tvsOn > 0 ? `${tvsOn} on` : undefined),
 						)}
 					</div>
 					{/* The theme and Light / Dark / Auto (the Home dashboard; the wall panels follow the house) */}
@@ -694,6 +709,7 @@ export const MoreButton: React.FC<{ tvRemote?: boolean; colorSchemePicker?: bool
 			<TvDialog isOpen={dialog === 'tv'} onClose={close} remote={tvRemote} />
 			<EnergyDialog isOpen={dialog === 'energy'} onClose={close} />
 			<VacuumDialogOnDemand isOpen={dialog === 'vacuum'} onClose={close} vacuums={vacuums} />
+			<CarDialogOnDemand isOpen={dialog === 'car'} onClose={close} cars={cars} />
 			<GuestWifiDialog isOpen={dialog === 'wifi'} onClose={close} />
 			<AppearanceDialog isOpen={dialog === 'appearance'} onClose={close} />
 			<PushSettingsDialog

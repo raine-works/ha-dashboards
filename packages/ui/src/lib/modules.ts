@@ -13,6 +13,8 @@
  */
 import type { HassEntity, HomeAssistant } from '../types/homeassistant';
 import { discoverBedtimeToggles } from './bedtime';
+import { isCarEntity } from './car-platforms';
+import { discoverCars } from './cars';
 import { discoverThermostatPreset } from './climate';
 import { discoverWindowCovers } from './covers';
 import { discoverDiffusers } from './diffusers';
@@ -49,6 +51,7 @@ export type ModuleId =
 	| 'people'
 	| 'pets'
 	| 'vacuums'
+	| 'cars'
 	| 'music'
 	| 'tvs'
 	| 'messages'
@@ -93,6 +96,12 @@ export interface DashboardModule {
 const hasDomain = (states: Record<string, HassEntity | undefined>, domain: string) => {
 	const prefix = `${domain}.`;
 	for (const id in states) if (id.startsWith(prefix)) return true;
+	return false;
+};
+/** Whether a domain has an entity that isn't a car's (a car's lock isn't a door, its climate no thermostat). */
+const hasOfHouse = (hass: ModuleHass, domain: string) => {
+	const prefix = `${domain}.`;
+	for (const id in hass.states) if (id.startsWith(prefix) && !isCarEntity(hass.entities, id)) return true;
 	return false;
 };
 const hasService = (hass: ModuleHass, domain: string, service?: string) =>
@@ -145,7 +154,7 @@ export const MODULES: readonly DashboardModule[] = [
 		description: 'Door locks with their contact sensors, garage doors, and every opening left open',
 		needs: 'lock.* entities, garage covers, door/window binary sensors',
 		watch: ['lock', 'cover', 'binary_sensor'],
-		detect: ({ hass }) => hasDomain(hass.states, 'lock') || hasDomain(hass.states, 'cover'),
+		detect: ({ hass }) => hasOfHouse(hass, 'lock') || hasOfHouse(hass, 'cover'),
 	},
 	{
 		id: 'alarm',
@@ -169,7 +178,7 @@ export const MODULES: readonly DashboardModule[] = [
 		description: "Each thermostat's setpoint and mode",
 		needs: 'climate.* entities (house.yaml `thermostats` to pick and name them)',
 		watch: ['climate'],
-		detect: ({ hass, house }) => !!house.thermostats?.length || hasDomain(hass.states, 'climate'),
+		detect: ({ hass, house }) => !!house.thermostats?.length || hasOfHouse(hass, 'climate'),
 	},
 	{
 		id: 'thermostat_presets',
@@ -276,6 +285,15 @@ export const MODULES: readonly DashboardModule[] = [
 		needs: 'A robot vacuum (vacuum.*: Matter, Roborock…); rooms need its map matched to areas in Home Assistant',
 		watch: ['vacuum'],
 		detect: ({ hass }) => discoverVacuums(registries(hass), states(hass)).length > 0,
+	},
+	{
+		id: 'cars',
+		name: 'Cars',
+		description: "Each car's charge or fuel, range, locks, doors and climate, its controls, and where it is on the map",
+		needs:
+			'A car integration: Kia Connect / Hyundai Bluelink (kia_uvo, from HACS), Tesla Fleet, Teslemetry or Tessie, or any other whose car reports its odometer, fuel, range or tires',
+		watch: [],
+		detect: ({ hass }) => discoverCars(registries(hass)).length > 0,
 	},
 	{
 		id: 'music',

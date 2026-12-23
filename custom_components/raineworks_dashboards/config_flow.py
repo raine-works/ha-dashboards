@@ -63,7 +63,7 @@ from .const import (
     SUBENTRY_WALL_PANEL,
 )
 from .household import warden_groups
-from .modules import LIVE_INPUT_KINDS
+from .modules import CAR_CONTROLS, LIVE_INPUT_KINDS
 from .themes import CONF_THEME, DEFAULT_THEME, KEEP_HA_THEME
 from .thermostat_presets import (
     AUTO_HIGH,
@@ -255,6 +255,9 @@ class DashboardsOptionsFlow(OptionsFlow):
             for key in ("music_speakers", "message_speakers", "message_tvs"):
                 house[key] = user_input.get(key) or None
             house["weather_effects"] = bool(user_input.get("weather_effects"))
+            # Anywhere is what no setting means
+            controls = user_input.get("car_controls")
+            house["car_controls"] = controls if controls != "anywhere" else None
             house["home_path"] = (user_input.get("home_path") or "").strip() or None
             for key in ("quiet_start", "quiet_end"):
                 house[key] = user_input.get(key) or None
@@ -282,6 +285,7 @@ class DashboardsOptionsFlow(OptionsFlow):
                 )
             }
 
+        current = house.get("car_controls")
         schema: dict[Any, Any] = {
             **entity("announce_speaker", "media_player"),
             **entity(
@@ -338,6 +342,17 @@ class DashboardsOptionsFlow(OptionsFlow):
             vol.Optional(
                 "weather_effects", default=bool(house.get("weather_effects"))
             ): BooleanSelector(),
+            # A guard against controlling a car that isn't here
+            vol.Optional(
+                "car_controls",
+                default=current if current in CAR_CONTROLS else CAR_CONTROLS[0],
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=list(CAR_CONTROLS),
+                    mode=SelectSelectorMode.DROPDOWN,
+                    translation_key="car_controls",
+                )
+            ),
             **entity("thermostats", "climate", house.get("thermostats"), multiple=True),
             **entity("tts_engine", "tts", tts.get("engine")),
             vol.Optional(
