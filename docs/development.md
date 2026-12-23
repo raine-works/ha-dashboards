@@ -11,6 +11,9 @@ bun run lint          # Biome, then the Tailwind lint
 bun run audit:house -- --strict   # no house's entity ids or personal names in the source
 ```
 
+The demo's address picks what it shows: `?card=panel` a wall panel, `?cameras` two cameras, `?full` every
+optional feature (music, an alarm, TVs, pets, energy…), `?light` light mode, `?theme=neutral` a theme.
+
 [AGENTS.md](../AGENTS.md) describes the layout and the rules the code follows.
 
 ### Your editor
@@ -53,6 +56,17 @@ The integration's setup tools (`llm_api.py`) detect the modules in Python (`modu
 ship (`modules.json`) and the made-up houses `tests/test_modules.py` holds the Python to (a test fails until
 you do, and the Python tests fail until the port says the same). See [Setting up with an
 assistant](assistant.md#how-the-two-stay-the-same).
+
+The pictures in `docs/images/` are the full demo house, taken by a script at a fixed date and time so a retake
+changes only what the dashboards do. With `bun run demo` running and Chrome or Chromium installed:
+
+```bash
+bun scripts/screenshots.ts               # all of them, about a minute (CHROME=<path> for a browser it can't find)
+bun scripts/screenshots.ts music alarm   # only these
+```
+
+Retake the ones a change to the look makes stale, and look at them before committing. raineworks.com shows
+`home-dark.png`, `home-light.png`, `wall-panel.png` and `phone.png`: keep their names and proportions.
 
 `docs/reference/` is written from the code: `bun scripts/docs.ts` after changing the modules or the
 integration's options or actions (a test fails until you do).

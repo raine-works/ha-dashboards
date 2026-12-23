@@ -25,7 +25,7 @@ themes the integration gives Home Assistant's own pages, change its look and fee
   <img src="docs/images/wall-panel.png" alt="A wall panel" width="540">
 </p>
 
-<sub>Screenshots of the demo house (`bun run demo`).</sub>
+<sub>Screenshots of the demo house (`bun run demo`). More of them are in [Features](docs/features.md).</sub>
 
 ## The cards
 
@@ -55,6 +55,8 @@ the way when it doesn't:
   Assist with voice
 - **Messages**: announcements on your speakers and TVs (typed or recorded), pushes to phones, notes
   on a receipt printer
+- **On the wall panels**: any number of timers that every panel shows and a speaker announces, and the guest
+  Wi-Fi's QR code
 - **Holidays**: small easter eggs around each holiday and on birthdays
 - **Weather effects** (optional): the rain, snow, wind, clouds or sun outside, faintly over the dashboards
 
@@ -107,7 +109,7 @@ to wake the screen, a restart button to reload), and each can be left out.
 
 ## Documentation
 
-The [docs](docs/README.md): [installation](docs/installation.md), [the cards and their settings](docs/cards.md),
+The [docs](docs/README.md): [installation](docs/installation.md), [every feature, with pictures](docs/features.md), [the cards and their settings](docs/cards.md),
 [wall panels](docs/wall-panels.md), and references to every [module](docs/reference/modules.md),
 [integration option](docs/reference/options.md) and [action](docs/reference/actions.md).
 

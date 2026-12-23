@@ -3,7 +3,7 @@
 The dashboards are made to replace Home Assistant's own interface, and the two cards below are whole
 dashboards: put one in a `panel: true` view, alone. For a house that only wants a part of them, the
 [section cards](#section-cards-your-own-layout) are the same parts one at a time, to place among its own
-cards.
+cards. What each part does, with pictures, is in [Features](features.md).
 
 ## `custom:home-dashboard`
 
@@ -128,7 +128,7 @@ house:
   announce_speaker: media_player.kitchen      # the timers, the daily brief's first pick
   music_speakers: [media_player.kitchen]      # the music player's speakers, in this order (else the labeled ones, or every one)
   message_speakers: [media_player.kitchen]    # the Messages dialog's speakers (else every one that announces)
-  message_tvs: [media_player.den_tv]          # the Messages dialog's TVs (else every Raineworks TV)
+  message_tvs: [media_player.den_tv]          # the Messages dialog's TVs (else every Google TV)
   weather: weather.home                       # else the first weather entity
   alarm_panel: alarm_control_panel.alarmo     # else Alarmo's, else the first
   weather_effects: true                       # the weather outside over the dashboards, faintly (off by default)
@@ -174,6 +174,8 @@ house:
 
 ## Weather effects
 
+![Snow falling faintly over the Home dashboard](images/weather-effects.webp)
+
 The weather outside, drawn faintly and in motion over a whole dashboard: rain, a downpour, snow, sleet,
 hail, wind, clouds, fog, the sun's glow, the stars, and a slow glow for distant lightning. They follow the
 weather entity as it changes.
@@ -196,6 +198,8 @@ weather entity as it changes.
 
 ## Bedtime
 
+![Home Bedtime asking first, with what it will do](images/bedtime.webp)
+
 Each room's bedtime (the integration's Bedtime switches) and Home Bedtime turn things off by label,
 so a new lamp, TV or speaker joins bedtime once it's labeled and in its room:
 
@@ -213,6 +217,8 @@ are your own automations, triggered by the Bedtime switches; the dialog lists th
 from the same labels the automations use.
 
 ## Timers
+
+![Two timers running on a wall panel](images/timers.webp)
 
 A wall panel with `timer: true` has the house's timers in its header: the next one counting down, how
 many more there are, and **Done** once one has finished. A tap opens them all.
@@ -277,6 +283,8 @@ select: its options are the presets' names as you typed them (`Away`, not `away`
 
 ## Camera widgets
 
+![Lights, a lock and another camera on the picture, and a scene under it](images/cameras.webp)
+
 A camera's picture can have widgets on it, each where the thing it's for is: the porch light on the
 porch, the driveway's camera at the gate. Everyone who opens the camera sees and uses them.
 
@@ -317,6 +325,8 @@ their Home Assistant account may read. The integration keeps them (`.storage/rai
 so they need its version from the same release as the dashboards or later; without it there's no pencil.
 
 ## Robot vacuums
+
+![A robot vacuum's dialog, with its rooms](images/vacuum.webp)
 
 Every robot vacuum in Home Assistant shows on every card (a Matter vacuum such as a Matic, a
 Roborock, any `vacuum.*`; never a Litter-Robot, whose litter box Home Assistant also calls a
