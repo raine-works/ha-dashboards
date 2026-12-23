@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/compat';
 import { CONFIRM_TIMEOUT_MS, useHassApi, useHassReady, useHassSelector } from '../../context/HassContext';
 import { useHouseConfig } from '../../context/HouseConfig';
 import { useBusy } from '../../hooks/useBusy';
+import { useParkedNow } from '../../hooks/useParkedNow';
 import { watchEntityIds } from '../../lib/hass-store';
 import {
 	applyGroupVolume,
@@ -149,6 +150,7 @@ export function useLiveInputs(): LiveInput[] {
 export function useMusicPlayers(): MusicPlayer[] {
 	const inputs = useLiveInputs();
 	const { musicSpeakers } = useHouseConfig();
+	const now = useParkedNow();
 	// The same array (and no re-render) until a player changes
 	const entities = useHassSelector(
 		(hass) => (hass ? Object.values(hass.states).filter((s) => isMusicPlayer(s, hass, musicSpeakers)) : []),
@@ -159,10 +161,10 @@ export function useMusicPlayers(): MusicPlayer[] {
 	return useMemo(
 		() =>
 			orderMusicPlayers(
-				entities.map((entity) => toMusicPlayer(entity, inputs)),
+				entities.map((entity) => toMusicPlayer(entity, inputs, now)),
 				musicSpeakers,
 			),
-		[entities, inputs, musicSpeakers],
+		[entities, inputs, musicSpeakers, now],
 	);
 }
 
@@ -172,10 +174,13 @@ export function useMusicPlayers(): MusicPlayer[] {
  */
 export function useMusicActive(): boolean {
 	const { musicSpeakers } = useHouseConfig();
+	const now = useParkedNow();
 	return useHassSelector(
 		(hass) =>
 			!!hass &&
-			Object.values(hass.states).some((s) => isMusicPlayer(s, hass, musicSpeakers) && isActive(toMusicPlayer(s))),
+			Object.values(hass.states).some(
+				(s) => isMusicPlayer(s, hass, musicSpeakers) && isActive(toMusicPlayer(s, undefined, now)),
+			),
 		{ watch: ['media_player'] },
 	);
 }
