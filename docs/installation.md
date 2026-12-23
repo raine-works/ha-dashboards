@@ -16,7 +16,7 @@ designed ([wall panels](wall-panels.md#the-browser-android-system-webview)).
 
 The integration serves the dashboards on every page of Home Assistant: there's no Lovelace resource
 to add, and a new release reaches every open dashboard by itself (pages show "Dashboard updated" with
-a Reload button, or reload when you come back to them).
+a Reload button, or reload when you come back to them, once for each release).
 
 ## 2. A dashboard
 

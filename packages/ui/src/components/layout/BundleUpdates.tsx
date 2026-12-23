@@ -7,7 +7,7 @@
 
 import { useEffect } from 'preact/compat';
 import { useHassConnection } from '../../context/HassContext';
-import { bundleFile, versionUrl } from '../../lib/bundle';
+import { bundleFile, mayReloadFor, versionUrl } from '../../lib/bundle';
 import { toast } from '../ui';
 
 /** The bundle this page runs (null outside a deployed bundle: dev, tests). */
@@ -21,26 +21,28 @@ const CHECK_MS = 5 * 60_000;
  * Notices when a newer dashboards bundle has been deployed. Home Assistant's "Dashboard updated,
  * Refresh" re-reads the YAML, never the code, so a page kept the bundle it loaded until reloaded.
  * Checked on start, when a deploy finishes (it fires lovelace_updated), every few minutes and when the page
- * comes back into view: back from the background it reloads at once (like an app updating);
- * while it's in front of someone, a toast offers Reload. Mounted once per card by definePanelElement.
+ * comes back into view: back from the background it reloads at once (like an app updating), once for
+ * each new bundle; while it's in front of someone, or when that reload brought the old one back, a toast
+ * offers Reload. Mounted once per card by definePanelElement.
  */
 export const BundleUpdates: React.FC = () => {
 	const connection = useHassConnection();
 
 	useEffect(() => {
 		if (!RUNNING || !VERSION) return;
-		let stale = false;
+		// The newer bundle's file, while this page is behind it
+		let newer: string | null = null;
 		let offered = false;
 		const check = async () => {
 			try {
 				const res = await fetch(VERSION, { cache: 'no-store' });
 				if (!res.ok) return;
 				const { file } = (await res.json()) as { file?: string };
-				stale = !!file && file !== RUNNING;
+				newer = file && file !== RUNNING ? file : null;
 			} catch {
 				return;
 			}
-			if (!stale) return;
+			if (!newer) return;
 			if (document.visibilityState === 'visible' && !offered) {
 				offered = true;
 				toast('Dashboard updated', {
@@ -54,7 +56,7 @@ export const BundleUpdates: React.FC = () => {
 		// Back in view: a newer bundle reloads at once; otherwise look again
 		const onVisibility = () => {
 			if (document.visibilityState !== 'visible') return;
-			if (stale) location.reload();
+			if (newer && mayReloadFor(newer, () => sessionStorage)) location.reload();
 			else void check();
 		};
 		document.addEventListener('visibilitychange', onVisibility);
