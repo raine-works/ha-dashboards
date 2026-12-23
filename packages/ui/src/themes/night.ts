@@ -44,7 +44,9 @@ export function nightCss(): string {
 }
 
 /**
- * Whether a card shows the night level: a wall panel (shared, on a wall) while Home Bedtime is on.
+ * Whether a card shows the night level: a wall panel (shared, on a wall) while Home Bedtime is on,
+ * unless its `night` option is false (a panel that stays bright, a kitchen's).
  * Phones and desktops are someone's own screen and follow their own brightness.
  */
-export const isNight = (wallPanel: boolean, homeBedtime: string | undefined) => wallPanel && homeBedtime === 'on';
+export const isNight = (wallPanel: boolean, homeBedtime: string | undefined, option?: unknown) =>
+	wallPanel && option !== false && homeBedtime === 'on';

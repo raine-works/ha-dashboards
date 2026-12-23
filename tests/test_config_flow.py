@@ -10,6 +10,7 @@ from custom_components.raineworks_dashboards.const import (
     CONF_HOUSEHOLD_GROUP,
     CONF_MOTION,
     CONF_SERVE_BUNDLE,
+    CONF_STATUS_LIGHT_DIM,
     DOMAIN,
 )
 
@@ -99,6 +100,16 @@ async def test_general_reduces_motion_for_the_dashboards(
     assert entry.options[CONF_MOTION] == "reduced"
     await client.send_json_auto_id({"type": "raineworks_dashboards/info"})
     assert (await client.receive_json())["result"]["motion"] == "reduced"
+
+
+async def test_general_dims_the_status_lights(hass: HomeAssistant, setup) -> None:
+    entry = await setup()
+    result = await _open(hass, entry, "general")
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SERVE_BUNDLE: True, CONF_STATUS_LIGHT_DIM: True}
+    )
+    await hass.async_block_till_done()
+    assert entry.options[CONF_STATUS_LIGHT_DIM] is True
 
 
 async def test_general_refuses_an_unknown_motion(hass: HomeAssistant, setup) -> None:

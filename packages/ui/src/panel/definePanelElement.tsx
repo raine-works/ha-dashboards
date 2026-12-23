@@ -408,7 +408,7 @@ export function definePanelElement({
 		private _applyNight(force = false) {
 			if (!this._mountPoint) return;
 			const states = this._store.get()?.states;
-			const night = isNight(!!wallPanel, states?.[homeBedtimeEntity(states)]?.state);
+			const night = isNight(!!wallPanel, states?.[homeBedtimeEntity(states)]?.state, this.config.night);
 			if (!force && night === 'night' in this._mountPoint.dataset) return;
 			if (night) this._mountPoint.dataset.night = '';
 			else delete this._mountPoint.dataset.night;

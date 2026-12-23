@@ -10,11 +10,11 @@ from custom_components.raineworks_dashboards.status_light import (
 
 
 @pytest.mark.parametrize(
-    ("alarm", "door_open", "bedtime", "expected"),
+    ("alarm", "door_open", "dimmed", "expected"),
     [
         # Triggered wins over everything, and is never dimmed
         ("triggered", True, True, StatusLight("pulse", (255, 0, 0), 255, 25)),
-        # The exit and entry delays pulse amber, dimmed in bedtime
+        # The exit and entry delays pulse amber, dimmed when asked
         ("arming", True, False, StatusLight("pulse", (255, 110, 0), 255, 25)),
         ("pending", False, True, StatusLight("pulse", (255, 110, 0), 26, 3)),
         # An open exterior door beats armed
@@ -29,5 +29,5 @@ from custom_components.raineworks_dashboards.status_light import (
         ("unavailable", False, False, OFF),
     ],
 )
-def test_status_light(alarm, door_open, bedtime, expected) -> None:
-    assert status_light(alarm, door_open, bedtime) == expected
+def test_status_light(alarm, door_open, dimmed, expected) -> None:
+    assert status_light(alarm, door_open, dimmed) == expected

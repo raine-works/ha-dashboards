@@ -28,6 +28,7 @@ from .const import (
     CONF_DEVICE,
     CONF_RELOAD,
     CONF_STATUS_LIGHT,
+    CONF_STATUS_LIGHT_DIM,
     CONF_WAKE,
     EXTERIOR_DOOR_LABEL,
     SUBENTRY_WALL_PANEL,
@@ -197,7 +198,8 @@ class PanelsController:
         bedtime = bool(
             self._bedtime and (s := state(self._bedtime)) and s.state == "on"
         )
-        return status_light(alarm, door_open, bedtime)
+        dimmed = bedtime or bool(self.entry.options.get(CONF_STATUS_LIGHT_DIM))
+        return status_light(alarm, door_open, dimmed)
 
     @callback
     def _update(self, force: bool = False) -> None:
