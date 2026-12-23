@@ -10,6 +10,13 @@ import type { HassArea, HassDeviceRegistryEntry, HassEntity, HassEntityRegistryE
 import { TIMER_LIST } from './timers';
 
 const NOW = new Date().toISOString();
+/** The next time the clock says `hour`:`minute` (the sun's rising and setting). */
+function nextAt(hour: number, minute: number): string {
+	const at = new Date();
+	at.setHours(hour, minute, 0, 0);
+	if (at.getTime() <= Date.now()) at.setDate(at.getDate() + 1);
+	return at.toISOString();
+}
 
 const entity = (entity_id: string, state: string, attributes: Record<string, unknown> = {}): HassEntity => ({
 	entity_id,
@@ -184,7 +191,7 @@ const ENTITIES: Array<[HassEntity, string | null, string[]?]> = [
 		}),
 		null,
 	],
-	[entity('sun.sun', 'above_horizon', { next_setting: NOW, next_rising: NOW }), null],
+	[entity('sun.sun', 'above_horizon', { next_setting: nextAt(20, 31), next_rising: nextAt(5, 38) }), null],
 	[
 		entity('person.alex', 'home', {
 			friendly_name: 'Alex Rivera',
