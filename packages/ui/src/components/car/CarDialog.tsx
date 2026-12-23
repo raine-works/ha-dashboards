@@ -49,11 +49,11 @@ import {
 	entityLabel,
 	formatMeasure,
 	hasEngine,
+	isShowable,
 } from '../../lib/cars';
 import { formatAgo } from '../../lib/people';
 import { formatTime } from '../../lib/time';
 import { cn } from '../../lib/utils';
-import { isUnavailable } from '../../lib/values';
 import { useMapZones, usePlace } from '../people/useLocation';
 import {
 	Alert,
@@ -581,7 +581,7 @@ const OtherParts: React.FC<{ car: Car; gate: string | null; available: boolean }
 			all
 				? details.flatMap((id) => {
 						const entity = hass?.states[id];
-						if (!entity || isUnavailable(entity.state)) return [];
+						if (!entity || !isShowable(entity.state)) return [];
 						const unit = entity.attributes.unit_of_measurement;
 						const time = entity.attributes.device_class === 'timestamp' && formatTime(new Date(entity.state));
 						return [
@@ -602,7 +602,7 @@ const OtherParts: React.FC<{ car: Car; gate: string | null; available: boolean }
 			))}
 			{controls.some((control) => control.starts) && (
 				<p className="text-caption text-muted-foreground touch:text-sm">
-					Starting its climate remotely can start the engine: never in a closed garage.
+					Some of these can start the engine or a heater that burns fuel: never in a closed garage.
 				</p>
 			)}
 			{details.length > 0 && (

@@ -13,7 +13,9 @@ describe('parseHouseConfig', () => {
 	it('takes where a car can be controlled, and anything else as anywhere', () => {
 		expect(parseHouseConfig({ car_controls: 'home' }).carControls).toBe('home');
 		expect(parseHouseConfig({ car_controls: 'same_zone' }).carControls).toBe('same_zone');
-		expect(parseHouseConfig({ car_controls: 'nowhere' }).carControls).toBe('anywhere');
+		// A mistyped limit is still a limit
+		expect(parseHouseConfig({ car_controls: 'nowhere' }).carControls).toBe('home');
+		expect(parseHouseConfig({ car_controls: null }).carControls).toBe('anywhere');
 	});
 
 	it('gives a house with no settings discovery and no optional features', () => {

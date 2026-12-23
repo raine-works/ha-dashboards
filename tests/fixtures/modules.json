@@ -1391,7 +1391,7 @@
 			"parsed": {
 				"weather": "weather.home",
 				"weatherEffects": false,
-				"carControls": "anywhere",
+				"carControls": "home",
 				"laundry": {},
 				"liveInputs": [],
 				"tts": { "streaming": false },

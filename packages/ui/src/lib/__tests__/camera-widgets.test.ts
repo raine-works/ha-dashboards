@@ -181,6 +181,12 @@ describe('widgetChoices', () => {
 		]);
 	});
 
+	it('never offers a car’s lock or switches', () => {
+		const car = { 'switch.fountain': { entity_id: 'switch.fountain', platform: 'kia_uvo', device_id: 'van' } };
+		const choices = widgetChoices({ ...hass, entities: { ...hass.entities, ...car } }, cameras, 'front_door');
+		expect(choices.map((c) => c.entityId)).not.toContain('switch.fountain');
+	});
+
 	it('finds by name or room, within a kind', () => {
 		const choices = widgetChoices(hass, cameras, 'garden');
 		expect(findChoices(choices, 'light', 'entry porch').map((c) => c.name)).toEqual(['Porch Light']);

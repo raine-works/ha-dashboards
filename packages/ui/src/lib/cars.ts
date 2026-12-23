@@ -56,43 +56,86 @@ export type CarRole = keyof typeof ROLES;
  */
 const WORDS: Partial<Record<CarRole, { ends: readonly RegExp[]; not?: RegExp }>> = {
 	lock: {
-		ends: [/(^|_)(doors?|vehicle|closures)(_?locks?)?$/, /./],
+		ends: [/(^|_)(doors?|vehicle|closures)(_?(locks?|locked))?$/, /./],
 		not: /charg|port|trunk|tailgate|guard|fuel|glove/,
 	},
-	climate: { ends: [/./], not: /overheat|aux|seat/ },
+	climate: { ends: [/./], not: /overheat|aux|seat|pet/ },
 	location: { ends: [/(^|_)(location|position|tracker)$/, /./], not: /route|destination/ },
 	battery: {
-		ends: [/(^|_)(state_of_charge|soc|battery_(level|percentage|percent|charge_level|soc)|remaining_battery_percent)$/],
-		not: /12v|twelve|starter|aux|key|fob|target|min|max|limit|volt/,
+		ends: [
+			/(^|_)(state_of_charge|soc)$/,
+			/(^|_)(battery_(level|percentage|percent|charge_level|soc)|remaining_battery_percent)$/,
+		],
+		not: /12v|twelve|starter|service|aux|key|fob|target|min|max|limit|volt|threshold|since|trip|end_of|profile/,
 	},
-	fuel: { ends: [/fuel_percent(age)?$/, /fuel_level$/, /(^|_)fuel$/], not: /average|low|warning/ },
+	fuel: {
+		ends: [/fuel_percent(age)?$/, /(fuel|tank)_level(_percent)?$/, /(^|_)(fuel|remaining_fuel|fuel_amount)$/],
+		not: /average|low|warning/,
+	},
 	range: {
 		ends: [
-			/(^|_)(total_range|range_total|driving_range)$/,
-			/(^|_)((electric|battery|ev|estimated)_range|range_electric|battery_autonomy|distance_to_empty(_battery)?)$/,
-			/(^|_)(range|fuelrange|range_fuel|fuel_autonomy|distance_to_empty_tank)$/,
+			/(^|_)(total_range|range_total|driving_range|combined_range)$/,
+			/^(estimated_|remaining_)?range$/,
+			/(^|_)((electric|battery|ev|estimated|remaining)_range|range_electric|range_ac_off|battery_autonomy|autonomy|distance_to_empty(_battery)?)$/,
+			/(^|_)(range|fuelrange|range_(fuel|gas|liquid)|distance_to_empty_tank)$/,
 		],
-		not: /full_charge|adblue|threshold/,
+		not: /full_charge|adblue|threshold|added|session|service|after|since|discharge|unavailable/,
 	},
-	odometer: { ends: [/(^|_)(odometer|mileage)$/], not: /trip/ },
-	insideTemp: { ends: [/(^|_)(inside|interior|cabin)_?temp(erature)?$/] },
-	outsideTemp: { ends: [/(^|_)(outside|exterior|external|ambient)_?temp(erature)?$/] },
-	chargingState: { ends: [/(^|_)(charging|charge)_(status|state)$/] },
-	chargeSwitch: { ends: [/(^|_)charging(_switch)?$/] },
-	chargeLimit: { ends: [/(^|_)(charge_limit(_target)?|target_soc|max_soc)$/] },
-	chargePort: { ends: [/(^|_)charge_?port(_door)?$/] },
-	trunk: { ends: [/(^|_)(trunk|tailgate|liftgate|boot|hatch)$/] },
-	frunk: { ends: [/(^|_)(frunk|hood|bonnet)$/] },
+	odometer: { ends: [/(^|_)(odometer|mileage)(_(km|mi))?$/], not: /trip|charging|overall/ },
+	insideTemp: {
+		ends: [/(^|_)(inside|interior|internal|cabin)_?temp(erature)?$/, /(^|_)temperature_(inside|interior)$/],
+	},
+	outsideTemp: {
+		ends: [
+			/(^|_)(outside|exterior|external|outdoor|ambient(_air)?)_?temp(erature)?$/,
+			/(^|_)temperature_(outside|exterior)$/,
+		],
+	},
+	chargingState: { ends: [/(^|_)(charging|charge)_(status|state)$/], not: /schedul/ },
+	chargeSwitch: {
+		ends: [/(^|_)(charging(_switch|_enabled)?|charger|elvehcharge)$/],
+		not: /direct|quiet|schedul|polling/,
+	},
+	chargeLimit: { ends: [/(^|_)(charge_limit(_target)?|target_soc|max_soc|charg(e|ing)_target)$/], not: /location/ },
+	chargePort: { ends: [/(^|_)(charge_?port(_door)?|charger_door)$/] },
+	trunk: { ends: [/(^|_)(trunk|tailgate|liftgate|boot|hatch|rear_cargo)$/] },
+	frunk: { ends: [/(^|_)(frunk|hood|bonnet|front_cargo)$/] },
 	windows: { ends: [/(^|_)windows$/] },
-	flash: { ends: [/(^|_)(flash|flash_lights|light_flash|hazard_lights)$/], not: /honk|horn|trailer/ },
-	honk: { ends: [/(^|_)(horn|honk|honk_flash|sound_buzzer)$/] },
-	refresh: { ends: [/(^|_)(wake|wake_?up|(force_|request_)?refresh|refresh_vehicle_status|update_data)$/] },
+	flash: {
+		ends: [/(^|_)(flash|flash_(lights|indicators)|light_flash|hazard_lights)$/, /^(button_)?lights$/, /sigpos_start/],
+		not: /honk|horn|trailer|alert|stop/,
+	},
+	honk: {
+		ends: [/^(?!.*(light|flash|alert))(.*_)?(horn|honk|buzzer)$/, /(^|_)(honk|horn)(_|$)/],
+		not: /stop|cancel/,
+	},
+	refresh: {
+		ends: [
+			/(^|_)(wake|wake_?up|wake_vehicle(_experimental)?)$/,
+			/(^|_)((force|request|deep)_refresh|refresh_vehicle_(status|data)|force_data_(update|refresh))$/,
+			/(^|_)(refresh|update_(vehicle_)?data|get_current_overview)$/,
+		],
+	},
 };
 
-/** A control of an unknown integration's that may start the engine, whatever its name says it starts. */
-const STARTS = /engine|ignition|remote_?start|climat|air_?con|precond|preheat|heat|hvac|warm/;
-/** What isn't worth listing: who the car is, and its integration's own workings. */
-const NOT_DETAILS = /(^|_)(vin|gps|id|token|api|image|registration_number|latitude|longitude)(_|$)/;
+/** A battery called only that is the one that drives the car when the car also charges: else it's the 12V one. */
+const CHARGES = /(^|_)(charging|charge_limit|plugged)(_|$)/;
+
+/** A control of an unknown integration's that may start the engine or burn fuel, whatever its name says it starts. */
+const STARTS =
+	/engine|ignition|start_vehicle|remote_?start|autostart|climat|air_?con|precond|preheat|preclimat|hvac|webasto|auxiliary|aux_?heat/;
+/** What starts nothing, though its name says one of those: `STARTS` leaves these out. */
+const STARTS_NOTHING = /(^|_)(stop|cancel|battery|departure|rpm|enginerpm)(_|$)/;
+/**
+ * Sensors that would read as an open or unlocked car, and aren't: the charging cable's latch and door, a
+ * parking brake (some file it as a lock).
+ */
+const NOT_OPENINGS = /(charg|plug|cable).*(lock|door|port|flap)|brake.*status/;
+/** One sensor for all the doors or windows, beside one for each. */
+const ALL_OF = /^(any_)?(doors?|windows?)(_open)?$/;
+/** What isn't listed: who the car or its owner is, where it is (the map's to show), and its integration's own workings. */
+const NOT_DETAILS =
+	/(^|_)(vin|gps|ids?|token|key|pin|passw\w*|secret|api|image|url|registration\w*|licen[cs]e|plate|serial\w*|imei|iccid|imsi|msisdn|phone\w*|e?mail|owner|user(name)?|account|address|street|latitude|longitude|coordinates|location|position|destination|ssid|(mac|ip)_address|recall|warranty|plan|geocode\w*|active_driver|next_stop\w*|altitude|elevation|heading|bearing|dealer\w*|messages|wifi\w*|cellular\w*)(_|$)/;
 
 /** Doors and lids by the integrations' names for their sensors, in the words a person uses. */
 const OPENINGS: Record<string, string> = {
@@ -177,6 +220,18 @@ const roleKey = (keys: Map<string, string>, role: CarRole): string | undefined =
 	return undefined;
 };
 
+const mayStart = (key: string) => STARTS.test(key) && !STARTS_NOTHING.test(key);
+
+/** Its on/off sensors (diagnostics too: warnings often are), but one for all its doors when each has its own. */
+function openingSensors(keys: Map<string, string>): string[] {
+	const sensors = [...keys].filter(([id, key]) => id.startsWith('binary_sensor.') && !NOT_OPENINGS.test(key));
+	const eachOf = (kind: string) => sensors.some(([, key]) => key.includes(kind) && !ALL_OF.test(key));
+	const each = { door: eachOf('door'), window: eachOf('window') };
+	return sensors
+		.filter(([, key]) => !(ALL_OF.test(key) && each[key.includes('door') ? 'door' : 'window']))
+		.map(([id]) => id);
+}
+
 /** What a car of an integration the dashboards don't know has (`WORDS`, then what's left). */
 function otherCar(entries: readonly HassEntityRegistryEntry[]): Pick<Car, 'entities' | 'other'> {
 	const keys = entityKeys(entries);
@@ -185,6 +240,11 @@ function otherCar(entries: readonly HassEntityRegistryEntry[]): Pick<Car, 'entit
 		const entityId = roleKey(keys, role);
 		if (entityId) entities[role] = entityId;
 	}
+	const bare = entries.find(
+		(entry) => keys.get(entry.entity_id) === 'battery' && entry.entity_id.startsWith('sensor.'),
+	);
+	if (bare && !entities.battery && [...keys.values()].some((key) => CHARGES.test(key)))
+		entities.battery = bare.entity_id;
 	const taken = new Set(Object.values(entities));
 	const rest = entries.filter((entry) => !entry.entity_category && !taken.has(entry.entity_id));
 	const of = (...domains: string[]) =>
@@ -192,11 +252,10 @@ function otherCar(entries: readonly HassEntityRegistryEntry[]): Pick<Car, 'entit
 	return {
 		entities,
 		other: {
-			// Its warnings are often filed as diagnostics
-			sensors: entries.map((entry) => entry.entity_id).filter((id) => id.startsWith('binary_sensor.')),
+			sensors: openingSensors(keys),
 			controls: of('button', 'switch', 'cover', 'lock').map((entityId) => ({
 				entityId,
-				starts: STARTS.test(keys.get(entityId) ?? ''),
+				starts: mayStart(keys.get(entityId) ?? ''),
 			})),
 			details: of('sensor').filter((id) => !NOT_DETAILS.test(keys.get(id) ?? '')),
 		},
@@ -276,8 +335,19 @@ export function entityLabel(car: Pick<Car, 'name'>, entity: HassEntity): string 
 	const name =
 		entity.attributes.friendly_name ?? entity.entity_id.slice(entity.entity_id.indexOf('.') + 1).replaceAll('_', ' ');
 	const own = name.startsWith(`${car.name} `) ? name.slice(car.name.length + 1) : name;
-	return own.charAt(0).toUpperCase() + own.slice(1);
+	return capitalized(own);
 }
+
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** What a reading never shows, whatever it's called: a VIN, a web address, coordinates, or a dump of data. */
+const PRIVATE_VALUE = /^(?=.*\d)[A-HJ-NPR-Z0-9]{17}$|:\/\/|-?\d{1,3}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}|^[[{]/i;
+/** The longest reading shown: anything longer is a dump of data too. */
+const MAX_READING = 60;
+
+/** Whether one of a car's other readings (`other.details`) can be shown: it has a value, and gives nobody away. */
+export const isShowable = (state: string): boolean =>
+	!isUnavailable(state) && state !== '' && state.length <= MAX_READING && !PRIVATE_VALUE.test(state);
 
 /** A number with the unit Home Assistant reports it in. */
 export interface Measure {
@@ -423,6 +493,9 @@ export function getCarView(car: Car, states: States): CarView {
 		return found.length ? (found.some((s) => s.state === 'on') ? 'on' : 'off') : undefined;
 	};
 	const labels = (found: HassEntity[]) => found.filter((s) => s.state === 'on').map((s) => entityLabel(car, s));
+	// "Door closed left front", on while it's open, is a door: what it's called isn't how it is
+	const doorLabels = (found: HassEntity[]) =>
+		labels(found).map((label) => capitalized(label.replace(/\s*\b(is )?(open|closed)\b/gi, '').trim()) || label);
 
 	// A lock's sensor is on while it's unlocked
 	const latch = onOf('lock');
@@ -461,7 +534,7 @@ export function getCarView(car: Car, states: States): CarView {
 		open: [
 			...new Set([
 				...car.openings.filter((o) => isOpen(o.entityId)).map((o) => o.label),
-				...labels(byClass('door', 'opening', 'garage_door')),
+				...doorLabels(byClass('door', 'opening', 'garage_door')),
 				...(car.other ? LIDS.filter(([role]) => isOpen(entities[role] ?? '')).map(([, label]) => label) : []),
 			]),
 		],

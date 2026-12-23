@@ -228,7 +228,12 @@ def parse_house_config(raw: Any) -> dict[str, Any]:
             ),
             "weather": _entity_of(config.get("weather"), "weather"),
             "weatherEffects": config.get("weather_effects") is True,
-            "carControls": car_controls if car_controls in CAR_CONTROLS else "anywhere",
+            # Someone who set a limit and mistyped it wanted one
+            "carControls": car_controls
+            if car_controls in CAR_CONTROLS
+            else "anywhere"
+            if car_controls is None
+            else "home",
             "alarmPanel": _entity_of(config.get("alarm_panel"), "alarm_control_panel"),
             "thermostats": thermostats or None,
             "laundry": _without_none(

@@ -2,9 +2,22 @@ import { describe, expect, it } from 'bun:test';
 import type { HassEntity, HassEntityRegistryEntry, HomeAssistant } from '../../types/homeassistant';
 import { discoverOpenings } from '../alerts';
 import { entityKeys, isCarEntity } from '../car-platforms';
-import { type Car, carEnergy, carGate, carStatus, discoverCars, entityLabel, getCarView, hasEngine } from '../cars';
+import {
+	type Car,
+	carEnergy,
+	carGate,
+	carStatus,
+	discoverCars,
+	entityLabel,
+	getCarView,
+	hasEngine,
+	isShowable,
+} from '../cars';
 import { discoverThermostats } from '../climate';
 import { discoverDoorLocks } from '../security';
+import brandNames from './car-brands.json';
+
+const brands: Record<string, { names: Record<string, string[]>; roles: Record<string, string> }> = brandNames;
 
 /** `domain.object_id`, its translation key ('' for none), its state, its attributes, its category. */
 type Row = [id: string, key: string, state: string, attributes?: Record<string, unknown>, category?: 'diagnostic'];
@@ -145,6 +158,66 @@ describe('a car of an integration the dashboards don’t know', () => {
 			device('Wagon', [...WAGON, ['climate.wagon', 'climate', 'off', { supported_features }]]).view?.climate;
 		expect(climate(384)?.adjustable).toBe(false);
 		expect(climate(385)?.adjustable).toBe(true);
+	});
+});
+
+describe('the major brands’ integrations', () => {
+	// What each one's published code calls its controls and readings (`car-brands.json`, read in December
+	// 2026), and which of them is what
+	for (const [brand, { names, roles }] of Object.entries(brands)) {
+		it(brand, () => {
+			const rows = Object.entries(names).flatMap(([domain, keys]) =>
+				keys.map((key): Row => [`${domain}.wagon_${key}`, key, 'unknown']),
+			);
+			const { car } = device('Wagon', rows, brand);
+			const found = Object.entries(car?.entities ?? {}).map(([role, id]) => [role, id?.split('.wagon_')[1]]);
+			expect(Object.fromEntries(found)).toEqual(roles);
+			for (const id of car?.other?.details ?? []) expect(id).not.toMatch(/_(vin|token|latitude|address|ssid|geocode)/);
+		});
+	}
+});
+
+describe('what a car’s readings keep to themselves', () => {
+	it('shows no VIN, address, coordinates or dump of data', () => {
+		for (const state of [
+			'1FTFW1E50NFA00000',
+			'https://example.com/a',
+			'51.50000, -0.12000',
+			'{"a": 1}',
+			'x'.repeat(61),
+			'unknown',
+			'',
+		])
+			expect(isShowable(state)).toBe(false);
+		for (const state of ['88.4', 'Not Charging', 'fully_charged_now', '2026-12-04T10:00:00Z'])
+			expect(isShowable(state)).toBe(true);
+	});
+});
+
+describe('its doors', () => {
+	const rows = (...sensors: Row[]): Row[] => [
+		['lock.w_lock', 'lock', 'locked'],
+		['sensor.w_odometer', 'odometer', '5'],
+		...sensors,
+	];
+
+	it('are named for the door, not how it isn’t', () => {
+		const name = 'W Door closed left front';
+		const { view } = device('W', rows(['binary_sensor.w_a', '', 'on', { device_class: 'door', friendly_name: name }]));
+		expect(view?.open).toEqual(['Door left front']);
+	});
+
+	it('count once, and never the charging cable or a brake', () => {
+		const { view } = device(
+			'W',
+			rows(
+				['binary_sensor.w_windows', 'windows', 'on', { device_class: 'window' }],
+				['binary_sensor.w_window', 'window_driver', 'on', { device_class: 'window' }],
+				['binary_sensor.w_port', 'charge_port_door', 'on', { device_class: 'door' }],
+				['binary_sensor.w_cable', 'charge_cable_lock', 'on', { device_class: 'lock' }],
+			),
+		);
+		expect(view).toMatchObject({ windowsOpen: 1, open: [], locked: true });
 	});
 });
 

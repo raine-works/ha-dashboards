@@ -399,11 +399,34 @@ The dashboards know the integrations above by name. A car from any other is foun
 range or tires, with a lock, a location or a second of those. A phone never counts, though Android's app reports the car
 it's in.
 
+Checked against what these integrations call things (their published code, not a real car of each):
+
+| Brand | Integration |
+| :--- | :--- |
+| Audi, Volkswagen, Škoda, Porsche | `audiconnect`, `volkswagencarnet`, `myskoda`, `porscheconnect` |
+| BMW, Mini | `cardata` (BMW's own data service: readings and location, no controls) |
+| Chevrolet, GMC, Buick, Cadillac | OnStar2MQTT (locks and remote start as buttons) |
+| Chrysler, Dodge, Jeep, Ram, Fiat | `uconnect` |
+| Citroën, DS, Opel, Peugeot, Vauxhall | `stellantis_vehicles` |
+| Ford, Lincoln | `fordpass` |
+| Honda, Acura | `hondalink` |
+| Jaguar, Land Rover | `jlrincontrol` (lock, location and range) |
+| Lucid, Rivian, Smart, MG | `lucidmotors`, `rivian`, `smarthashtag`, `mg_saic` |
+| Mercedes-Benz | `mbapi2020` |
+| Nissan | `nissan_connect`; not Home Assistant's own older Nissan Leaf, which makes no device |
+| Polestar | `polestar_api` (readings only) |
+| Renault, Subaru, Volvo | Home Assistant's own |
+| Toyota, Lexus | `toyota`, `toyota_na` |
+| Tesla, by its older integration | `tesla_custom` |
+
+Mazda's integration was withdrawn, so there's none to check. What a car can do is up to its integration: one that only
+reads shows no controls.
+
 - **What it shows** is read from its entities' names and device classes: its level and range, charging, locks, doors,
   windows, warnings, climate, trunk, and its place on the map. What the dashboards aren't sure of they leave out rather
   than guess.
 - **Its other controls** are listed by name, each with a second tap, since only their names say what they do.
-  **Show everything it reports** lists the rest of its sensors.
+  **Show everything it reports** lists the rest of its sensors, but never its VIN, plate, address, coordinates or account.
 - **Starting its climate** always takes a second tap, in case it has an engine.
 - **Car controls** (below) limits it like any other.
 - Something that isn't a car shows up as one? Hide its entities in Home Assistant, or turn the Cars module off. A car
@@ -421,6 +444,8 @@ Settings → Devices & services → Raineworks Dashboards → Configure → **Ho
 
 - A wall panel is always at home; anyone else is where Home Assistant has their person. An account that's nobody's (a
   shared tablet's) counts as at home.
+- A value that's none of these (a typo in YAML) counts as `home`, so a mistyped limit is still one.
+- A camera's widget can't be for a car, which would get round this and the second tap.
 - While they're off the dialog says why, and still shows everything. When Home Assistant doesn't know where the car (or
   you) is, they're off. **Update** always works, since where the car is may be old news.
 - It's a guard against controlling the wrong car at the wrong time, not a lock: Home Assistant itself, Assist and

@@ -7,6 +7,7 @@
  */
 import type { HassEntity, HomeAssistant } from '../types/homeassistant';
 import { type CameraDevice, cameraPrefix, findCamera } from './cameras';
+import { isCarEntity } from './car-platforms';
 import { entityArea, PRIVATE_SCENE_LABEL } from './lights';
 import { finiteNumber, isUnavailable, trimmedString } from './values';
 import { opensAndCloses } from './widget-doors';
@@ -179,8 +180,8 @@ export interface WidgetChoice {
 
 /**
  * Everything a widget on `view` can be for, by name: lights, switches (Stateful Scenes among them),
- * locks, covers that open and close, and scenes, but the hidden ones, a device's settings, and private scenes (everyone would see
- * them), and every camera view but this one.
+ * locks, covers that open and close, and scenes, but the hidden ones, a device's settings, a car's (its own dialog asks
+ * twice and keeps the Car controls limit; a widget would do neither) and private scenes (everyone would see them), and every camera view but this one.
  */
 export function widgetChoices(
 	hass: Pick<HomeAssistant, 'states' | 'entities' | 'devices' | 'areas'>,
@@ -192,6 +193,7 @@ export function widgetChoices(
 		const kind = widgetKind(entity.entity_id);
 		if (!kind || kind === 'camera' || (kind === 'cover' && !opensAndCloses(entity))) continue;
 		const entry = hass.entities?.[entity.entity_id];
+		if (isCarEntity(hass.entities, entity.entity_id)) continue;
 		if (entry?.hidden || entry?.entity_category || entry?.labels?.includes(PRIVATE_SCENE_LABEL)) continue;
 		const area = entityArea(hass, entity.entity_id);
 		choices.push({

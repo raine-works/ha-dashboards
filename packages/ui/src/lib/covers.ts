@@ -4,7 +4,9 @@
  *
  * @module
  */
+
 import type { HassEntity, HomeAssistant } from '../types/homeassistant';
+import { isCarEntity } from './car-platforms';
 import { entityArea } from './lights';
 
 /** Window coverings (curtains, blinds, shades, shutters): garage doors and gates aren't. */
@@ -48,7 +50,8 @@ export function discoverWindowCovers(
 		(s) =>
 			s.entity_id.startsWith('cover.') &&
 			(WINDOW_COVER_CLASSES as readonly string[]).includes(s.attributes.device_class as string) &&
-			!hass.entities?.[s.entity_id]?.hidden,
+			!hass.entities?.[s.entity_id]?.hidden &&
+			!isCarEntity(hass.entities, s.entity_id),
 	);
 	const inGroups = new Set(covers.flatMap(groupMembers));
 	return covers

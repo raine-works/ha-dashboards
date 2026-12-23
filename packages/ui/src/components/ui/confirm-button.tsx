@@ -13,6 +13,9 @@ import { StableLabel } from './stable-label';
 /** How long a confirm button stays armed after its first tap. */
 export const CONFIRM_MS = 4000;
 
+/** A second tap sooner than this is the first one's bounce (a double tap), and only leaves it armed. */
+export const DOUBLE_TAP_MS = 350;
+
 /** A button's props, but its look and content are the confirm button's own. */
 export interface ConfirmButtonProps extends Omit<ButtonProps, 'variant' | 'onClick' | 'children'> {
 	/** The icon before the label. */
@@ -30,7 +33,8 @@ export interface ConfirmButtonProps extends Omit<ButtonProps, 'variant' | 'onCli
 /**
  * Panel extension: a two-tap confirm for something that can't be undone (Clear queue, Dismiss all,
  * Clear completed). An outline button whose first tap arms it (it turns destructive and says
- * `confirmLabel`, without changing size) for `CONFIRM_MS`; a second tap then runs `onConfirm`.
+ * `confirmLabel`, without changing size) for `CONFIRM_MS`; a second tap then runs `onConfirm`
+ * (not one within `DOUBLE_TAP_MS`: a double tap by accident confirms nothing).
  */
 export const ConfirmButton: React.FC<ConfirmButtonProps> = ({
 	icon,
@@ -40,10 +44,11 @@ export const ConfirmButton: React.FC<ConfirmButtonProps> = ({
 	labelClassName,
 	...props
 }) => {
-	const [armed, setArmed] = useState(false);
+	const [armedAt, setArmedAt] = useState(0);
+	const armed = armedAt > 0;
 	useEffect(() => {
 		if (!armed) return;
-		const timer = setTimeout(() => setArmed(false), CONFIRM_MS);
+		const timer = setTimeout(() => setArmedAt(0), CONFIRM_MS);
 		return () => clearTimeout(timer);
 	}, [armed]);
 
@@ -51,8 +56,10 @@ export const ConfirmButton: React.FC<ConfirmButtonProps> = ({
 		<Button
 			variant={armed ? 'destructive' : 'outline'}
 			onClick={() => {
-				if (!armed) return setArmed(true);
-				setArmed(false);
+				const now = performance.now();
+				if (!armed) return setArmedAt(now);
+				if (now - armedAt < DOUBLE_TAP_MS) return;
+				setArmedAt(0);
 				onConfirm();
 			}}
 			{...props}

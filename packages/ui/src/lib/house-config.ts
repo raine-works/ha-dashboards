@@ -162,7 +162,9 @@ export function parseHouseConfig(raw: unknown): HouseConfig {
 		announceSpeaker: entityOf(config.announce_speaker, 'media_player'),
 		weather: entityOf(config.weather, 'weather'),
 		weatherEffects: config.weather_effects === true,
-		carControls: CAR_CONTROLS.find((c) => c === config.car_controls) ?? 'anywhere',
+		// Someone who set a limit and mistyped it wanted one
+		carControls:
+			CAR_CONTROLS.find((c) => c === config.car_controls) ?? (config.car_controls == null ? 'anywhere' : 'home'),
 		alarmPanel: entityOf(config.alarm_panel, 'alarm_control_panel'),
 		thermostats: thermostats.length ? thermostats : undefined,
 		laundry: { washer: appliance(laundry.washer, 'Washer'), dryer: appliance(laundry.dryer, 'Dryer') },

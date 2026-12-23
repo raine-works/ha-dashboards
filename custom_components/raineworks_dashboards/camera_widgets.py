@@ -17,6 +17,9 @@ place is a fraction of the picture (0 to 1 from its left and top), so it stays
 on the same thing in the picture at any size; one kept `under` the picture, in the
 row there, has a place too, for when it's put back. Tapping a widget calls Home
 Assistant's own actions as the person who tapped it: nothing here acts for them.
+
+A car's lock, switches and covers are never widgets: its own dialog asks twice before
+unlocking or starting it, and keeps the house's Car controls limit.
 """
 
 from __future__ import annotations
@@ -30,11 +33,12 @@ from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components import websocket_api
 from homeassistant.components.websocket_api import ActiveConnection
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.storage import Store
 import voluptuous as vol
 
 from .const import DOMAIN
+from .modules import registered_car_entities
 
 STORAGE_KEY = f"{DOMAIN}.camera_widgets"
 DATA_WIDGETS = f"{DOMAIN}_camera_widgets"
@@ -120,7 +124,12 @@ class CameraWidgets:
         return lambda: self._listeners.discard(listener)
 
     def visible_to(self, user: User) -> dict[str, list[Widget]]:
-        """The views of cameras, and the widgets of entities, `user` may read."""
+        """The views of cameras, and the widgets of entities, `user` may read.
+
+        Never one for a car, though it was saved before its integration was known to
+        be a car's.
+        """
+        cars = self._car_controls()
 
         def can_read(entity_id: str) -> bool:
             return user.permissions.check_entity(entity_id, POLICY_READ)
@@ -134,9 +143,21 @@ class CameraWidgets:
         for view, widgets in self.views.items():
             if view.partition("/")[0] not in cameras:
                 continue
-            if readable := [w for w in widgets if can_read(w["entity_id"])]:
+            if readable := [
+                w
+                for w in widgets
+                if w["entity_id"] not in cars and can_read(w["entity_id"])
+            ]:
                 shown[view] = readable
         return shown
+
+    def _car_controls(self) -> set[str]:
+        """Every entity that controls a car (its cameras only show it)."""
+        return {
+            entity_id
+            for entity_id in registered_car_entities(er.async_get(self.hass))
+            if not entity_id.startswith("camera.")
+        }
 
     @callback
     def async_save(self, view: str, widgets: list[Widget], user: User) -> None:
@@ -144,8 +165,11 @@ class CameraWidgets:
 
         Widgets `user` can't read (an administrator may be restricted too) aren't
         in their list, so they're kept rather than taken for removed. Raises
-        ValueError past `MAX_WIDGETS` or `MAX_VIEWS`.
+        ValueError past `MAX_WIDGETS` or `MAX_VIEWS`, and for a car's entity.
         """
+        cars = self._car_controls()
+        if any(w["entity_id"] in cars for w in widgets):
+            raise ValueError("A car is controlled from its own dialog")
         ids = {w["id"] for w in widgets}
         unseen = [
             w
