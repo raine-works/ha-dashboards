@@ -1,15 +1,19 @@
 /**
  * The weather effects' drawing (`WeatherEffects` loads it on demand). A few layers over the dashboard,
- * each painted once and then only moved or faded by the compositor (theme.css's `weather-` rules): a
+ * each painted once and then only moved or faded by the compositor (weather.css): a
  * tile of drops or flakes repeats across a layer that slides by exactly one tile, so it never shows a
- * seam and the page's main thread has nothing to do.
+ * seam and the page's main thread has nothing to do. The exception is a gust of wind, drawn line by line as
+ * it blows: one or two at a time, with quiet between them.
  *
  * @module
  */
 
 import type React from 'preact/compat';
-import { useId } from 'preact/compat';
+import { useEffect, useId, useState } from 'preact/compat';
+import { makeGust, makeLeaf } from '../../lib/gusts';
 import type { WeatherFall, WeatherScene } from '../../lib/weather-scene';
+import { WeatherFriend } from './WeatherFriend';
+import styles from './weather.css' with { type: 'text' };
 
 /** Numbers that look random and are the same on every draw (a small linear congruential generator). */
 function scatter(seed: number) {
@@ -146,27 +150,96 @@ const Stars: React.FC = () => (
 	</>
 );
 
-/** A gust: two or three lines, one curling over at its end. */
-const GUSTS = [
-	{ top: '9%', seconds: 13, delay: -2, d: 'M4 22H214c22 0 22-18 8-18-9 0-11 8-6 11M60 32H262' },
-	{ top: '38%', seconds: 17, delay: -11, d: 'M30 10H250M4 20H190c20 0 20 16 7 16-8 0-9-7-5-10' },
-	{ top: '66%', seconds: 15, delay: -6, d: 'M4 14H230M70 24H290' },
-	{ top: '24%', seconds: 11, delay: -8, d: 'M10 20H240c20 0 20-16 7-16-8 0-9 7-5 10' },
-];
+/** One gust after another, each made up as the last one ends, its lines drawn as it blows. */
+const Gusts: React.FC<{ strength: 1 | 2; paused: boolean }> = ({ strength, paused }) => {
+	const [gust, setGust] = useState(() => makeGust(strength));
+	// Nothing at all between gusts: even an animation waiting for its delay costs every frame
+	const [blowing, setBlowing] = useState(false);
+	const { id, left, top, width, height, pause, seconds, lines } = gust;
+	useEffect(() => {
+		if (blowing || paused) return;
+		const timer = setTimeout(() => setBlowing(true), pause * 1000);
+		return () => clearTimeout(timer);
+	}, [blowing, paused, pause]);
+	if (!blowing) return null;
+	return (
+		<svg
+			key={id}
+			className="weather-gust"
+			style={{ left: `${left}%`, top: `${top}%`, width, height, animationDuration: `${seconds}s` }}
+			viewBox={`0 0 ${width} ${height}`}
+			onAnimationEnd={(e) => {
+				if (e.target !== e.currentTarget) return;
+				setBlowing(false);
+				setGust(makeGust(strength));
+			}}
+			aria-hidden="true"
+		>
+			{lines.map(({ d, start }) => (
+				<path
+					key={d}
+					d={d}
+					pathLength="100"
+					style={{ animationDuration: `${seconds * (1 - start)}s`, animationDelay: `${seconds * start}s` }}
+				/>
+			))}
+		</svg>
+	);
+};
 
-const Wind: React.FC<{ strength: 1 | 2; heading: 1 | -1 }> = ({ strength, heading }) => (
-	<div className="weather-falling absolute inset-0" style={{ transform: `scaleX(${heading})` }}>
-		{GUSTS.slice(0, strength * 2).map(({ top, seconds, delay, d }) => (
-			<svg
-				key={top}
-				className="weather-gust"
-				style={{ top, animationDuration: `${seconds / (strength === 2 ? 1.5 : 1)}s`, animationDelay: `${delay}s` }}
-				viewBox="0 0 300 40"
-				aria-hidden="true"
+/** One leaf after another tumbling across, each at its own height and pace. */
+const Leaves: React.FC<{ strength: 1 | 2 }> = ({ strength }) => {
+	const [leaf, setLeaf] = useState(() => makeLeaf(strength));
+	const { id, top, size, pause, seconds, bob, spin, sway, color } = leaf;
+	return (
+		<div
+			key={id}
+			className="weather-leaf"
+			data-color={color}
+			style={{ top: `${top}%`, animationDuration: `${seconds}s`, animationDelay: `${pause}s` }}
+			onAnimationEnd={(e) => {
+				if (e.target === e.currentTarget) setLeaf(makeLeaf(strength));
+			}}
+		>
+			<div
+				className="weather-bob"
+				style={{ '--weather-sway': `${sway}px`, animationDuration: `${bob}s` } as React.CSSProperties}
 			>
-				<path d={d} fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
-			</svg>
-		))}
+				<svg
+					className="weather-spin"
+					style={{
+						width: size,
+						animationDuration: `${Math.abs(spin)}s`,
+						animationDirection: spin < 0 ? 'reverse' : 'normal',
+					}}
+					viewBox="0 0 24 14"
+					aria-hidden="true"
+				>
+					<path d="M4 7C8 0 18 0 23 7 18 14 8 14 4 7Z" fill="currentColor" />
+					<path d="M1 7H18" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+				</svg>
+			</div>
+		</div>
+	);
+};
+
+/** The wind: gusts, and leaves when nothing else is falling; twice as many in a strong one. */
+const Wind: React.FC<{ strength: 1 | 2; heading: 1 | -1; leaves: boolean; paused: boolean }> = ({
+	strength,
+	heading,
+	leaves,
+	paused,
+}) => (
+	<div className="weather-falling absolute inset-0" style={{ transform: `scaleX(${heading})` }}>
+		<Gusts strength={strength} paused={paused} />
+		{strength === 2 && <Gusts strength={strength} paused={paused} />}
+		{leaves && (
+			<>
+				<Leaves strength={strength} />
+				<Leaves strength={strength} />
+				{strength === 2 && <Leaves strength={strength} />}
+			</>
+		)}
 	</div>
 );
 
@@ -242,9 +315,10 @@ const WeatherLayers: React.FC<{ scene: WeatherScene; paused?: boolean }> = ({ sc
 		.join(' ');
 	return (
 		<div key={kind} aria-hidden="true" data-weather={kind} data-paused={paused ? '' : undefined} className="weather-fx">
+			<style>{styles}</style>
 			{sky === 'sun' && <div className="weather-sun" style={{ left: `${sunX}%` }} />}
 			{sky === 'stars' && <Stars />}
-			{clouds !== 0 && <Clouds amount={clouds} heading={heading} />}
+			{clouds !== 0 && !fall && <Clouds amount={clouds} heading={heading} />}
 			{fog && (
 				<>
 					<div className="weather-fog" />
@@ -252,8 +326,9 @@ const WeatherLayers: React.FC<{ scene: WeatherScene; paused?: boolean }> = ({ sc
 				</>
 			)}
 			{lightning && <div className="weather-lightning" />}
-			{wind !== 0 && <Wind strength={wind} heading={heading} />}
+			{wind !== 0 && <Wind strength={wind} heading={heading} leaves={!fall} paused={paused === true} />}
 			{fall && <Falling fall={fall} lean={lean} />}
+			<WeatherFriend scene={scene} paused={paused === true} />
 		</div>
 	);
 };

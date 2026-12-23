@@ -1,6 +1,6 @@
 /**
  * The weather effects: what it's doing outside, faintly over the whole dashboard (rain, snow, drifting
- * clouds, the sun's glow), from the weather entity as it changes. Off unless the house turns them on
+ * clouds, the sun's glow, and a sleepy little cloud where there's room), from the weather entity as it changes. Off unless the house turns them on
  * (the integration's Weather effects option, `house.weather_effects`). `?weather=<condition>` shows
  * one whatever the weather and the option (`?weather=snowy`), until the page reloads.
  *

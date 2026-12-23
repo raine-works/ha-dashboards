@@ -1,0 +1,428 @@
+/* The weather effects (components/weather/WeatherLayers.tsx): over the page, under the tab bar (z-40), the
+   toasts and the dialogs, strongest at the top and gone before the bottom. Each layer is painted once and
+   then only slid or faded, so it costs the main thread nothing. The soft ones (sun, clouds, fog, lightning)
+   are painted at full strength and made faint by their opacity, with no mask around them: colors that faint
+   in a layer of their own round to a few steps, which show as stripes. Colors are the theme's: what falls is its
+   info color, blended with the text's so it shows on light and dark alike.
+
+   Loaded with the drawing (WeatherLayers puts it in the page), not in theme.css: only a house with the
+   effects on downloads it. So it isn't Tailwind's: plain CSS, in no layer. */
+.weather-fx {
+	--weather-ink: color-mix(in oklab, var(--info) 65%, var(--muted-foreground));
+	/* How dark the clouds and the fog get: on light, any more would take muted text under 4.5:1 */
+	--weather-shade: 0.05;
+	--weather-cloud: 0.11;
+	position: fixed;
+	inset: var(--panel-top) 0 0;
+	z-index: 35;
+	overflow: hidden;
+	contain: strict;
+	pointer-events: none;
+	color: var(--weather-ink);
+	animation: weather-in 3s ease-out;
+}
+.dark .weather-fx {
+	--weather-shade: 0.1;
+	--weather-cloud: 0.15;
+}
+.weather-fx[data-paused] :is(div, svg, path) {
+	animation-play-state: paused;
+}
+/* The night level (a wall panel at bedtime) stays dark and still */
+[data-night] .weather-fx {
+	display: none;
+}
+
+/* Wider than the page by as much as the steepest lean moves its foot */
+.weather-lean {
+	position: absolute;
+	inset: 0 calc(var(--panel-height) * -0.35);
+	transform-origin: top;
+	mask-image: linear-gradient(#000 20%, rgb(0 0 0 / 0.55) 60%, transparent);
+}
+.weather-plain,
+.weather-sway {
+	position: absolute;
+	inset: 0;
+}
+.weather-sway {
+	animation: weather-sway var(--weather-time) ease-in-out infinite alternate;
+}
+.weather-slide {
+	position: absolute;
+	inset: calc(var(--weather-tile) * -1) 0 0;
+	will-change: transform;
+	animation: weather-fall var(--weather-time) linear infinite;
+}
+.dark .weather-slide:not([data-kind="drop"]) {
+	color: var(--foreground);
+}
+
+/* A gust is drawn from its start as it blows, and goes the same way */
+.weather-gust {
+	position: absolute;
+	opacity: 0;
+	animation: weather-gust 3s linear;
+}
+.weather-gust path {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.4;
+	stroke-linecap: round;
+	stroke-dasharray: 100 200;
+	stroke-dashoffset: 101;
+	animation: weather-draw 3s cubic-bezier(0.45, 0.1, 0.4, 0.95);
+}
+.weather-leaf {
+	position: absolute;
+	left: 0;
+	color: color-mix(in oklab, var(--warning) 70%, var(--muted-foreground));
+	opacity: 0.55;
+	transform: translateX(-40px);
+	animation: weather-blow 12s linear;
+}
+.weather-leaf[data-color="1"] {
+	color: color-mix(in oklab, var(--success) 45%, var(--muted-foreground));
+}
+.weather-leaf[data-color="2"] {
+	color: color-mix(in oklab, var(--alarm) 45%, var(--warning));
+}
+.weather-bob {
+	animation: weather-bob 2.5s ease-in-out infinite alternate;
+}
+.weather-spin {
+	animation: weather-spin 6s linear infinite;
+}
+
+/* The character. Faint enough to miss at a glance; its colors are the theme's */
+.weather-friend {
+	position: absolute;
+	opacity: 0.62;
+	transition: opacity 0.6s;
+	animation: weather-in 1.5s ease-out;
+}
+.weather-friend[data-away] {
+	opacity: 0;
+	transition-duration: 0.15s;
+}
+.weather-doze {
+	position: absolute;
+	inset: 0;
+	animation: weather-doze 7s ease-in-out infinite alternate;
+}
+.weather-cloud-top {
+	stop-color: color-mix(
+		in oklab,
+		var(--muted-foreground) 45%,
+		var(--background)
+	);
+}
+.weather-cloud-base {
+	stop-color: color-mix(
+		in oklab,
+		var(--muted-foreground) 28%,
+		var(--background)
+	);
+}
+.dark .weather-cloud-top {
+	stop-color: color-mix(in oklab, var(--foreground) 92%, var(--info));
+}
+.dark .weather-cloud-base {
+	stop-color: color-mix(in oklab, var(--muted-foreground) 88%, var(--info));
+}
+.weather-face {
+	stroke: var(--foreground);
+}
+.dark .weather-face {
+	stroke: var(--background);
+}
+.weather-cheek {
+	fill: var(--alarm);
+	opacity: 0.35;
+}
+.weather-friend-sun {
+	fill: var(--chart-4);
+}
+.weather-friend-moon {
+	fill: color-mix(in oklab, var(--muted-foreground) 30%, var(--background));
+}
+.dark .weather-friend-moon {
+	fill: color-mix(in oklab, var(--warning) 22%, var(--foreground));
+}
+.weather-crater {
+	fill: var(--background);
+	opacity: 0.16;
+}
+.weather-hat {
+	fill: color-mix(in oklab, var(--info) 75%, var(--background));
+}
+.weather-hat-band {
+	fill: color-mix(in oklab, var(--info) 35%, var(--foreground));
+}
+.weather-mist {
+	stroke: var(--muted-foreground);
+	opacity: 0.5;
+}
+.weather-rays {
+	position: absolute;
+	width: 50%;
+	aspect-ratio: 1;
+	color: var(--chart-4);
+	animation: weather-spin 90s linear infinite;
+}
+.weather-drip {
+	position: absolute;
+	top: 60%;
+	width: 4%;
+	color: var(--info);
+	opacity: 0;
+	animation: weather-drip 3s ease-in infinite;
+}
+.weather-drip[data-flake] {
+	color: var(--weather-ink);
+	animation-duration: 5s;
+	animation-timing-function: linear;
+}
+.dark .weather-drip[data-flake] {
+	color: var(--foreground);
+}
+.weather-bolt {
+	position: absolute;
+	left: 45%;
+	top: 60%;
+	width: 9%;
+	color: var(--chart-4);
+	animation: weather-breathe-bolt 5s ease-in-out infinite alternate;
+}
+.weather-breath {
+	position: absolute;
+	top: 34%;
+	width: 18%;
+	opacity: 0;
+	animation: weather-breath 6s ease-in-out infinite;
+}
+
+.weather-sun {
+	position: absolute;
+	top: 0;
+	width: 130vmin;
+	height: 130vmin;
+	margin: -65vmin;
+	border-radius: 50%;
+	corner-shape: round;
+	background: radial-gradient(
+		closest-side,
+		var(--chart-4),
+		color-mix(in oklab, var(--chart-4) 35%, transparent) 45%,
+		transparent
+	);
+	opacity: 0.2;
+	animation: weather-breathe 9s ease-in-out infinite alternate;
+}
+.weather-stars {
+	position: absolute;
+	inset: 0 0 50%;
+	color: var(--foreground);
+	animation: weather-twinkle 8s ease-in-out infinite;
+}
+.weather-cloud {
+	position: absolute;
+	left: 0;
+	width: calc(clamp(210px, 32vw, 440px) * var(--weather-scale));
+	aspect-ratio: 2;
+	color: var(--muted-foreground);
+	opacity: calc(var(--weather-cloud) * var(--weather-strength));
+	animation: weather-cross 180s linear infinite;
+}
+.weather-fog {
+	position: absolute;
+	inset: 0 -30%;
+	background:
+		radial-gradient(60% 22% at 30% 18%, var(--muted-foreground), transparent),
+		radial-gradient(55% 18% at 75% 42%, var(--muted-foreground), transparent),
+		radial-gradient(70% 20% at 45% 70%, var(--muted-foreground), transparent);
+	opacity: var(--weather-shade);
+	animation: weather-drift 60s ease-in-out infinite alternate;
+}
+.weather-fog[data-far] {
+	scale: -1 1.2;
+	animation-duration: 85s;
+}
+/* Distant lightning: a slow glow, never a flash */
+.weather-lightning {
+	position: absolute;
+	inset: -20% 0 45%;
+	background: radial-gradient(closest-side, var(--info), transparent);
+	opacity: 0;
+	animation: weather-lightning 19s ease-in-out infinite;
+}
+
+@keyframes weather-in {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes weather-fall {
+	to {
+		transform: translateY(var(--weather-tile));
+	}
+}
+@keyframes weather-sway {
+	from {
+		transform: translateX(-14px);
+	}
+	to {
+		transform: translateX(14px);
+	}
+}
+@keyframes weather-gust {
+	0%,
+	100% {
+		opacity: 0;
+	}
+	15%,
+	75% {
+		opacity: 0.42;
+	}
+}
+@keyframes weather-draw {
+	to {
+		stroke-dashoffset: -101;
+	}
+}
+@keyframes weather-blow {
+	to {
+		transform: translateX(calc(100vw + 40px));
+	}
+}
+@keyframes weather-bob {
+	from {
+		transform: translateY(calc(var(--weather-sway) * -1));
+	}
+	to {
+		transform: translateY(var(--weather-sway));
+	}
+}
+@keyframes weather-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@keyframes weather-doze {
+	from {
+		transform: translateY(2px);
+	}
+	to {
+		transform: translateY(-3px) scale(1.015, 0.99);
+	}
+}
+@keyframes weather-drip {
+	from {
+		transform: translateY(0);
+		opacity: 0;
+	}
+	25% {
+		opacity: 0.9;
+	}
+	to {
+		transform: translateY(400%);
+		opacity: 0;
+	}
+}
+@keyframes weather-breathe-bolt {
+	from {
+		opacity: 0.25;
+	}
+}
+@keyframes weather-breath {
+	0%,
+	45%,
+	100% {
+		opacity: 0;
+	}
+	65%,
+	80% {
+		opacity: 0.8;
+	}
+}
+@keyframes weather-breathe {
+	from {
+		opacity: 0.13;
+	}
+}
+@keyframes weather-twinkle {
+	0%,
+	100% {
+		opacity: 0.15;
+	}
+	50% {
+		opacity: 0.6;
+	}
+}
+@keyframes weather-drift {
+	from {
+		transform: translateX(-8%);
+	}
+	to {
+		transform: translateX(12%);
+	}
+}
+/* From just off the left edge to just off the right */
+@keyframes weather-cross {
+	from {
+		transform: translateX(-110%);
+	}
+	to {
+		transform: translateX(100vw);
+	}
+}
+@keyframes weather-lightning {
+	0%,
+	84%,
+	100% {
+		opacity: 0;
+	}
+	89% {
+		opacity: 0.16;
+	}
+	92% {
+		opacity: 0.07;
+	}
+	95% {
+		opacity: 0.13;
+	}
+}
+/* Less motion: the sky's light and shade stay, still; nothing falls, blows or glows. What theme.css's
+   motion-reduce: variant does, by hand: the media query and the attribute both */
+@media (prefers-reduced-motion: reduce) {
+	.weather-fx {
+		animation: none;
+	}
+	.weather-fx :is(div, svg, path) {
+		animation: none;
+	}
+	.weather-falling {
+		display: none;
+	}
+	.weather-cloud {
+		transform: translateX(calc(var(--weather-at) * 100vw - 50%));
+	}
+	.weather-stars {
+		opacity: 0.35;
+	}
+}
+:where([data-motion="reduced"]) .weather-fx {
+	animation: none;
+}
+:where([data-motion="reduced"]) .weather-fx :is(div, svg, path) {
+	animation: none;
+}
+:where([data-motion="reduced"]) .weather-falling {
+	display: none;
+}
+:where([data-motion="reduced"]) .weather-cloud {
+	transform: translateX(calc(var(--weather-at) * 100vw - 50%));
+}
+:where([data-motion="reduced"]) .weather-stars {
+	opacity: 0.35;
+}
