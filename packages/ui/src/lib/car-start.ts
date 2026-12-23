@@ -5,7 +5,7 @@
  * @module
  */
 import type { HomeAssistant } from '../types/homeassistant';
-import { type Car, hasEngine } from './cars';
+import { type Car, type CarClimate, hasEngine } from './cars';
 import { discoverGarageBays, type GarageStatus, garageStatus } from './security';
 
 /** A garage door, by its whole name, and what it's doing. */
@@ -44,4 +44,22 @@ export function startGate(car: Car, zones: readonly string[] | null, doors: read
 	if (!shut.length) return null;
 	const where = zones ? 'while the car’s home' : 'unless the car’s known to be away';
 	return `${shut.join(', ')}. Starting it needs the garage open ${where}.`;
+}
+
+/**
+ * The climate actions that start a car's climate at a temperature, or give it a new one while it runs, in
+ * order. The mode goes on its own: most cars' integrations take only the temperature from
+ * `set_temperature`, and keep it for the next start. For a new temperature while it runs, the integrations
+ * known by name send it to the car themselves (Kia Connect by starting it again); any other gets the mode
+ * once more, since many send the temperature only with that.
+ */
+export function climateActions(
+	car: Pick<Car, 'other'>,
+	climate: Pick<CarClimate, 'on' | 'adjustable' | 'startMode'>,
+	temperature: number,
+): { service: 'set_temperature' | 'set_hvac_mode'; data: Record<string, unknown> }[] {
+	const mode = { service: 'set_hvac_mode' as const, data: { hvac_mode: climate.startMode } };
+	if (!climate.adjustable) return [mode];
+	const set = { service: 'set_temperature' as const, data: { temperature } };
+	return climate.on && !car.other ? [set] : [set, mode];
 }

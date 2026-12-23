@@ -92,7 +92,7 @@ async def settle(hass: HomeAssistant, seconds: int = 10) -> None:
 
 async def test_a_start_from_home_assistant(hass: HomeAssistant, pushes, setup) -> None:
     await setup()
-    # As the dashboards start it
+    # Its temperature and mode in one action
     await call(
         hass,
         "climate",
@@ -276,3 +276,81 @@ def test_has_engine() -> None:
     assert has_engine({"volvo"}, {"odometer", "fuel_amount", "charging_power"})
     assert has_engine({"subaru"}, {"odometer", "remote_start"})
     assert not has_engine({"rivian"}, {"odometer", "charging_status"})
+
+
+@pytest.fixture
+def usa(hass: HomeAssistant, pushes) -> None:
+    """A gas car of the other Kia integration, whose entities have names and no
+    translation keys."""
+    entry = MockConfigEntry(domain="ha_kia_hyundai")
+    entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={("ha_kia_hyundai", "suv")},
+        name="SUV",
+    )
+    for entity_id in (
+        "climate.suv_climate",
+        "sensor.suv_fuel_level",
+        "sensor.suv_12v_battery",
+        "sensor.suv_odometer",
+        "binary_sensor.suv_engine",
+        "binary_sensor.suv_hvac",
+        "binary_sensor.suv_low_fuel_light",
+        "lock.suv_door_lock",
+        "device_tracker.suv_location",
+        "button.suv_remote_start",
+        "button.suv_remote_stop",
+        "switch.suv_front_defrost_with_climate",
+    ):
+        domain, name = entity_id.split(".")
+        er.async_get(hass).async_get_or_create(
+            domain,
+            "ha_kia_hyundai",
+            name,
+            suggested_object_id=name,
+            device_id=device.id,
+            config_entry=entry,
+        )
+    hass.states.async_set("climate.suv_climate", "off")
+    hass.states.async_set("binary_sensor.suv_engine", "off")
+    hass.states.async_set("lock.suv_door_lock", "locked")
+    hass.states.async_set("device_tracker.suv_location", "home")
+
+
+async def test_a_car_told_by_its_names(hass: HomeAssistant, pushes, usa, setup) -> None:
+    await setup()
+    # After it: the integration's own switches bring the real actions
+    for domain, service in (("switch", "turn_on"), ("button", "press")):
+        async_mock_service(hass, domain, service)
+    # Choices for its next start, and stopping it
+    await call(
+        hass, "switch", "turn_on", entity_id="switch.suv_front_defrost_with_climate"
+    )
+    await call(
+        hass,
+        "climate",
+        "set_temperature",
+        entity_id="climate.suv_climate",
+        temperature=70,
+    )
+    await call(hass, "button", "press", entity_id="button.suv_remote_stop")
+    assert pushes == []
+    await call(
+        hass,
+        "climate",
+        "set_hvac_mode",
+        entity_id="climate.suv_climate",
+        hvac_mode="heat_cool",
+    )
+    await call(hass, "button", "press", entity_id="button.suv_remote_start")
+    assert [p.data["title"] for p in pushes] == ["SUV: remote start"] * 2
+
+
+async def test_its_engine_sensor_by_name(
+    hass: HomeAssistant, pushes, usa, setup
+) -> None:
+    await setup()
+    hass.states.async_set("binary_sensor.suv_engine", "on")
+    await settle(hass)
+    assert [p.data["title"] for p in pushes] == ["SUV: remote start"]

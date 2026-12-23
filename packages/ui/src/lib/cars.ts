@@ -98,6 +98,7 @@ const WORDS: Partial<Record<CarRole, { ends: readonly RegExp[]; not?: RegExp }>>
 	},
 	chargeLimit: { ends: [/(^|_)(charge_limit(_target)?|target_soc|max_soc|charg(e|ing)_target)$/], not: /location/ },
 	chargePort: { ends: [/(^|_)(charge_?port(_door)?|charger_door)$/] },
+	engine: { ends: [/(^|_)engine(_(on|running|is_running|status|state))?$/], not: /check|light|warn|fault|block/ },
 	trunk: { ends: [/(^|_)(trunk|tailgate|liftgate|boot|hatch|rear_cargo)$/] },
 	frunk: { ends: [/(^|_)(frunk|hood|bonnet|front_cargo)$/] },
 	windows: { ends: [/(^|_)windows$/] },
@@ -124,8 +125,11 @@ const CHARGES = /(^|_)(charging|charge_limit|plugged)(_|$)/;
 /** A control of an unknown integration's that may start the engine or burn fuel, whatever its name says it starts. */
 const STARTS =
 	/engine|ignition|start_vehicle|remote_?start|autostart|climat|air_?con|precond|preheat|preclimat|hvac|webasto|auxiliary|aux_?heat/;
-/** What starts nothing, though its name says one of those: `STARTS` leaves these out. */
-const STARTS_NOTHING = /(^|_)(stop|cancel|battery|departure|rpm|enginerpm)(_|$)/;
+/**
+ * What starts nothing, though its name says one of those: `STARTS` leaves these out. Some are choices for the
+ * next start ("Front Defrost with Climate", "Climate Desired Defrost").
+ */
+const STARTS_NOTHING = /(^|_)(stop|cancel|battery|departure|rpm|enginerpm|with_climate|desired)(_|$)/;
 /**
  * Sensors that would read as an open or unlocked car, and aren't: the charging cable's latch and door, a
  * parking brake (some file it as a lock).
