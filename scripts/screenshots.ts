@@ -33,6 +33,12 @@ interface Shot {
 	page?: boolean;
 	/** When the page's clock starts (local time), for a holiday: an ordinary June afternoon otherwise. */
 	date?: string;
+	/** Only this part of the page. */
+	clip?: Box;
+	/** Let it move (it's held still otherwise): what draws only in motion. */
+	motion?: boolean;
+	/** Wait for this element (a CSS selector) first: what comes and goes on its own. */
+	until?: string;
 	/** How long to let it settle before the picture, in ms. */
 	settle?: number;
 }
@@ -65,7 +71,25 @@ const SHOTS: Shot[] = [
 		press: ['Timer', '15 min', 'fill:Name (optional)=Pasta', '10 min'],
 	},
 	{ name: 'weather', query: '?full', size: DIALOG, press: ['Weather:'] },
-	{ name: 'weather-effects', query: '?full&weather=snowy', size: DESKTOP, settle: 4000 },
+	{ name: 'weather-effects', query: '?full&weather=snowy', size: DESKTOP, motion: true, settle: 4000 },
+	{ name: 'weather-rain', query: '?full&weather=pouring', size: PANEL, motion: true, settle: 4000 },
+	{
+		name: 'weather-lightning',
+		query: '?full&weather=lightning-rainy',
+		size: PANEL,
+		motion: true,
+		until: '.weather-lightning',
+		settle: 40,
+	},
+	{
+		name: 'weather-wind',
+		query: '?full&weather=windy',
+		size: PANEL,
+		motion: true,
+		until: '.weather-gust',
+		settle: 1700,
+	},
+	{ name: 'weather-night', query: '?full&weather=clear-night', size: PANEL, motion: true, settle: 4000 },
 	{ name: 'calendar', query: '?full', size: DIALOG, press: ['Calendar'] },
 	{ name: 'todo', query: '?full', size: DIALOG, press: more('To-do') },
 	{ name: 'tvs', query: '?full', size: DIALOG, press: more('TVs') },
@@ -79,13 +103,30 @@ const SHOTS: Shot[] = [
 	{ name: 'phone-alerts', query: '?full', size: DIALOG, press: more('Phone alerts') },
 	{ name: 'people', query: '?full', size: DIALOG, press: ['Show where everyone is'], settle: 4000 },
 	{ name: 'holiday', query: '?full', size: DESKTOP, date: '2026-10-31T17:24:00' },
+	{
+		name: 'holiday-tap',
+		query: '?full',
+		size: DESKTOP,
+		date: '2026-12-25T17:24:00',
+		press: ['Christmas'],
+		motion: true,
+		settle: 140,
+		clip: { x: 230, y: 16, width: 360, height: 90 },
+	},
+	{
+		name: 'holiday-messages',
+		query: '?full',
+		size: DESKTOP,
+		date: '2026-12-25T17:24:00',
+		press: [...more('Messages'), 'Living Room TV'],
+	},
 	{ name: 'phone-music', query: '?full', size: PHONE, press: ['Music'], page: true },
 	{ name: 'phone-climate', query: '?full', size: PHONE, press: ['Climate'], page: true },
 	{ name: 'appearance', query: '?full', size: DIALOG, press: more('Appearance') },
 ];
 
 /**
- * What runs in the page before its own scripts: a clock that starts at `start` and runs on, and `press()`, which
+ * What runs in the page before its own scripts: a clock that starts at `start` and runs on, storage of its own, and `press()`, which
  * finds a visible button by its label or text through the card's shadow roots and clicks it.
  */
 const pageScript = (start: number) => `{
@@ -102,6 +143,17 @@ const pageScript = (start: number) => `{
 		}
 		return found;
 	};
+	// Settings a shot picks are its own: the pages share one browser's storage
+	const kept = new Map();
+	Object.defineProperty(globalThis, 'localStorage', { value: {
+		getItem: (key) => kept.get(key) ?? null,
+		setItem: (key, value) => void kept.set(key, String(value)),
+		removeItem: (key) => void kept.delete(key),
+		clear: () => kept.clear(),
+		key: (i) => [...kept.keys()][i] ?? null,
+		get length() { return kept.size; },
+	} });
+	globalThis.shows = (selector) => all(document).some((el) => el.matches(selector));
 	globalThis.press = (words) => {
 		const buttons = all(document).filter((el) => el.matches('button,[role=button],[role=tab],[role=menuitem]') && el.getClientRects().length);
 		const label = (el) => (el.getAttribute('aria-label') ?? '').trim();
@@ -161,8 +213,8 @@ async function take(shot: Shot): Promise<string | undefined> {
 		const phone = width < 600;
 		await view.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: phone });
 		if (phone) await view.cdp('Emulation.setTouchEmulationEnabled', { enabled: true });
-		// Nothing caught halfway: numbers and dialogs change at once (the weather effects need motion to draw)
-		if (!shot.query.includes('weather='))
+		// Nothing caught halfway: numbers and dialogs change at once (the weather effects and confetti need motion to draw)
+		if (!shot.motion)
 			await view.cdp('Emulation.setEmulatedMedia', {
 				features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
 			});
@@ -170,7 +222,8 @@ async function take(shot: Shot): Promise<string | undefined> {
 		await view.cdp('Page.addScriptToEvaluateOnNewDocument', { source: pageScript(start) });
 		await view.navigate(`${demo}/${shot.query}`);
 		await Bun.sleep(2500);
-		for (const words of shot.press ?? []) {
+		for (const [i, words] of (shot.press ?? []).entries()) {
+			if (i > 0) await Bun.sleep(900);
 			const [, box, typed] = /^fill:(.+)=(.*)$/.exec(words) ?? [];
 			if (box) {
 				if (!(await view.evaluate(`fill(${JSON.stringify(box)}, ${JSON.stringify(typed)})`))) return `no box "${box}"`;
@@ -178,13 +231,20 @@ async function take(shot: Shot): Promise<string | undefined> {
 				const pressed = await view.evaluate<true | string>(`press(${JSON.stringify(words)})`);
 				if (pressed !== true) return `no button "${words}" among: ${pressed}`;
 			}
-			await Bun.sleep(900);
 		}
-		await Bun.sleep(shot.settle ?? 1500);
-		const box = shot.page ? null : await view.evaluate<Box | null>('dialogBox()');
+		if (shot.until) {
+			const deadline = Date.now() + 20_000;
+			while (!(await view.evaluate(`shows(${JSON.stringify(shot.until)})`))) {
+				if (Date.now() > deadline) return `no ${shot.until}`;
+				await Bun.sleep(100);
+			}
+		}
+		await Bun.sleep(shot.settle ?? 2400);
+		const box = shot.page || shot.clip ? null : await view.evaluate<Box | null>('dialogBox()');
 		const { data } = await view.cdp<{ data: string }>('Page.captureScreenshot', {
 			format: shot.format ?? 'webp',
 			...(!shot.format && { quality: 86 }),
+			...(shot.clip && { clip: { ...shot.clip, scale: 1 } }),
 			...(box && { clip: { ...around(box, width, height), scale: 1 } }),
 		});
 		await Bun.write(fileOf(shot), Buffer.from(data, 'base64'));

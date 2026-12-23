@@ -12,6 +12,9 @@
 	/* How dark the clouds and the fog get: on light, any more would take muted text under 4.5:1 */
 	--weather-shade: 0.05;
 	--weather-cloud: 0.11;
+	/* How bright a flash of lightning gets: any more would take muted text under 4.5:1 */
+	--weather-flash: 0.14;
+	--weather-bolt: var(--info);
 	position: fixed;
 	inset: var(--panel-top) 0 0;
 	z-index: 35;
@@ -24,6 +27,8 @@
 .dark .weather-fx {
 	--weather-shade: 0.1;
 	--weather-cloud: 0.15;
+	--weather-flash: 0.24;
+	--weather-bolt: color-mix(in oklab, var(--info) 55%, var(--foreground));
 }
 .weather-fx[data-paused] :is(div, svg, path) {
 	animation-play-state: paused;
@@ -140,13 +145,21 @@
 	scale: -1 1.2;
 	animation-duration: 85s;
 }
-/* Distant lightning: a slow glow, never a flash */
+/* Lightning (lib/lightning.ts): a quick, faint flicker along the top, dying away slowly. The pauses between
+   are WeatherLayers' */
 .weather-lightning {
 	position: absolute;
-	inset: -20% 0 45%;
-	background: radial-gradient(closest-side, var(--info), transparent);
+	top: -35%;
+	height: 90%;
+	background: radial-gradient(closest-side, var(--weather-bolt), transparent);
 	opacity: 0;
-	animation: weather-lightning 19s ease-in-out infinite;
+	animation: weather-flash-1 1.8s linear;
+}
+.weather-lightning[data-flickers="2"] {
+	animation-name: weather-flash-2;
+}
+.weather-lightning[data-flickers="3"] {
+	animation-name: weather-flash-3;
 }
 
 @keyframes weather-in {
@@ -231,20 +244,55 @@
 		transform: translateX(100vw);
 	}
 }
-@keyframes weather-lightning {
-	0%,
-	84%,
-	100% {
-		opacity: 0;
+@keyframes weather-flash-1 {
+	5% {
+		opacity: calc(var(--weather-flash) * var(--weather-strength));
 	}
-	89% {
-		opacity: 0.16;
+	16% {
+		opacity: calc(var(--weather-flash) * var(--weather-strength) * 0.4);
 	}
-	92% {
-		opacity: 0.07;
+	45% {
+		opacity: calc(var(--weather-flash) * var(--weather-strength) * 0.12);
 	}
-	95% {
-		opacity: 0.13;
+}
+@keyframes weather-flash-2 {
+	4% {
+		opacity: calc(var(--weather-flash) * var(--weather-strength) * 0.7);
+	}
+	10% {
+		opacity: calc(var(--weather-flash) * var(--weather-strength) * 0.12);
+	}
+	16% {
+		opacity: calc(var(--weather-flash) * var(--weather-strength));
+	}
+	30% {
+		opacity: calc(var(--weather-flash) * var(--weather-strength) * 0.35);
+	}
+	55% {
+		opacity: calc(var(--weather-flash) * var(--weather-strength) * 0.1);
+	}
+}
+@keyframes weather-flash-3 {
+	4% {
+		opacity: calc(var(--weather-flash) * var(--weather-strength) * 0.5);
+	}
+	10% {
+		opacity: calc(var(--weather-flash) * var(--weather-strength) * 0.08);
+	}
+	17% {
+		opacity: calc(var(--weather-flash) * var(--weather-strength));
+	}
+	25% {
+		opacity: calc(var(--weather-flash) * var(--weather-strength) * 0.2);
+	}
+	33% {
+		opacity: calc(var(--weather-flash) * var(--weather-strength) * 0.65);
+	}
+	50% {
+		opacity: calc(var(--weather-flash) * var(--weather-strength) * 0.2);
+	}
+	70% {
+		opacity: calc(var(--weather-flash) * var(--weather-strength) * 0.06);
 	}
 }
 /* Less motion: the sky's light and shade stay, still; nothing falls, blows or glows. What theme.css's

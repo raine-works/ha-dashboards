@@ -26,7 +26,7 @@ export interface WeatherScene {
 	heading: 1 | -1;
 	/** How far what falls leans, in degrees; negative to the left. */
 	lean: number;
-	/** A slow, faint glow of distant lightning. */
+	/** Faint flashes of lightning, now and then (lib/lightning.ts). */
 	lightning: boolean;
 }
 

@@ -177,8 +177,14 @@ house:
 ![Snow falling faintly over the Home dashboard](images/weather-effects.webp)
 
 The weather outside, drawn faintly and in motion over a whole dashboard: rain, a downpour, snow, sleet,
-hail, wind, clouds, fog, the sun's glow, the stars, and a slow glow for distant lightning. They follow the
-weather entity as it changes.
+hail, wind, clouds, fog, the sun's glow, the stars, and thunderstorms: faint flashes of lightning at
+random, over heavy rain when it's raining too. All of them are silent. They follow the weather entity as it changes.
+
+![A thunderstorm: a flash of lightning over the rain](images/weather-lightning.webp)
+
+| Pouring | Windy | A clear night |
+| --- | --- | --- |
+| ![Heavy rain, falling at a slant](images/weather-rain.webp) | ![A gust of wind](images/weather-wind.webp) | ![Stars](images/weather-night.webp) |
 
 - **On and off**: Settings → Devices & services → Raineworks Dashboards → Configure → **House** →
   **Weather effects**. Off by default. A card's `house: { weather_effects: false }` (or `true`) wins for
@@ -188,10 +194,13 @@ weather entity as it changes.
   condition, each drawn as it goes and none alike, with a few leaves when nothing is falling); its cloud coverage; and the sun, whose glow rises on the left and sets on the right.
 - **Never in the way**: they let every tap through, sit under dialogs, toasts and the tab bar, fade out
   toward the bottom of the screen, and keep text at 4.5:1 or better.
+- **Lightning is gentle**: each flash is a faint light along the top of the screen, somewhere new each time, that
+  flickers one to three times and dies away. The next comes seconds later, never on a beat, and there are never more than
+  three flickers in a second.
 - **When they rest**: they pause behind an open dialog and in a hidden tab. With reduced motion (the
   device's, the integration's Animations, or a card's `motion: reduced`) nothing falls or blows: only the
   still light of the sun, stars, clouds or fog stays. A wall panel hides them during bedtime.
-- **See one now**: add `?weather=snowy` to a dashboard's address, or any other
+- **See one now**: add `?weather=snowy` (or `?weather=lightning-rainy` for a thunderstorm) to a dashboard's address, or any other
   [Home Assistant condition](https://www.home-assistant.io/integrations/weather/#condition-mapping), even
   with the effects off. Reload the page to go back to the real weather.
 - The section cards don't draw them: a page of your own layout holds other cards too.
