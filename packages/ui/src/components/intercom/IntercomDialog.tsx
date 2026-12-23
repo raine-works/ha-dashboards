@@ -314,12 +314,11 @@ export const IntercomDialog: React.FC<IntercomDialogProps> = ({ isOpen, onClose 
 														? lead.tvAudio
 															? 'Playing the TV'
 															: 'Offline'
-														: grouped
-															? `Group of ${target.members.length} · hears it together`
-															: lead.isPlaying
-																? 'Playing'
-																: undefined
+														: !grouped && lead.isPlaying
+															? 'Playing'
+															: undefined
 												}
+												description={grouped ? `Group of ${target.members.length} · hears it together` : undefined}
 											/>
 										);
 									})}

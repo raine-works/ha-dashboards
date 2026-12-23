@@ -22,6 +22,8 @@ export interface CheckRowProps {
 	icon?: ComponentChildren;
 	/** A word after the label, muted ("Off", "Playing the TV"). */
 	detail?: string;
+	/** A line under the label, for more than a word: the label then wraps rather than give way to it. */
+	description?: string;
 	disabled?: boolean;
 	/** Layout only. */
 	className?: string;
@@ -41,6 +43,7 @@ export const CheckRow: React.FC<CheckRowProps> = ({
 	label,
 	icon,
 	detail,
+	description,
 	disabled,
 	className,
 }) => (
@@ -58,7 +61,14 @@ export const CheckRow: React.FC<CheckRowProps> = ({
 		)}
 	>
 		{icon && <span className="flex shrink-0 items-center text-muted-foreground">{icon}</span>}
-		<span className="min-w-0 flex-1 truncate font-medium text-body">{label}</span>
+		{description ? (
+			<span className="flex min-w-0 flex-1 flex-col gap-0.5 py-2">
+				<span className="font-medium text-body">{label}</span>
+				<span className="text-caption text-muted-foreground">{description}</span>
+			</span>
+		) : (
+			<span className="min-w-0 flex-1 truncate font-medium text-body">{label}</span>
+		)}
 		{detail && <span className="shrink-0 text-caption text-muted-foreground">{detail}</span>}
 		<span aria-hidden className={checkMarkClasses(checked)}>
 			{checked && <Check className="size-4" strokeWidth={3} />}

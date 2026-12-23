@@ -5,23 +5,27 @@
  * @module
  */
 
-import React, { useEffect, useState } from 'preact/compat';
+import React, { useLayoutEffect, useState } from 'preact/compat';
 import { cn } from '../../lib/utils';
 
+/** An avatar's picture: none given, one showing (or on its way), or one that didn't load. */
+type AvatarPicture = 'none' | 'shown' | 'failed';
+
 interface AvatarContextValue {
-	imageFailed: boolean;
-	setImageFailed: (failed: boolean) => void;
+	picture: AvatarPicture;
+	setPicture: (picture: AvatarPicture) => void;
 }
 
 const AvatarContext = React.createContext<AvatarContextValue>({
-	imageFailed: false,
-	setImageFailed: () => {},
+	picture: 'none',
+	setPicture: () => {},
 });
 
 /** A round avatar holding an `AvatarImage` and an `AvatarFallback`. */
 const Avatar = React.forwardRef<HTMLSpanElement, React.HTMLAttributes<HTMLSpanElement>>(
 	({ className, children, ...props }, ref) => {
-		const [imageFailed, setImageFailed] = useState(false);
+		// None until an AvatarImage says otherwise: one left out (a person without a picture) still gets the fallback
+		const [picture, setPicture] = useState<AvatarPicture>('none');
 
 		return (
 			<span
@@ -30,7 +34,7 @@ const Avatar = React.forwardRef<HTMLSpanElement, React.HTMLAttributes<HTMLSpanEl
 				className={cn('relative flex size-8 shrink-0 overflow-hidden rounded-full', className)}
 				{...props}
 			>
-				<AvatarContext.Provider value={{ imageFailed, setImageFailed }}>{children}</AvatarContext.Provider>
+				<AvatarContext.Provider value={{ picture, setPicture }}>{children}</AvatarContext.Provider>
 			</span>
 		);
 	},
@@ -40,13 +44,15 @@ Avatar.displayName = 'Avatar';
 /** The avatar's picture; renders nothing without a `src` or once it fails to load. */
 const AvatarImage = React.forwardRef<HTMLImageElement, React.ImgHTMLAttributes<HTMLImageElement>>(
 	({ className, src, alt = '', ...props }, ref) => {
-		const { imageFailed, setImageFailed } = React.useContext(AvatarContext);
+		const { picture, setPicture } = React.useContext(AvatarContext);
 
-		useEffect(() => {
-			setImageFailed(!src);
+		// Before the paint, so the fallback never flashes ahead of a picture
+		useLayoutEffect(() => {
+			setPicture(src ? 'shown' : 'none');
+			return () => setPicture('none');
 		}, [src]);
 
-		if (!src || imageFailed) return null;
+		if (!src || picture === 'failed') return null;
 
 		return (
 			<img
@@ -55,7 +61,7 @@ const AvatarImage = React.forwardRef<HTMLImageElement, React.ImgHTMLAttributes<H
 				alt={alt}
 				data-slot="avatar-image"
 				className={cn('aspect-square size-full object-cover', className)}
-				onError={() => setImageFailed(true)}
+				onError={() => setPicture('failed')}
 				{...props}
 			/>
 		);
@@ -66,8 +72,8 @@ AvatarImage.displayName = 'AvatarImage';
 /** What shows (initials, an icon) while the avatar has no picture. */
 const AvatarFallback = React.forwardRef<HTMLSpanElement, React.HTMLAttributes<HTMLSpanElement>>(
 	({ className, ...props }, ref) => {
-		const { imageFailed } = React.useContext(AvatarContext);
-		if (!imageFailed) return null;
+		const { picture } = React.useContext(AvatarContext);
+		if (picture === 'shown') return null;
 
 		return (
 			<span
