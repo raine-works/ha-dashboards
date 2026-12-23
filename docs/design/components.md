@@ -112,7 +112,7 @@ Three sizes, one anatomy (`ui/dialog.tsx` keeps its history, focus trap and idle
 | Size | Width | For |
 | :--- | :--- | :--- |
 | `detail` | 480px; a bottom sheet on phones, dragged down to close (and sliding away however it's closed) | A room, a device, a confirmation, a picker |
-| `workspace` | Most of the screen | Music, cameras, to-do, calendar, energy |
+| `workspace` | Most of the screen | Music, cameras, to-do, calendar, weather, energy, cars |
 | `fullscreen` | The screen | Party mode, a camera full screen |
 
 Anatomy: a header (icon tile, title, one line, Close); the content; a footer with the primary

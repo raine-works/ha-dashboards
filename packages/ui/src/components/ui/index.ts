@@ -26,6 +26,7 @@ export * from './month-swiper';
 export * from './number-flow';
 export * from './popover';
 export * from './progress';
+export * from './reading-tile';
 export * from './separator';
 export * from './slider';
 export * from './sonner';

@@ -4,7 +4,7 @@
  * @module
  */
 
-import { Cloud, CloudOff, Droplets, Eye, Gauge, Loader2, type LucideIcon, Sun, Sunrise, Sunset } from 'lucide-react';
+import { Cloud, CloudOff, Droplets, Eye, Gauge, Loader2, Sun, Sunrise, Sunset } from 'lucide-react';
 import type React from 'preact/compat';
 import { lazy, Suspense, useEffect, useState } from 'preact/compat';
 import { useEntity } from '../../context/HassContext';
@@ -34,6 +34,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 	EmptyState,
+	ReadingTile,
 } from '../ui';
 import { useForecast } from './useForecast';
 import { WeatherIcon } from './WeatherIcon';
@@ -63,26 +64,6 @@ export interface WeatherDialogProps {
 }
 
 const clock = (iso?: string) => (iso ? formatTime(new Date(iso)) : '—');
-
-/** A labeled reading in the details grid. */
-const Detail: React.FC<{ icon: LucideIcon; label: string; value: string; detail?: string }> = ({
-	icon: Icon,
-	label,
-	value,
-	detail,
-}) => (
-	// Label at the top, the reading at the bottom
-	<div className="flex min-w-0 flex-col justify-between gap-2 rounded-lg border bg-card p-3">
-		<span className="flex items-center gap-1.5 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
-			<Icon className="size-3.5 shrink-0" />
-			<span className="truncate">{label}</span>
-		</span>
-		<span className="flex min-w-0 flex-col gap-1">
-			<span className="truncate font-semibold text-xl leading-tight">{value}</span>
-			{detail && <span className="truncate text-muted-foreground text-xs">{detail}</span>}
-		</span>
-	</div>
-);
 
 /** Precipitation chance under an hour or beside a day, only when it's worth mentioning. */
 const Chance: React.FC<{ value?: number; className?: string }> = ({ value, className }) => (
@@ -243,35 +224,35 @@ export const WeatherDialog: React.FC<WeatherDialogProps> = ({ isOpen, onClose, e
 
 						{/* Details (wind and precipitation are the charts') */}
 						<div className="grid shrink-0 grid-cols-3 gap-2 max-sm:grid-cols-2 2xl:grid-cols-6">
-							<Detail
+							<ReadingTile
 								icon={Droplets}
 								label="Humidity"
 								value={a.humidity != null ? `${Math.round(a.humidity as number)}%` : '—'}
 								detail={a.dew_point != null ? `Dew point ${formatDegrees(a.dew_point as number)}` : undefined}
 							/>
-							<Detail
+							<ReadingTile
 								icon={Sun}
 								label="UV index"
 								value={formatReading(a.uv_index)}
 								detail={uvLevel(a.uv_index as number | undefined) || undefined}
 							/>
-							<Detail
+							<ReadingTile
 								icon={Gauge}
 								label="Pressure"
 								value={formatReading(a.pressure, a.pressure_unit as string | undefined, 2)}
 							/>
-							<Detail
+							<ReadingTile
 								icon={Eye}
 								label="Visibility"
 								value={formatReading(a.visibility, a.visibility_unit as string | undefined)}
 							/>
-							<Detail
+							<ReadingTile
 								icon={Cloud}
 								label="Cloud cover"
 								value={a.cloud_coverage != null ? `${Math.round(a.cloud_coverage as number)}%` : '—'}
 							/>
 							{sun && (
-								<Detail
+								<ReadingTile
 									icon={sunsetFirst ? Sunset : Sunrise}
 									label={sunsetFirst ? 'Sunset' : 'Sunrise'}
 									value={clock((sunsetFirst ? sun.attributes.next_setting : sun.attributes.next_rising) as string)}

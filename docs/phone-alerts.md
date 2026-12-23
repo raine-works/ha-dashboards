@@ -10,7 +10,7 @@ or the admin.
 
 | Kind | `category` | What it covers |
 | :--- | :--- | :--- |
-| Security | `security` | The alarm going off, doors left open, locks that didn't lock. **Always on**: it can't be turned off |
+| Security | `security` | The alarm going off, doors left open, locks that didn't lock, a car started remotely. **Always on**: it can't be turned off |
 | Doorbell | `doorbell` | Someone at the door |
 | Packages | `packages` | A delivery left at the door |
 | Laundry | `laundry` | The washer or dryer is done |

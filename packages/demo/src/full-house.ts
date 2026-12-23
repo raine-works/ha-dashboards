@@ -9,7 +9,7 @@
 
 import { qrPath } from '@app/ui/lib/qr';
 import type { HassArea, HassDeviceRegistryEntry, HassEntity, HassEntityRegistryEntry } from '@app/ui/types';
-import { CAR_DEVICES, carEntities } from './cars';
+import { CAR_DEVICES, carDistance, carEntities, carHistory } from './cars';
 
 type Data = Record<string, unknown>;
 
@@ -719,6 +719,8 @@ function statistics(message: Data) {
 	const starts: number[] = [];
 	for (let t = from; t < to; t += step) starts.push(t);
 	const row = (id: string, start: number) => {
+		const distance = carDistance(id, start, start + step);
+		if (distance !== null) return { start, change: distance };
 		const circuit = CIRCUITS.findIndex(([name]) => id.startsWith(`sensor.${name}_`));
 		const watts = (t: number) => (circuit >= 0 ? circuitWatts(circuit, t) : houseWatts(t));
 		if (id.endsWith('_energy')) {
@@ -846,6 +848,8 @@ export function fullAnswer(message: Data): unknown {
 				energy_sources: [{ type: 'grid', stat_energy_from: 'sensor.house_energy' }],
 				device_consumption: CIRCUITS.map(([id, name]) => ({ stat_consumption: `sensor.${id}_energy`, name })),
 			};
+		case 'history/history_during_period':
+			return carHistory(message.entity_ids as string[], Date.parse(String(message.start_time)));
 		case 'recorder/statistics_during_period':
 			return statistics(message);
 		case 'raineworks_dashboards/push/preferences':
@@ -853,7 +857,11 @@ export function fullAnswer(message: Data): unknown {
 				person: 'person.alex',
 				categories: (
 					[
-						['security', 'Security', "The alarm going off, doors left open and locks that didn't lock"],
+						[
+							'security',
+							'Security',
+							"The alarm going off, doors left open, locks that didn't lock and cars started remotely",
+						],
 						['doorbell', 'Doorbell', 'Someone at the door'],
 						['packages', 'Packages', 'A delivery left at the door'],
 						['laundry', 'Laundry', 'The washer or dryer is done'],

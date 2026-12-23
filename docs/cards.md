@@ -366,7 +366,7 @@ vacuum: the Pets dialog has it).
 
 ## Cars
 
-![A car's dialog: its charge, controls and place](images/cars.webp)
+![A car's dialog: its charge and driving over the last days, and its controls](images/cars.webp)
 
 Every car in Home Assistant shows on every card, whichever integration it comes from; several at once are fine:
 
@@ -380,13 +380,17 @@ Every car in Home Assistant shows on every card, whichever integration it comes 
   while one charges. Otherwise they're in More (**Cars**), and on a phone's header as a chip that stays.
 - **Its dialog**: its battery or fuel and range, what it's doing, its warnings (tires, fluids, low fuel), its controls,
   and where it is on a map with when it was last heard from. With several cars, a chip each switches between them.
+- **Its charts**, each for a car that reports what it's drawn from: its charge or fuel over the last 7 days, how far it
+  was driven each day of the last 14, how much it charged each day (worked out from its charging power, so about right),
+  and its temperatures over the last 24 hours. Its tires' pressures are beside them. They're read from Home Assistant's
+  history, so a new car's fill in over its first days, and a sensor you've left out of the recorder has none.
 - **On the map**: the [People](features.md#people) map has the cars on it too.
 - **Its controls** are the ones it has. A Tesla has the most: locks, climate, charging and its limit, the charge port,
   trunk, frunk, windows, Sentry Mode, flash and honk. Kia Connect has locks, climate, windows on some cars, and flash and
   honk once you enable their buttons in Home Assistant. What can't be undone from the sofa (unlocking, opening, honking)
   takes a second tap. A button stays busy until the car reports what it was asked, or 10 seconds.
 - **Climate** starts at the temperature you set. In a car with an engine that starts the engine, so it takes a second
-  tap: never do it in a closed garage.
+  tap, and at home it needs the garage open: see [Starting an engine](#starting-an-engine).
 - **Update** asks the car itself for its latest (Kia's Force refresh, Tesla's Wake). Each one uses a little of the car's
   12V battery, and the makers limit how many a day.
 - A car's lock, doors and climate stay out of the house's: not in Security, the open doors, the thermostats or their
@@ -431,6 +435,27 @@ reads shows no controls.
 - **Car controls** (below) limits it like any other.
 - Something that isn't a car shows up as one? Hide its entities in Home Assistant, or turn the Cars module off. A car
   that doesn't show up reports none of the above, or splits itself over several devices.
+
+### Starting an engine
+
+An engine left running in a closed garage fills it, and the house, with carbon monoxide. So for a car with an engine
+(one with a fuel level, or that the dashboards can't tell is electric):
+
+- **The dashboards start it at home only with the garage open.** Every garage door (a cover of the garage class, not
+  hidden) has to be online and all the way open: which one the car is behind isn't known. One that's closed, moving,
+  partly open or offline turns the start off, and the dialog says which and why. So does changing the temperature while it
+  runs (some cars stop and start again for that). **Stop** always works.
+- Away from home the garage doesn't matter. A car whose place isn't known counts as home. A house with no garage door in
+  Home Assistant has nothing to check.
+- **Every remote start sends a push** to the whole household, with what the garage doors are doing. It's a
+  [Security](phone-alerts.md) one, which can't be turned off.
+  - Asked for in Home Assistant (a dashboard, an automation, Assist, the integration's own action): pushed at once.
+  - From the maker's app or the key: pushed when Home Assistant sees the engine or climate come on while the car is
+    locked and at home. That's only as quick as the integration updates (Kia Connect asks every 30 minutes unless you
+    change it), and a short start in between can be missed. Away from home it looks the same as someone driving, so it
+    isn't pushed.
+- Only the dashboards hold a start back. Home Assistant itself, automations, the maker's app and the key still start the
+  car with the garage closed: the push is what tells you.
 
 ### Where a car can be controlled
 
