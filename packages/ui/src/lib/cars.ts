@@ -11,7 +11,7 @@
  */
 import type { HassEntity, HassEntityRegistryEntry, HomeAssistant } from '../types/homeassistant';
 import { CAR_PLATFORMS, type CarControls, entityKeys, otherCars } from './car-platforms';
-import type { EntityWatch } from './hass-store';
+import { type EntityWatch, watchEntityIds } from './hass-store';
 import { haversineMeters } from './people';
 import { isUnavailable } from './values';
 
@@ -637,6 +637,9 @@ export function carsWatch(cars: readonly Car[]): EntityWatch {
 	);
 	return (id) => ids.has(id) || id.startsWith('zone.') || id.startsWith('person.');
 }
+
+/** What a car's other readings (`other.details`) watch: each of them, by id. */
+export const detailsWatch = (car: Pick<Car, 'other'>): EntityWatch => watchEntityIds(car.other?.details ?? []);
 
 /** "1 hr 20 min" of charging left, or null when it doesn't say (or it's about to end). */
 export function chargeLeft(view: Pick<CarView, 'chargeEnds' | 'chargeMinutes'>, now: number): string | null {

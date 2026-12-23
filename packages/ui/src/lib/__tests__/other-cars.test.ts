@@ -7,6 +7,7 @@ import {
 	carEnergy,
 	carGate,
 	carStatus,
+	detailsWatch,
 	discoverCars,
 	entityLabel,
 	getCarView,
@@ -14,6 +15,7 @@ import {
 	isShowable,
 } from '../cars';
 import { discoverThermostats } from '../climate';
+import { touches } from '../hass-store';
 import { discoverDoorLocks } from '../security';
 import brandNames from './car-brands.json';
 
@@ -101,6 +103,12 @@ describe('a car of an integration the dashboards don’t know', () => {
 		expect(car?.other?.controls).toEqual([{ entityId: 'button.wagon_climate_start', starts: true }]);
 		expect(car?.other?.details).toEqual(['sensor.wagon_target', 'sensor.wagon_trip']);
 		expect(entityLabel(car as Car, states['sensor.wagon_trip'] as HassEntity)).toBe('Trip meter');
+	});
+
+	it('keeps its other readings up to date, and only by them', () => {
+		const watch = detailsWatch(device('Wagon', WAGON).car as Car);
+		expect(touches(new Set(['sensor.wagon_trip']), watch)).toBe(true);
+		expect(touches(new Set(['sensor.kitchen_temperature']), watch)).toBe(false);
 	});
 
 	it('leaves its lock, climate and doors out of the house’s', () => {

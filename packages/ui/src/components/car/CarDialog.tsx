@@ -46,6 +46,7 @@ import {
 	carPins,
 	carStatus,
 	chargeLeft,
+	detailsWatch,
 	entityLabel,
 	formatMeasure,
 	hasEngine,
@@ -593,7 +594,7 @@ const OtherParts: React.FC<{ car: Car; gate: string | null; available: boolean }
 						];
 					})
 				: [],
-		{ watch: details },
+		{ watch: detailsWatch(car) },
 	);
 	return (
 		<>
