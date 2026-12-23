@@ -157,6 +157,7 @@ async def test_house_and_laundry_keep_each_other_and_general(
     assert house == {
         "announce_speaker": "media_player.kitchen",
         "thermostats": ["climate.up", "climate.down"],
+        "weather_effects": False,
         "tts": {"engine": "tts.piper", "voice": "amy", "streaming": False},
         "laundry": {
             "washer": {
@@ -166,6 +167,34 @@ async def test_house_and_laundry_keep_each_other_and_general(
             }
         },
     }
+
+
+async def test_weather_effects_turn_on_and_off(
+    hass: HomeAssistant, hass_ws_client, setup
+) -> None:
+    """Off until someone turns them on; the dashboards are told either way, and the
+    form shows what was saved."""
+    entry = await setup()
+    client = await hass_ws_client(hass)
+
+    async def house() -> dict:
+        await client.send_json_auto_id({"type": "raineworks_dashboards/info"})
+        return (await client.receive_json())["result"]["house"]
+
+    def shown(result) -> bool:
+        schema = result["data_schema"].schema
+        return next(k for k in schema if k == "weather_effects").default()
+
+    assert "weather_effects" not in await house()
+    for turned_on in (True, False):
+        result = await _open(hass, entry, "house")
+        assert shown(result) is not turned_on
+        await hass.config_entries.options.async_configure(
+            result["flow_id"], {"weather_effects": turned_on}
+        )
+        await hass.async_block_till_done()
+        assert (await house())["weather_effects"] is turned_on
+    assert shown(await _open(hass, entry, "house")) is False
 
 
 async def test_music_speakers_are_picked_ordered_and_cleared(

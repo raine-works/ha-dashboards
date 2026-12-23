@@ -56,6 +56,7 @@ the way when it doesn't:
 - **Messages**: announcements on your speakers and TVs (typed or recorded), pushes to phones, notes
   on a receipt printer
 - **Holidays**: small easter eggs around each holiday and on birthdays
+- **Weather effects** (optional): the rain, snow, wind, clouds or sun outside, faintly over the dashboards
 
 ## Installation
 

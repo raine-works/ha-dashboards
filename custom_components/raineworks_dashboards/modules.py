@@ -193,6 +193,7 @@ def parse_house_config(raw: Any) -> dict[str, Any]:
                 config.get("announce_speaker"), "media_player"
             ),
             "weather": _entity_of(config.get("weather"), "weather"),
+            "weatherEffects": config.get("weather_effects") is True,
             "alarmPanel": _entity_of(config.get("alarm_panel"), "alarm_control_panel"),
             "thermostats": thermostats or None,
             "laundry": _without_none(
@@ -246,6 +247,8 @@ def check_house_settings(raw: Any) -> dict[str, list[str]]:
     used = {
         "announce_speaker": "announceSpeaker" in house,
         "weather": "weather" in house,
+        # Off is a setting too: a card's turns the integration's off
+        "weather_effects": isinstance(raw.get("weather_effects"), bool),
         "alarm_panel": "alarmPanel" in house,
         "thermostats": len(house.get("thermostats", []))
         == count(raw.get("thermostats"))
@@ -554,6 +557,9 @@ _DETECT: dict[str, Detect] = {
     "fans": lambda h, _, __: bool(_fans(h)),
     "diffusers": lambda h, _, __: bool(_diffusers(h)),
     "weather": lambda h, house, _: _weather(h, house),
+    "weather_effects": lambda h, house, _: (
+        house["weatherEffects"] and _weather(h, house)
+    ),
     "calendar": lambda h, _, __: _has_domain(h, "calendar"),
     "todo": lambda h, _, __: _has_domain(h, "todo"),
     "people": lambda h, _, members: bool(_people(h, members)),

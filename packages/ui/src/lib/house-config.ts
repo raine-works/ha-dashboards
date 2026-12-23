@@ -50,14 +50,16 @@ export interface HouseTts {
 }
 
 /**
- * The house's settings, parsed (`parseHouseConfig`): `laundry`, `liveInputs`, `tts`, `bedtimeRoutines` and
- * `modules` are always there (empty when unset), the rest optional.
+ * The house's settings, parsed (`parseHouseConfig`): `laundry`, `liveInputs`, `tts`, `bedtimeRoutines`,
+ * `modules` and `weatherEffects` are always there (empty or off when unset), the rest optional.
  */
 export interface HouseConfig {
 	/** The speaker that announces for the house (the timers, the Daily dialog's first pick). */
 	announceSpeaker?: string;
 	/** The weather entity; else the first `weather.*`. */
 	weather?: string;
+	/** The weather effects over the dashboards (components/weather/WeatherEffects.tsx); off unless turned on. */
+	weatherEffects: boolean;
 	/** The alarm panel; else the first Alarmo panel, else the first `alarm_control_panel.*`. */
 	alarmPanel?: string;
 	/** The thermostats the climate card shows; else every visible `climate.*`. */
@@ -155,6 +157,7 @@ export function parseHouseConfig(raw: unknown): HouseConfig {
 	return {
 		announceSpeaker: entityOf(config.announce_speaker, 'media_player'),
 		weather: entityOf(config.weather, 'weather'),
+		weatherEffects: config.weather_effects === true,
 		alarmPanel: entityOf(config.alarm_panel, 'alarm_control_panel'),
 		thermostats: thermostats.length ? thermostats : undefined,
 		laundry: { washer: appliance(laundry.washer, 'Washer'), dryer: appliance(laundry.dryer, 'Dryer') },

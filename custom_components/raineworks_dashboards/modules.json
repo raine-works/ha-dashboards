@@ -72,6 +72,12 @@
 		"needs": "A weather.* entity with forecasts"
 	},
 	{
+		"id": "weather_effects",
+		"name": "Weather effects",
+		"description": "The weather outside, faintly over the dashboards: rain, snow, wind, clouds, fog, the sun and the stars",
+		"needs": "The integration's Weather effects option (House), and a weather.* entity"
+	},
+	{
 		"id": "calendar",
 		"name": "Calendar",
 		"description": "The next event in the header; a month grid and day agenda",

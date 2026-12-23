@@ -42,6 +42,7 @@ export type ModuleId =
 	| 'fans'
 	| 'diffusers'
 	| 'weather'
+	| 'weather_effects'
 	| 'calendar'
 	| 'todo'
 	| 'notifications'
@@ -218,6 +219,16 @@ export const MODULES: readonly DashboardModule[] = [
 		needs: 'A weather.* entity with forecasts',
 		watch: ['weather'],
 		detect: ({ hass, house }) => (house.weather ? !!hass.states[house.weather] : hasDomain(hass.states, 'weather')),
+	},
+	{
+		id: 'weather_effects',
+		name: 'Weather effects',
+		description:
+			'The weather outside, faintly over the dashboards: rain, snow, wind, clouds, fog, the sun and the stars',
+		needs: "The integration's Weather effects option (House), and a weather.* entity",
+		watch: ['weather'],
+		// Asked for, not only found: decoration is the house's choice
+		detect: (ctx) => ctx.house.weatherEffects && moduleById('weather').detect?.(ctx) === true,
 	},
 	{
 		id: 'calendar',

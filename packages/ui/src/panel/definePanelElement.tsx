@@ -14,6 +14,7 @@ import { ConnectionBanner } from '../components/layout/ConnectionBanner';
 import { ErrorBoundary } from '../components/layout/ErrorBoundary';
 import { TvAudioConfirm } from '../components/music/TvAudioConfirm';
 import { DialogPortalContainer } from '../components/ui';
+import { WeatherEffects } from '../components/weather/WeatherEffects';
 import {
 	ColorSchemeContext,
 	type ColorSchemeSetting,
@@ -377,6 +378,8 @@ export function definePanelElement({
 											<TvAudioConfirm />
 											{/* A page's own layout mounts its alerts; section cards share one host's */}
 											{card && <PanelAlerts />}
+											{/* Over a whole dashboard only: a section card leaves the rest of its page alone */}
+											{!card && <WeatherEffects />}
 										</>
 									)}
 								</HassProvider>

@@ -163,7 +163,8 @@ Fills first, then hairlines, shadows only for what floats.
 | A number changing (`NumberFlow`) | 900ms roll | NumberFlow's own |
 
 - Only `transform` and `opacity` (the panels are slow); never `corner-shape`, blur or shadow spread.
-- Ambient motion only for alerts and what's playing; one or two things moving on a screen at most.
+- Ambient motion only for alerts and what's playing; one or two things moving on a screen at most. The
+  weather effects are the exception a house asks for (off by default): faint, over the page, compositor only.
   A number rolls when it changes because someone changed it or it's news (a setpoint, the
   temperature, a level), never a count, never steadily at the edge of the screen: the header's timer and live
   power count in plain digits, the Timers dialog's clocks roll. A countdown that's an alert (the

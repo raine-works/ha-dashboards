@@ -24,6 +24,7 @@ What the dashboards can't find on their own. A dashboard card's own `house` opti
 | :--- | :--- | :--- |
 | Announcing speaker | `announce_speaker` | Where the house's timers announce that they're done, and the Daily dialog's first speaker. |
 | Weather | `weather` | Else the first weather entity. |
+| Weather effects | `weather_effects` | Shows the weather outside, faintly and in motion, over the dashboards: rain, snow, wind, clouds, fog, the sun's glow or the stars, following the weather entity. Still for a device or dashboard with reduced motion, and off on a wall panel during bedtime. |
 | Thermostats | `thermostats` | The climate card's thermostats, in this order; else every thermostat. |
 | Voice (text-to-speech) | `tts_engine` | The house's voice for the intercom's typed messages and camera talkback; else the first text-to-speech entity. |
 | Voice name | `tts_voice` | Named on every call, so a change of the engine's default never changes it. |
