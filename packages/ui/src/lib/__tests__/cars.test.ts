@@ -15,6 +15,7 @@ import {
 	discoverCars,
 	formatMeasure,
 	getCarView,
+	hasEngine,
 	zonesOf,
 } from '../cars';
 import { discoverThermostats } from '../climate';
@@ -322,6 +323,32 @@ describe('where a car can be controlled', () => {
 		expect(dashboardZones(person('Office', ['zone.office']), 'u-alex', false)).toEqual(['zone.office']);
 		expect(dashboardZones(person('unknown', []), 'u-alex', false)).toBeNull();
 		expect(dashboardZones(person('Office', ['zone.office']), 'u-tablet', false)).toEqual(['zone.home']);
+	});
+});
+
+describe('hasEngine', () => {
+	const carOf = (rows: Row[]) => {
+		const { hass, states } = house({ car: { platform: 'kia_uvo', rows } });
+		const [car] = discoverCars(hass);
+		return { car: car as Car, view: getCarView(car as Car, states) };
+	};
+
+	it('holds while the fuel level isn’t reported: starting its climate still needs the second tap', () => {
+		for (const state of ['unknown', 'unavailable']) {
+			const { car, view } = carOf(
+				PETROL.map((row) => (row[1] === 'fuel_level' ? ['sensor', 'fuel_level', state] : row)),
+			);
+			expect(view).toMatchObject({ available: true, fuel: null });
+			expect(hasEngine(car)).toBe(true);
+		}
+	});
+
+	it('is no only for a car known to be electric', () => {
+		expect(hasEngine(carOf(ELECTRIC).car)).toBe(false);
+		// Its fuel sensor turned off in Home Assistant, a petrol car says nothing of either
+		expect(hasEngine(carOf(PETROL.filter(([, key]) => key !== 'fuel_level')).car)).toBe(true);
+		// A plug-in hybrid has both
+		expect(hasEngine(carOf([...PETROL, ['sensor', 'ev_battery_percentage', '50']]).car)).toBe(true);
 	});
 });
 

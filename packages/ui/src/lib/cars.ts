@@ -500,3 +500,10 @@ export function carPins(cars: readonly { car: Car; view: CarView }[]) {
 				],
 	);
 }
+
+/**
+ * Whether starting the car's climate can start an engine: by the entities it has, never by what they
+ * report now (a fuel sensor that's unavailable doesn't make a car electric), and yes unless it's known
+ * to be electric.
+ */
+export const hasEngine = ({ entities }: Car): boolean => !!entities.fuel || !entities.battery;

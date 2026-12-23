@@ -43,6 +43,7 @@ import {
 	carStatus,
 	chargeLeft,
 	formatMeasure,
+	hasEngine,
 } from '../../lib/cars';
 import { formatAgo } from '../../lib/people';
 import { cn } from '../../lib/utils';
@@ -367,7 +368,7 @@ const CarControls: React.FC<{ state: CarState; gate: string | null; now: number 
 				<ClimateControl
 					climate={view.climate}
 					entityId={entities.climate}
-					engine={view.fuel !== null}
+					engine={hasEngine(car)}
 					inside={view.inside && formatMeasure(view.inside)}
 					disabled={off}
 				/>
