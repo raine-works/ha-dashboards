@@ -449,7 +449,7 @@ An engine left running in a closed garage fills it, and the house, with carbon m
 - Away from home the garage doesn't matter. A car whose place isn't known counts as home. A house with no garage door in
   Home Assistant has nothing to check.
 - **Every remote start sends a push** to the whole household, with what the garage doors are doing. It's a
-  [Security](phone-alerts.md) one, which can't be turned off.
+  [Security and safety](phone-alerts.md) one, which can't be turned off.
   - Asked for in Home Assistant (a dashboard, an automation, Assist, the integration's own action): pushed at once.
   - From the maker's app or the key: pushed when Home Assistant sees the engine or climate come on while the car is
     locked and at home. That's only as quick as the integration updates (every 10 to 30 minutes for Kia's, unless

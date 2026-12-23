@@ -402,7 +402,7 @@
 				},
 				"category": {
 					"name": "Category",
-					"description": "What kind of push it is, so people who turned that kind off in the Home dashboard don't get it. Security always comes through; no category goes to everyone."
+					"description": "What kind of push it is, so people who turned that kind off in the Home dashboard don't get it. Security and safety always comes through; no category goes to everyone."
 				}
 			}
 		},

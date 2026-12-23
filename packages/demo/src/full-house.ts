@@ -859,7 +859,7 @@ export function fullAnswer(message: Data): unknown {
 					[
 						[
 							'security',
-							'Security',
+							'Security and safety',
 							"The alarm going off, doors left open, locks that didn't lock and cars started remotely",
 						],
 						['doorbell', 'Doorbell', 'Someone at the door'],

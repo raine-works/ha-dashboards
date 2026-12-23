@@ -1,6 +1,6 @@
 /**
  * Phone alerts: which kinds of push the signed-in household member gets on their phone (the
- * doorbell, laundry, the daily brief…), a switch each; Security always comes through. Kept per
+ * doorbell, laundry, the daily brief…), a switch each; Security and safety always comes through. Kept per
  * person by the raineworks_dashboards integration, so the choice follows them to every phone. Only
  * a household member signed in sees it (never a wall panel's shared user, or the admin).
  *
@@ -64,7 +64,7 @@ export function usePushPreferences() {
 	return { preferences: preferences?.person ? preferences : null, set };
 }
 
-/** The settings: a switch per kind of push, Security shown on and locked. */
+/** The settings: a switch per kind of push, Security and safety shown on and locked. */
 export const PushSettingsDialog: React.FC<{
 	isOpen: boolean;
 	onClose: () => void;

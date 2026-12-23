@@ -16,7 +16,7 @@ elsewhere, which is why its push matters most.
   road too, so away from home these aren't told apart and nothing is pushed.
   It's as quick as the integration's updates.
 
-The push is Security, which always comes through (`push.py`).
+The push is Security and safety, which always comes through (`push.py`).
 """
 
 from __future__ import annotations

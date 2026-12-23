@@ -1,7 +1,7 @@
 /**
  * Push settings: which kinds of push (the doorbell, laundry, the daily brief…) the signed-in
  * household member gets on their phone, kept by the raineworks_dashboards integration
- * (`raineworks_dashboards/push/preferences` and `/push/set`). Security always comes through.
+ * (`raineworks_dashboards/push/preferences` and `/push/set`). Security and safety always comes through.
  *
  * @module
  */
@@ -11,7 +11,7 @@ export interface PushCategory {
 	id: string;
 	name: string;
 	description: string;
-	/** It always comes through (Security): shown on, never a switch. */
+	/** It always comes through (Security and safety): shown on, never a switch. */
 	always: boolean;
 	enabled: boolean;
 }
