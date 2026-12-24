@@ -4,9 +4,9 @@ Every push `notify_people` sends can name its category (the doorbell, laundry,
 the daily brief…). Each household member turns categories on or off for
 themselves, in the Home dashboard; a push in a category someone turned off
 skips their phones. Security and safety (the alarm going off, doors left open, a lock
-that didn't lock, a car started remotely) can't be turned off. A push without a
-category, or with one this integration doesn't know, goes to everyone it names,
-as before.
+that didn't lock, a car started remotely or running as the garage closes) can't be
+turned off. A push without a category, or with one this integration doesn't know,
+goes to everyone it names, as before.
 
 The choices are stored per person (`.storage/raineworks_dashboards.push`), so
 they follow the person to every phone they have.
