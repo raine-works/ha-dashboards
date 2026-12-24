@@ -49,6 +49,7 @@ from .engine_cars import (
     away,
     discover,
     garage_doors,
+    garage_shut,
     known_state,
     push_safety,
     running,
@@ -262,12 +263,10 @@ class CarStarts:
         # Asked for in Home Assistant since
         if self.started_lately(car):
             return
-        doors = garage_doors(self.hass, self.by_device())
         if answer is Answer.STILL_THERE or (
             answer is Answer.NONE
             # Nobody can tell: say so only where its exhaust has nowhere to go
-            and doors
-            and all(door.state == "closed" for door in doors)
+            and garage_shut(garage_doors(self.hass, self.by_device()))
         ):
             self._tell(car, seen=True, sure=answer is Answer.STILL_THERE)
 

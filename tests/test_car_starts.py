@@ -280,6 +280,17 @@ async def test_a_car_that_does_not_say_with_the_garage_open(
     assert pushes == []
 
 
+async def test_a_car_that_does_not_say_with_the_garage_offline(
+    hass: HomeAssistant, pushes, setup
+) -> None:
+    """An offline door may be closed."""
+    await setup()
+    garage_door(hass, "unavailable")
+    await come_on(hass)
+    await settle(hass, 1000)
+    assert "Garage Door is offline." in pushes[0].data["message"]
+
+
 async def test_asked_for_while_the_car_is_asked(
     hass: HomeAssistant, pushes, setup
 ) -> None:

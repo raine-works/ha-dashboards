@@ -18,6 +18,10 @@ what one says of its place is minutes old. So nothing is sent on that alone.
 - **It's plainly off or away**: its integration is asked for its latest (which
   leaves the car alone) and it's looked at again for ten minutes.
 
+A door that goes offline counts as closed too, once it has stayed offline for a few
+minutes: a restart, a reload or a drop in the Wi-Fi is shorter. One that was already
+closed isn't closing again.
+
 After a stop, it's followed until the car says it's off: a stop that failed is
 tried again, the car is asked once more, and after five minutes the household hears
 that nobody can tell. Never one to an unlocked car: a remote start keeps it locked.
@@ -59,6 +63,8 @@ RETRY_SECONDS = (30, 60)
 ASK_SECONDS = (30, 210)
 WAKE_SECONDS = 120
 GIVE_UP_SECONDS = 300
+# A door offline this long counts as closed
+OFFLINE_SECONDS = 180
 # A second bay's door closing this soon after is the same closing
 SAME_CLOSING_SECONDS = 60
 
@@ -69,7 +75,8 @@ class _Watch:
 
     car: EngineCar
     door_id: str
-    door: str
+    # What it did, in words
+    what: str
     # When the door closed (the loop's clock)
     closed: float
     # The question to it, while it may be running
@@ -94,8 +101,10 @@ class CarGarage:
     def __init__(self, hass: HomeAssistant, starts: CarStarts) -> None:
         self.hass = hass
         self._starts = starts
-        # Each garage door's last known state: offline in between isn't a move
+        # Each garage door's last known state ("closed" once it's been offline too
+        # long), and the wait of each that's offline
         self._doors: dict[str, str] = {}
+        self._offline: dict[str, Callable[[], None]] = {}
         # What each car last said of its engine, kept while it's offline
         self._ran: dict[str, bool] = {}
         self._watches: dict[str, _Watch] = {}
@@ -111,7 +120,9 @@ class CarGarage:
         """Watch the garage doors and the cars; returns the stop."""
         cars = self._starts.by_device()
         for door in garage_doors(self.hass, cars):
-            if door.state not in OFFLINE:
+            if door.state in OFFLINE:
+                self._wait_for(door.entity_id)
+            else:
                 self._doors[door.entity_id] = door.state
         for car in cars.values():
             self._note(car)
@@ -124,6 +135,9 @@ class CarGarage:
         def stop() -> None:
             for unsub in unsubs:
                 unsub()
+            for cancel in self._offline.values():
+                cancel()
+            self._offline.clear()
             for watch in self._watches.values():
                 watch.cancel()
             self._watches.clear()
@@ -143,34 +157,59 @@ class CarGarage:
 
     @callback
     def _is_door(self, data: EventStateChangedData) -> bool:
-        new = data["new_state"]
-        return (
-            data["entity_id"].startswith("cover.")
-            and new is not None
-            and new.state not in OFFLINE
-            and new.attributes.get("device_class") == "garage"
+        entity_id, new = data["entity_id"], data["new_state"]
+        return entity_id.startswith("cover.") and (
+            entity_id in self._doors
+            or entity_id in self._offline
+            or (new is not None and new.attributes.get("device_class") == "garage")
         )
 
     @callback
     def _door_moved(self, event: Event[EventStateChangedData]) -> None:
-        door = event.data["new_state"]
+        entity_id, door = event.data["entity_id"], event.data["new_state"]
+        if door is not None and door.state in OFFLINE:
+            if entity_id not in self._offline:
+                self._wait_for(entity_id)
+            return
+        if (cancel := self._offline.pop(entity_id, None)) is not None:
+            cancel()
         if door is None:
+            self._doors.pop(entity_id, None)
             return
-        before = self._doors.get(door.entity_id)
-        self._doors[door.entity_id] = door.state
+        before = self._doors.get(entity_id)
+        self._doors[entity_id] = door.state
         # Closed when it's first heard of isn't closing
-        if door.state != "closed" or before in (None, "closed"):
-            return
-        cars = self._starts.by_device()
-        if door.entity_id not in {
-            house.entity_id for house in garage_doors(self.hass, cars)
-        }:
-            return
-        for car in cars.values():
-            self._closed_on(car, door.entity_id, door.name)
+        if door.state == "closed" and before not in (None, "closed"):
+            self._shut(entity_id, "closed")
 
     @callback
-    def _closed_on(self, car: EngineCar, door_id: str, door: str) -> None:
+    def _wait_for(self, entity_id: str) -> None:
+        """Count a door that went offline as closed, if it stays so. One not known
+        since the start counts too: it may have closed meanwhile."""
+
+        @callback
+        def still_offline(_now: Any) -> None:
+            self._offline.pop(entity_id, None)
+            before = self._doors.get(entity_id)
+            self._doors[entity_id] = "closed"
+            if before != "closed":
+                self._shut(entity_id, "went offline and may be closed")
+
+        self._offline[entity_id] = async_call_later(
+            self.hass, OFFLINE_SECONDS, still_offline
+        )
+
+    @callback
+    def _shut(self, entity_id: str, how: str) -> None:
+        """A garage door closed, or counts as closed: look at every car."""
+        cars = self._starts.by_device()
+        for door in garage_doors(self.hass, cars):
+            if door.entity_id == entity_id:
+                for car in cars.values():
+                    self._closed_on(car, entity_id, f"{door.name} {how}")
+
+    @callback
+    def _closed_on(self, car: EngineCar, door_id: str, what: str) -> None:
         if (watch := self._watches.get(car.device_id)) is not None:
             if (
                 watch.ask is not None or watch.acted
@@ -179,7 +218,7 @@ class CarGarage:
             watch.cancel()
         self._note(car)
         watch = self._watches[car.device_id] = _Watch(
-            car, door_id, door, self.hass.loop.time()
+            car, door_id, what, self.hass.loop.time()
         )
         if self._look(watch):
             return
@@ -257,7 +296,7 @@ class CarGarage:
         )
         self._tell(
             watch.car,
-            f"{watch.door} closed, and it {why}. Home Assistant can't tell whether it's"
+            f"{watch.what}. The car {why}, and Home Assistant can't tell whether it's"
             " in there or being driven, so it wasn't sent a stop. If nobody's driving"
             " it, open the garage and switch it off: its exhaust is deadly in a closed"
             " one.",
@@ -273,7 +312,7 @@ class CarGarage:
         then = "Sending it a stop." if call else "Home Assistant has no way to stop it."
         self._tell(
             car,
-            f"{watch.door} closed with it home, and it's still running. {then} Open the"
+            f"{watch.what}. The car is home and still running. {then} Open the"
             " garage: its exhaust is deadly in a closed one.",
         )
         if call:

@@ -219,6 +219,15 @@ def garage_doors(hass: HomeAssistant, cars: Iterable[str]) -> list[State]:
     ]
 
 
+def garage_shut(doors: Iterable[State]) -> bool:
+    """Whether every one of these doors is closed, or offline and so may be; False
+    without any."""
+    doors = list(doors)
+    return bool(doors) and all(
+        door.state == "closed" or door.state in OFFLINE for door in doors
+    )
+
+
 async def push_safety(
     hass: HomeAssistant, car: EngineCar, title: str, message: str, tag: str
 ) -> None:
