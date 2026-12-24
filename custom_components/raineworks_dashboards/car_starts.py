@@ -12,10 +12,10 @@ elsewhere, which is why its push matters most.
   before the car answers.
 - **Seen on the car** (its maker's app, a key fob): its climate or its engine
   comes on while it's locked and not known to be away from home. That's also what
-  driving out looks like, so unless the garage was already shut when the car said
-  so, it's asked first whether it's still there (`car_ask.py`). If it doesn't
-  say, it's pushed only with the garage shut. It's as quick as the integration's
-  updates.
+  driving out looks like, even with the garage already shut behind it (its place
+  can be minutes old), so it's asked first whether it's still there
+  (`car_ask.py`). If it doesn't say, it's pushed only with the garage shut. It's
+  as quick as the integration's updates.
 
 The push is Security and safety, which always comes through (`push.py`). What
 happens as the garage closes on a car that may be running is `car_garage.py`.
@@ -41,7 +41,7 @@ from homeassistant.helpers.target import (
     async_extract_referenced_entity_ids,
 )
 
-from .car_ask import Answer, CarAsk, reported_at
+from .car_ask import Answer, CarAsk
 from .const import DOMAIN
 from .engine_cars import (
     OFFLINE,
@@ -244,15 +244,7 @@ class CarStarts:
         """Running and locked at home: started remotely, or being driven out."""
         if self.asked_elsewhere(car):
             return
-        doors = garage_doors(self.hass, self.by_device())
-        at = reported_at(self.hass, car)
-        if (
-            at is not None
-            and doors
-            and all(door.state == "closed" and door.last_changed < at for door in doors)
-        ):
-            self._tell(car, seen=True)
-        elif car.device_id not in self._asks:
+        if car.device_id not in self._asks:
             self._asks[car.device_id] = CarAsk(
                 self.hass, car, lambda answer: self._answered(car, answer)
             )

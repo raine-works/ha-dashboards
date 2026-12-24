@@ -215,28 +215,27 @@ async def test_a_start_from_the_makers_app(hass: HomeAssistant, pushes, setup) -
     assert len(pushes) == 1
 
 
-async def test_a_start_seen_after_the_garage_shut(
+async def test_driving_out_heard_of_after_the_garage_shut(
     hass: HomeAssistant, pushes, setup
 ) -> None:
-    """It can't have been driven out since: pushed at once."""
+    """Last heard of off; a status of now comes with the place of before, once the
+    door has closed behind it."""
     add_reported(hass)
     await setup()
+    garage_door(hass, "open")
+    van_at(hass, 10.0)
+    await hass.async_block_till_done()
+    garage_door(hass, "closed")
+    await hass.async_block_till_done()
     said = dt_util.utcnow() + timedelta(seconds=1)
     hass.states.async_set(REPORTED, said.isoformat())
     await come_on(hass)
-    assert len(pushes) == 1
-    assert "unless someone's driving" not in pushes[0].data["message"]
-
-
-async def test_a_report_from_before_the_garage_shut(
-    hass: HomeAssistant, pushes, setup
-) -> None:
-    """Heard of late: it may have been on its way out."""
-    add_reported(hass)
-    await setup()
-    said = dt_util.utcnow() - timedelta(minutes=5)
-    hass.states.async_set(REPORTED, said.isoformat())
-    await come_on(hass)
+    assert pushes == []
+    await settle(hass, 46)
+    van_at(hass, 10.5, "not_home")
+    await hass.async_block_till_done()
+    await settle(hass, 6)
+    await settle(hass, 1000)
     assert pushes == []
 
 

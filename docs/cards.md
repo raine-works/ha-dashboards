@@ -454,8 +454,8 @@ An engine left running in a closed garage fills it, and the house, with carbon m
   - From the maker's app or the key: Home Assistant sees the engine or climate come on while the car is locked and at
     home. That's only as quick as the integration updates (every 10 to 30 minutes for Kia's, unless you change it), and a
     short start in between can be missed. Away from home it looks the same as someone driving, so it isn't pushed.
-  - Driving out looks the same at first, since many cars lock themselves. So unless the garage was already closed when the
-    car said it was running (that's pushed at once), the car is asked 45 seconds later whether it's still there, which
+  - Driving out looks the same at first, even with the garage already closed behind it: many cars lock themselves, and
+    what one says of its place can be minutes old. So 45 seconds later the car is asked whether it's still there, which
     uses a little of its 12V battery. It's pushed if a new position says so. If it doesn't say within four minutes, it's
     pushed only with the garage closed or offline; with it open, or no garage door in Home Assistant, a remote start can
     go unsaid.
