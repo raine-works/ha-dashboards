@@ -451,10 +451,13 @@ An engine left running in a closed garage fills it, and the house, with carbon m
 - **Every remote start sends a push** to the whole household, with what the garage doors are doing. It's a
   [Security and safety](phone-alerts.md) one, which can't be turned off.
   - Asked for in Home Assistant (a dashboard, an automation, Assist, the integration's own action): pushed at once.
-  - From the maker's app or the key: pushed when Home Assistant sees the engine or climate come on while the car is
-    locked and at home. That's only as quick as the integration updates (every 10 to 30 minutes for Kia's, unless
-    you change it), and a short start in between can be missed. Away from home it looks the same as someone driving, so it
-    isn't pushed.
+  - From the maker's app or the key: Home Assistant sees the engine or climate come on while the car is locked and at
+    home. That's only as quick as the integration updates (every 10 to 30 minutes for Kia's, unless you change it), and a
+    short start in between can be missed. Away from home it looks the same as someone driving, so it isn't pushed.
+  - Driving out looks the same at first, since many cars lock themselves. So unless the garage was already closed when the
+    car said it was running (that's pushed at once), the car is asked 45 seconds later whether it's still there, which
+    uses a little of its 12V battery. It's pushed if a new position says so. If it doesn't say within four minutes, it's
+    pushed only with the garage closed; with it open, or no garage door in Home Assistant, a remote start can go unsaid.
 - Only the dashboards hold a start back. Home Assistant itself, automations, the maker's app and the key still start the
   car with the garage closed: the push is what tells you.
 

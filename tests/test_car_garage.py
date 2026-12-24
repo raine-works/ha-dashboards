@@ -9,7 +9,7 @@ from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant.common import async_mock_service
 
-from custom_components.raineworks_dashboards.car_starts import STOPS, WAKES
+from custom_components.raineworks_dashboards.engine_cars import STOPS, WAKES
 
 from .test_car_starts import (  # noqa: F401
     CLIMATE,
@@ -578,5 +578,6 @@ async def test_a_second_start_after_it_went_off_is_pushed(
     for on in (True, False, True):
         await run(hass, on=on)
         await settle(hass)
+        await settle(hass, 1000)
     starts = [p for p in garage[0] if p.data["title"] == "van: remote start"]
     assert len(starts) == 2
