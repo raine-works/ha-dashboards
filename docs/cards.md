@@ -482,8 +482,8 @@ at every car with an engine that's home (or whose place isn't known). It works w
 - **What the stop can't do.** It's made to end a remote start: Hyundai says its own works only on one. A car left running
   from its own start button likely keeps running, so open the garage and switch it off. And someone sitting in a locked,
   running car on the drive looks the same as nobody in it: what a stop does then is up to the car's maker.
-- A car whose integration has no button to ask it, that says no position, or whose position isn't fixed anew when it
-  reports, is never sent a stop, only the push. Driving one of those out can send the push too.
+- A car that says no position, or whose position isn't fixed anew within those four minutes, is never sent a stop, only
+  the push. That's likelier where its integration has no button to ask it. Driving one of those out can send the push too.
 - **How it's stopped**: its integration's stop button (Remote Stop, Stop engine…), else its climate turned off, else
   its remote start switch turned off. With none of them, there's only the push.
 - Which door the car is behind isn't known, so any garage door closing counts. A car's own garage door button or a
