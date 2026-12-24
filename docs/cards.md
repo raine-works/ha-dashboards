@@ -451,10 +451,14 @@ An engine left running in a closed garage fills it, and the house, with carbon m
 - **Every remote start sends a push** to the whole household, with what the garage doors are doing. It's a
   [Security and safety](phone-alerts.md) one, which can't be turned off.
   - Asked for in Home Assistant (a dashboard, an automation, Assist, the integration's own action): pushed at once.
-  - From the maker's app or the key: pushed when Home Assistant sees the engine or climate come on while the car is
-    locked and at home. That's only as quick as the integration updates (every 10 to 30 minutes for Kia's, unless
-    you change it), and a short start in between can be missed. Away from home it looks the same as someone driving, so it
-    isn't pushed.
+  - From the maker's app or the key: Home Assistant sees the engine or climate come on while the car is locked and at
+    home. That's only as quick as the integration updates (every 10 to 30 minutes for Kia's, unless you change it), and a
+    short start in between can be missed. Away from home it looks the same as someone driving, so it isn't pushed.
+  - Driving out looks the same at first, even with the garage already closed behind it: many cars lock themselves, and
+    what one says of its place can be minutes old. So 45 seconds later the car is asked whether it's still there, which
+    uses a little of its 12V battery. It's pushed if a new position says so. If it doesn't say within four minutes, it's
+    pushed only with the garage closed or offline; with it open, or no garage door in Home Assistant, a remote start can
+    go unsaid.
 - Only the dashboards hold a start back. Home Assistant itself, automations, the maker's app and the key still start the
   car with the garage closed: the push is what tells you.
 
@@ -486,6 +490,9 @@ at every car with an engine that's home (or whose place isn't known). It works w
   the push. That's likelier where its integration has no button to ask it. Driving one of those out can send the push too.
 - **How it's stopped**: its integration's stop button (Remote Stop, Stop engine…), else its climate turned off, else
   its remote start switch turned off. With none of them, there's only the push.
+- **A door that goes offline counts as closed**, once it has been offline for three minutes: a restart or a short drop
+  in the Wi-Fi isn't a closing. One that was already closed isn't closing again. So a car you're warming up with the
+  garage open is sent a stop if the door goes offline.
 - Which door the car is behind isn't known, so any garage door closing counts. A car's own garage door button or a
   hidden door doesn't.
 

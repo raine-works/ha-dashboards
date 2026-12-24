@@ -9,7 +9,7 @@ from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant.common import async_mock_service
 
-from custom_components.raineworks_dashboards.car_starts import STOPS, WAKES
+from custom_components.raineworks_dashboards.engine_cars import STOPS, WAKES
 
 from .test_car_starts import (  # noqa: F401
     CLIMATE,
@@ -105,7 +105,7 @@ async def test_a_running_car_is_stopped(hass: HomeAssistant, garage) -> None:
         (CLIMATE, "off")
     ]
     assert said(pushes) == [
-        "Garage Door closed with it home, and it's still running. Sending it a stop."
+        "Garage Door closed. The car is home and still running. Sending it a stop."
         " Open the garage: its exhaust is deadly in a closed one."
     ]
     push = next(p.data for p in pushes if p.data["title"] == TITLE)
@@ -169,10 +169,10 @@ async def test_driving_off_with_an_old_place(hass: HomeAssistant, garage) -> Non
     await settle(hass, 1000)
     assert stops == []
     assert said(pushes) == [
-        "Garage Door closed, and it was running when it last reported. Home Assistant"
-        " can't tell whether it's in there or being driven, so it wasn't sent a stop."
-        " If nobody's driving it, open the garage and switch it off: its exhaust is"
-        " deadly in a closed one."
+        "Garage Door closed. The car was running when it last reported, and Home"
+        " Assistant can't tell whether it's in there or being driven, so it wasn't"
+        " sent a stop. If nobody's driving it, open the garage and switch it off: its"
+        " exhaust is deadly in a closed one."
     ]
 
 
@@ -304,7 +304,7 @@ async def test_a_start_the_car_has_not_reported(hass: HomeAssistant, garage) -> 
     await close(hass)
     await settle(hass, 1000)
     assert stops == []
-    assert "it was started remotely not long ago" in said(pushes)[0]
+    assert "was started remotely not long ago" in said(pushes)[0]
 
 
 async def test_a_door_opened_again_while_asking(hass: HomeAssistant, garage) -> None:
@@ -443,7 +443,7 @@ async def test_offline_as_the_door_closes_keeps_what_it_said(
     hass.states.async_set(CLIMATE, "unavailable")
     await close(hass)
     await settle(hass, 1000)
-    assert "it was running when it last reported" in said(garage[0])[0]
+    assert "was running when it last reported" in said(garage[0])[0]
 
 
 async def test_its_stop_button_comes_first(hass: HomeAssistant, garage) -> None:
@@ -502,6 +502,87 @@ async def test_a_door_that_closed_while_offline(hass: HomeAssistant, garage) -> 
     await hass.async_block_till_done()
     await answer(hass)
     assert len(garage[1]) == 1
+
+
+async def test_a_door_that_stays_offline_counts_as_closed(
+    hass: HomeAssistant, garage
+) -> None:
+    pushes, stops = garage  # noqa: F811
+    door(hass, "open")
+    await run(hass)
+    door(hass, "unavailable")
+    await hass.async_block_till_done()
+    await settle(hass, 181)
+    await answer(hass)
+    assert len(stops) == 1
+    assert said(pushes)[0].startswith(
+        "Garage Door went offline and may be closed. The car is home and still running."
+    )
+    # Back, and closed: the same closing
+    await run(hass, on=False)
+    await run(hass)
+    door(hass, "closed")
+    await settle(hass, 1000)
+    assert len(stops) == 1
+
+
+@pytest.mark.parametrize("back", ["open", "closed"])
+async def test_a_short_drop_is_not_a_closing(
+    hass: HomeAssistant, garage, back: str
+) -> None:
+    """A restart, a reload or the Wi-Fi: the car isn't even asked."""
+    pushes, _ = garage  # noqa: F811
+    add_entity(hass, WAKE)
+    presses = async_mock_service(hass, "button", "press")
+    door(hass, back)
+    await run(hass)
+    # Only the door's drop, not the question a car that comes on gets
+    for _ in range(3):
+        await settle(hass, 1000)
+    before = (len(said(pushes)), len(presses))
+    door(hass, "unavailable")
+    await hass.async_block_till_done()
+    await settle(hass, 100)
+    door(hass, back)
+    await hass.async_block_till_done()
+    for _ in range(3):
+        await settle(hass, 1000)
+    assert (len(said(pushes)), len(presses)) == before
+
+
+async def test_a_closed_door_going_offline(hass: HomeAssistant, garage) -> None:
+    await run(hass)
+    door(hass, "unavailable")
+    await hass.async_block_till_done()
+    for _ in range(3):
+        await settle(hass, 1000)
+    assert said(garage[0]) == []
+
+
+async def test_a_door_back_open_while_asking(hass: HomeAssistant, garage) -> None:
+    pushes, stops = garage  # noqa: F811
+    door(hass, "open")
+    await run(hass)
+    door(hass, "unavailable")
+    await hass.async_block_till_done()
+    await settle(hass, 181)
+    door(hass, "open")
+    await answer(hass)
+    await settle(hass, 1000)
+    assert (said(pushes), stops) == ([], [])
+
+
+async def test_a_door_offline_from_the_start(
+    hass: HomeAssistant,
+    pushes,  # noqa: F811
+    setup,
+) -> None:
+    door(hass, "unavailable")
+    await setup()
+    await run(hass)
+    await settle(hass, 181)
+    await settle(hass, 1000)
+    assert "went offline and may be closed" in said(pushes)[0]
 
 
 async def test_an_electric_car_is_left_alone(hass: HomeAssistant, garage) -> None:
@@ -578,5 +659,6 @@ async def test_a_second_start_after_it_went_off_is_pushed(
     for on in (True, False, True):
         await run(hass, on=on)
         await settle(hass)
+        await settle(hass, 1000)
     starts = [p for p in garage[0] if p.data["title"] == "van: remote start"]
     assert len(starts) == 2

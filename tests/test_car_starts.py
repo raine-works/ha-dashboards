@@ -12,7 +12,7 @@ from pytest_homeassistant.common import (
     async_mock_service,
 )
 
-from custom_components.raineworks_dashboards.car_starts import has_engine
+from custom_components.raineworks_dashboards.engine_cars import has_engine
 
 from .test_notify import phones  # noqa: F401
 
@@ -21,6 +21,7 @@ ENGINE = "binary_sensor.van_engine_is_running"
 LOCK = "lock.van_door_lock"
 TRACKER = "device_tracker.van_location"
 GARAGE = "cover.garage_door"
+REPORTED = "sensor.van_last_updated_at"
 
 
 def add_car(
@@ -162,14 +163,142 @@ async def test_what_starts_nothing(hass: HomeAssistant, pushes, setup) -> None:
     assert pushes == []
 
 
-async def test_a_start_from_the_makers_app(hass: HomeAssistant, pushes, setup) -> None:
-    await setup()
+def add_reported(hass: HomeAssistant) -> None:
+    """The van's sensor of when it last reported."""
+    er.async_get(hass).async_get_or_create(
+        "sensor",
+        "kia_uvo",
+        "van_last_updated_at",
+        suggested_object_id="van_last_updated_at",
+        translation_key="last_updated_at",
+        device_id=hass.data["van"],
+    )
+
+
+async def come_on(hass: HomeAssistant) -> None:
+    """The van says it's running, having been off."""
     hass.states.async_set(ENGINE, "on")
     hass.states.async_set(CLIMATE, "auto")
     await settle(hass)
+
+
+def van_at(hass: HomeAssistant, latitude: float, zone: str = "home") -> None:
+    hass.states.async_set(TRACKER, zone, {"latitude": latitude, "longitude": 20.0})
+
+
+def garage_door(hass: HomeAssistant, state: str) -> None:
+    hass.states.async_set(
+        GARAGE, state, {"device_class": "garage", "friendly_name": "Garage Door"}
+    )
+
+
+async def test_a_start_from_the_makers_app(hass: HomeAssistant, pushes, setup) -> None:
+    """The car says it's still in there, once it's asked."""
+    await setup()
+    van_at(hass, 10.0)
+    await come_on(hass)
+    assert pushes == []
+    await settle(hass, 46)
+    van_at(hass, 10.00002)
+    await hass.async_block_till_done()
+    await settle(hass, 6)
     assert len(pushes) == 1
-    assert pushes[0].data["message"].startswith("It's running and locked")
-    assert "Garage Door is closed." in pushes[0].data["message"]
+    assert (
+        pushes[0]
+        .data["message"]
+        .startswith(
+            "It's running and locked, so it looks like a remote start. Garage Door is"
+            " closed."
+        )
+    )
+    await settle(hass, 1000)
+    assert len(pushes) == 1
+
+
+async def test_driving_out_heard_of_after_the_garage_shut(
+    hass: HomeAssistant, pushes, setup
+) -> None:
+    """Last heard of off; a status of now comes with the place of before, once the
+    door has closed behind it."""
+    add_reported(hass)
+    await setup()
+    garage_door(hass, "open")
+    van_at(hass, 10.0)
+    await hass.async_block_till_done()
+    garage_door(hass, "closed")
+    await hass.async_block_till_done()
+    said = dt_util.utcnow() + timedelta(seconds=1)
+    hass.states.async_set(REPORTED, said.isoformat())
+    await come_on(hass)
+    assert pushes == []
+    await settle(hass, 46)
+    van_at(hass, 10.5, "not_home")
+    await hass.async_block_till_done()
+    await settle(hass, 6)
+    await settle(hass, 1000)
+    assert pushes == []
+
+
+async def test_driving_out_is_not_a_remote_start(
+    hass: HomeAssistant, pushes, setup
+) -> None:
+    """It locks itself, and still reads as home as the garage closes behind it."""
+    await setup()
+    garage_door(hass, "open")
+    van_at(hass, 10.0)
+    await come_on(hass)
+    garage_door(hass, "closed")
+    await hass.async_block_till_done()
+    await settle(hass, 46)
+    van_at(hass, 10.5, "not_home")
+    await hass.async_block_till_done()
+    await settle(hass, 6)
+    await settle(hass, 1000)
+    assert pushes == []
+
+
+async def test_a_car_that_does_not_say(hass: HomeAssistant, pushes, setup) -> None:
+    """Nobody can tell: only said where its exhaust has nowhere to go."""
+    await setup()
+    await come_on(hass)
+    await settle(hass, 1000)
+    assert len(pushes) == 1
+    assert (
+        "unless someone's driving it. Garage Door is closed."
+        in (pushes[0].data["message"])
+    )
+
+
+async def test_a_car_that_does_not_say_with_the_garage_open(
+    hass: HomeAssistant, pushes, setup
+) -> None:
+    await setup()
+    garage_door(hass, "open")
+    await come_on(hass)
+    await settle(hass, 1000)
+    assert pushes == []
+
+
+async def test_a_car_that_does_not_say_with_the_garage_offline(
+    hass: HomeAssistant, pushes, setup
+) -> None:
+    """An offline door may be closed."""
+    await setup()
+    garage_door(hass, "unavailable")
+    await come_on(hass)
+    await settle(hass, 1000)
+    assert "Garage Door is offline." in pushes[0].data["message"]
+
+
+async def test_asked_for_while_the_car_is_asked(
+    hass: HomeAssistant, pushes, setup
+) -> None:
+    await setup()
+    await come_on(hass)
+    hass.states.async_set(CLIMATE, "off")
+    await call(hass, "climate", "turn_on", entity_id=CLIMATE)
+    await settle(hass, 1000)
+    assert len(pushes) == 1
 
 
 @pytest.mark.parametrize(
@@ -200,8 +329,8 @@ async def test_a_car_whose_place_is_unknown_counts_as_home(
 ) -> None:
     await setup()
     hass.states.async_set(TRACKER, "unavailable")
-    hass.states.async_set(ENGINE, "on")
-    await settle(hass)
+    await come_on(hass)
+    await settle(hass, 1000)
     assert len(pushes) == 1
 
 
@@ -353,4 +482,5 @@ async def test_its_engine_sensor_by_name(
     await setup()
     hass.states.async_set("binary_sensor.suv_engine", "on")
     await settle(hass)
+    await settle(hass, 1000)
     assert [p.data["title"] for p in pushes] == ["SUV: remote start"]
