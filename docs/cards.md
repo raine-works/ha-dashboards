@@ -458,6 +458,34 @@ An engine left running in a closed garage fills it, and the house, with carbon m
 - Only the dashboards hold a start back. Home Assistant itself, automations, the maker's app and the key still start the
   car with the garage closed: the push is what tells you.
 
+### Closing the garage on a running car
+
+As any garage door closes, whether from a dashboard, an automation, the opener or the wall button, the integration looks
+at every car with an engine that's home (or whose place isn't known). It works with every dashboard closed.
+
+- **The car may be running** (its engine or climate was on when it last reported, or it was started remotely in the last
+  half hour): it's sent a stop, and the whole household gets a [Security and safety](phone-alerts.md) push at the same
+  moment, which can't be turned off.
+  - Once the car says it's off, the push says so. If the stop fails it's tried twice more, then the push says it
+    couldn't be stopped. If the car hasn't said it's off five minutes on, the push says that nobody can tell and to
+    check it. Two minutes in, the car itself is asked to report, once: that uses a little of its 12V battery.
+  - Someone who has just parked and switched off can get the push too: many cars don't say they were switched off.
+  - A car that turns out to have left is one that was being driven away: the push is taken back.
+- **The car is plainly off or away**: no stop and no push. Its integration is asked for its latest, and it's looked at
+  again for ten minutes, since what a car last said can be old.
+- **A car that's unlocked is never sent a stop**, only the push: a remote start keeps a car locked, so someone may be in
+  it. A locked car can have someone in it too, since many lock themselves as they drive off. What a stop does then is up to
+  its maker: it's made to end a remote start, and Hyundai says its own works only on one.
+- **So don't count on the stop for a car left running from its own start button.** The push is what tells you: open the
+  garage and switch it off.
+- **How it's stopped**: its integration's stop button (Remote Stop, Stop engine…), else its climate turned off, else
+  its remote start switch turned off. With none of them, there's only the push.
+- Which door the car is behind isn't known, so any garage door closing counts. A car's own garage door button or a
+  hidden door doesn't.
+
+This is no replacement for a carbon monoxide alarm: it only knows what the car reports, and a car nobody started
+remotely that hasn't reported since can run unseen.
+
 ### Where a car can be controlled
 
 Settings → Devices & services → Raineworks Dashboards → Configure → **House** → **Car controls** (`car_controls`):

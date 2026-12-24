@@ -20,6 +20,7 @@ import voluptuous as vol
 from . import websocket_api
 from .announce import async_register_announce
 from .camera_widgets import async_register_camera_widgets
+from .car_garage import CarGarage
 from .car_starts import CarStarts
 from .clips import async_register_clip_views, async_start_sweeping
 from .const import CONF_SERVE_BUNDLE, DOMAIN
@@ -140,7 +141,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardsConfigEntry) -
     # A push when a robot vacuum needs help
     entry.async_on_unload(VacuumProblems(hass).async_start())
     # A push when a car with an engine is started remotely
-    entry.async_on_unload(CarStarts(hass).async_start())
+    starts = CarStarts(hass)
+    entry.async_on_unload(starts.async_start())
+    # A stop, and a push, as the garage closes on one that may be running
+    entry.async_on_unload(CarGarage(hass, starts).async_start())
     # The setup tools, for assistants through Home Assistant's MCP server
     words = await hass.async_add_executor_job(load_module_words)
     entry.async_on_unload(async_register_llm_api(hass, words))

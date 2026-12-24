@@ -16,19 +16,26 @@ elsewhere, which is why its push matters most.
   road too, so away from home these aren't told apart and nothing is pushed.
   It's as quick as the integration's updates.
 
-The push is Security and safety, which always comes through (`push.py`).
+The push is Security and safety, which always comes through (`push.py`). What
+happens as the garage closes on a car that may be running is `car_garage.py`.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 import logging
 import re
 from typing import Any
 
 from homeassistant.const import EVENT_CALL_SERVICE, EVENT_STATE_CHANGED
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import (
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    State,
+    callback,
+)
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.target import (
@@ -77,6 +84,18 @@ STARTS_NOTHING = re.compile(
     r"(^|_)(stop|cancel|battery|departure|rpm|enginerpm"
     r"|with_climate|desired)(_|$)"
 )
+# A button that stops the engine (never one that ends charging, a horn or valet mode)
+STOPS = re.compile(
+    r"(^|_)(remote_?stop|(engine|vehicle|climate|climati[sz]ation|preheat)_?stop"
+    r"|stop_?(engine|vehicle|remote_?start|climate|climati[sz]ation|preheat(er)?)"
+    r"|cancel_?(remote_?|engine_?)?start)(_|$)"
+)
+# A button that has the car itself report (the refresh role in lib/cars.ts); it
+# uses a little of its 12V battery
+WAKES = re.compile(
+    r"(^|_)(wake(_?up|_vehicle)?|(force|deep)_refresh|force_data_(update|refresh)"
+    r"|refresh_vehicle_(status|data))(_|$)"
+)
 # An integration's own action that starts one ("start_climate", "engine_start")
 START_ACTION = re.compile(
     r"^(remote_?)?start_(climate|engine|vehicle|preheat)"
@@ -97,6 +116,9 @@ class EngineCar:
     climates: frozenset[str]
     # Buttons and switches that start it
     starters: frozenset[str]
+    # Buttons that stop it, and that have it report
+    stoppers: tuple[str, ...]
+    wakers: tuple[str, ...]
     engine: str | None
     lock: str | None
     tracker: str | None
@@ -156,6 +178,19 @@ def discover(hass: HomeAssistant) -> dict[str, EngineCar]:
                 and STARTS.search(key)
                 and not STARTS_NOTHING.search(key)
             ),
+            stoppers=tuple(
+                entity_id
+                # One for the climate may only end its heating
+                for entity_id, key in sorted(
+                    named.items(), key=lambda item: ("climat" in item[1], item[0])
+                )
+                if entity_id.startswith("button.") and STOPS.search(key)
+            ),
+            wakers=tuple(
+                entity_id
+                for entity_id, key in sorted(named.items())
+                if entity_id.startswith("button.") and WAKES.search(key)
+            ),
             engine=next(
                 (
                     entity_id
@@ -170,6 +205,43 @@ def discover(hass: HomeAssistant) -> dict[str, EngineCar]:
             tracker=first("device_tracker", "location") or first("device_tracker"),
         )
     return found
+
+
+def known_state(hass: HomeAssistant, entity_id: str | None) -> str | None:
+    """An entity's state, or None while it can't say (or there's none)."""
+    state = hass.states.get(entity_id) if entity_id else None
+    return None if state is None or state.state in OFFLINE else state.state
+
+
+def running(hass: HomeAssistant, car: EngineCar) -> bool | None:
+    """Whether a car last said its engine or climate is on; None when neither can
+    say."""
+    said = [known_state(hass, entity) for entity in (car.engine, *car.climates)]
+    known = [state for state in said if state is not None]
+    return any(state != "off" for state in known) if known else None
+
+
+def away(hass: HomeAssistant, car: EngineCar) -> bool:
+    """Known to be somewhere other than home."""
+    return known_state(hass, car.tracker) not in (None, "home")
+
+
+def garage_doors(hass: HomeAssistant, cars: Iterable[str]) -> list[State]:
+    """The house's garage doors: never one of these cars' (device ids) own, nor a
+    hidden one."""
+    registry = er.async_get(hass)
+    own = {
+        entry.entity_id
+        for device_id in cars
+        for entry in er.async_entries_for_device(registry, device_id)
+    }
+    return [
+        state
+        for state in hass.states.async_all("cover")
+        if state.attributes.get("device_class") == "garage"
+        and state.entity_id not in own
+        and not ((entry := registry.async_get(state.entity_id)) and entry.hidden_by)
+    ]
 
 
 def _starts(domain: str, service: str, data: Mapping[str, Any]) -> bool:
@@ -193,10 +265,21 @@ class CarStarts:
         self._told: dict[str, float] = {}
         self._pending: dict[str, Callable[[], None]] = {}
 
-    def _by_device(self) -> dict[str, EngineCar]:
+    def by_device(self) -> dict[str, EngineCar]:
         if self._cars is None:
             self._cars = discover(self.hass)
         return self._cars
+
+    def started_lately(self, car: EngineCar) -> bool:
+        """Whether a start was pushed within the longest a remote start runs: the
+        car may not have said so yet."""
+        told = self._told.get(car.device_id)
+        return told is not None and self.hass.loop.time() - told < SAME_START_SECONDS
+
+    @callback
+    def stopped(self, car: EngineCar) -> None:
+        """The car says it has gone off: its next start is a new one."""
+        self._told.pop(car.device_id, None)
 
     @callback
     def async_start(self) -> Callable[[], None]:
@@ -222,11 +305,6 @@ class CarStarts:
     def _registry_changed(self, _event: Event) -> None:
         self._cars = None
 
-    def _state(self, entity_id: str | None) -> str | None:
-        """An entity's state, or None while it can't say."""
-        state = self.hass.states.get(entity_id) if entity_id else None
-        return None if state is None or state.state in OFFLINE else state.state
-
     # Asked for in Home Assistant --------------------------------------------
 
     @callback
@@ -246,7 +324,7 @@ class CarStarts:
 
     def _started_by(self, domain: str, data: Mapping[str, Any]) -> list[EngineCar]:
         """The cars an action starts."""
-        cars = self._by_device().values()
+        cars = self.by_device().values()
         if domain not in ("climate", "switch", "button"):
             own = [car for car in cars if domain in car.platforms]
             ids = data.get("device_id")
@@ -268,7 +346,7 @@ class CarStarts:
             if targets & car.starters
             # A new temperature while it already runs isn't a start
             or any(
-                self._state(climate) in (None, "off")
+                known_state(self.hass, climate) in (None, "off")
                 for climate in targets & car.climates
             )
         ]
@@ -296,13 +374,13 @@ class CarStarts:
             return False
         return new.state not in {"off", *OFFLINE} and any(
             entity_id == car.engine or entity_id in car.climates
-            for car in self._by_device().values()
+            for car in self.by_device().values()
         )
 
     @callback
     def _changed(self, event: Event[EventStateChangedData]) -> None:
         entity_id = event.data["entity_id"]
-        for car in self._by_device().values():
+        for car in self.by_device().values():
             if entity_id != car.engine and entity_id not in car.climates:
                 continue
             if (cancel := self._pending.pop(car.device_id, None)) is not None:
@@ -311,20 +389,12 @@ class CarStarts:
             @callback
             def settled(_now: Any, car: EngineCar = car) -> None:
                 self._pending.pop(car.device_id, None)
-                told = self._told.get(car.device_id)
-                if (
-                    told is not None
-                    and self.hass.loop.time() - told < SAME_START_SECONDS
-                ):
+                if self.started_lately(car):
                     return
-                running = self._state(car.engine) == "on" or any(
-                    self._state(climate) not in (None, "off")
-                    for climate in car.climates
-                )
                 if (
-                    running
-                    and self._state(car.lock) == "locked"
-                    and not self._away(car)
+                    running(self.hass, car)
+                    and known_state(self.hass, car.lock) == "locked"
+                    and not away(self.hass, car)
                 ):
                     self._tell(car, seen=True)
 
@@ -332,28 +402,12 @@ class CarStarts:
                 self.hass, SETTLE_SECONDS, settled
             )
 
-    def _away(self, car: EngineCar) -> bool:
-        """Known to be somewhere other than home."""
-        return self._state(car.tracker) not in (None, "home")
-
     # The push ---------------------------------------------------------------
 
     def _garage(self) -> str | None:
         """The garage doors that aren't open, in words ("" when all are), or None
         without one."""
-        registry = er.async_get(self.hass)
-        cars = {
-            entry.entity_id
-            for device_id in self._by_device()
-            for entry in er.async_entries_for_device(registry, device_id)
-        }
-        doors = [
-            state
-            for state in self.hass.states.async_all("cover")
-            if state.attributes.get("device_class") == "garage"
-            and state.entity_id not in cars
-            and not ((entry := registry.async_get(state.entity_id)) and entry.hidden_by)
-        ]
+        doors = garage_doors(self.hass, self.by_device())
         if not doors:
             return None
         shut = []
@@ -376,7 +430,7 @@ class CarStarts:
         else:
             by = f" by {asked_by}" if asked_by else ""
             how = f"Started from Home Assistant{by}."
-        shut = None if self._away(car) else self._garage()
+        shut = None if away(self.hass, car) else self._garage()
         if shut:
             where = (
                 f"{shut}. Open the garage or stop the engine:"
@@ -384,33 +438,47 @@ class CarStarts:
             )
         elif shut == "":
             where = "The garage is open: keep it open while it runs."
-        elif self._away(car):
+        elif away(self.hass, car):
             where = "It's away from home."
         else:
             where = "Never leave it running in a closed garage."
         self.hass.async_create_task(self._push(car, f"{how} {where}"))
 
     async def _push(self, car: EngineCar, message: str) -> None:
-        try:
-            await self.hass.services.async_call(
-                DOMAIN,
-                NOTIFY_ACTION,
-                {
-                    "title": f"{car.name}: remote start",
-                    "message": message,
-                    "data": {
-                        "tag": f"car_start_{car.device_id}",
-                        "group": "cars",
-                        "channel": "Security",
-                        # At once on Android, and through a Focus on iOS
-                        "ttl": 0,
-                        "priority": "high",
-                        "push": {"interruption-level": "time-sensitive"},
-                    },
-                    "category": CATEGORY,
+        await push_safety(
+            self.hass,
+            car,
+            f"{car.name}: remote start",
+            message,
+            tag=f"car_start_{car.device_id}",
+        )
+
+
+async def push_safety(
+    hass: HomeAssistant, car: EngineCar, title: str, message: str, tag: str
+) -> None:
+    """A Security and safety push about a car, to the whole household at once; one
+    with the same tag replaces the last. A failure is logged, never raised."""
+    try:
+        await hass.services.async_call(
+            DOMAIN,
+            NOTIFY_ACTION,
+            {
+                "title": title,
+                "message": message,
+                "data": {
+                    "tag": tag,
+                    "group": "cars",
+                    "channel": "Security",
+                    # At once on Android, and through a Focus on iOS
+                    "ttl": 0,
+                    "priority": "high",
+                    "push": {"interruption-level": "time-sensitive"},
                 },
-                blocking=True,
-                return_response=True,
-            )
-        except Exception:
-            _LOGGER.exception("Couldn't tell the household %s was started", car.name)
+                "category": CATEGORY,
+            },
+            blocking=True,
+            return_response=True,
+        )
+    except Exception:
+        _LOGGER.exception("Couldn't tell the household about %s", car.name)

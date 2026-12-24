@@ -206,6 +206,8 @@ module, with its detection tested.
 - `car_starts.py`: a Security and safety push whenever a car with an engine is started remotely, asked for in Home
   Assistant or seen on the car; the dashboards' own check that the garage is open is `lib/car-start.ts`
   ([docs/cards.md](docs/cards.md#starting-an-engine))
+- `car_garage.py`: as a garage door closes, stops a car at home whose engine may be running, with a Security and safety
+  push that follows what came of it ([docs/cards.md](docs/cards.md#closing-the-garage-on-a-running-car))
 - `vacuums.py`: robot vacuums: `raineworks_dashboards/vacuum_areas` (the areas each vacuum's map is
   matched to, for any user; Home Assistant's own entity settings are admin-only) and a push (category
   `cleaning`) when one gets a problem, taken back once it's gone ([docs/cards.md](docs/cards.md#robot-vacuums))
