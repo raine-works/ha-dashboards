@@ -464,20 +464,26 @@ As any garage door closes, whether from a dashboard, an automation, the opener o
 at every car with an engine that's home (or whose place isn't known). It works with every dashboard closed.
 
 - **The car may be running** (its engine or climate was on when it last reported, or it was started remotely in the last
-  half hour): it's sent a stop, and the whole household gets a [Security and safety](phone-alerts.md) push at the same
-  moment, which can't be turned off.
-  - Once the car says it's off, the push says so. If the stop fails it's tried twice more, then the push says it
-    couldn't be stopped. If the car hasn't said it's off five minutes on, the push says that nobody can tell and to
-    check it. Two minutes in, the car itself is asked to report, once: that uses a little of its 12V battery.
-  - Someone who has just parked and switched off can get the push too: many cars don't say they were switched off.
-  - A car that turns out to have left is one that was being driven away: the push is taken back.
+  half hour): that's also what every drive out looks like, since many cars lock themselves and what one says of its place
+  is minutes old. So nothing is sent yet. 45 seconds later the car itself is asked to report (that uses a little of its
+  12V battery), and:
+
+  | What the car says | A stop | A push |
+  | :--- | :--- | :--- |
+  | It has left, or it's off | No | No |
+  | It's running, locked, and a position fixed since is still where it was | Yes | Yes, at the same moment |
+  | Nothing within four minutes, or only part of that | No: someone may be driving it | Yes: it may be running, check it unless someone's driving it |
+
+- The push is a [Security and safety](phone-alerts.md) one to the whole household, which can't be turned off. After a stop
+  it's followed by whether the car went off, whether the stop failed (after two more tries), or, five minutes on, that
+  nobody can tell. If the car turns out to have left, it's taken back.
 - **The car is plainly off or away**: no stop and no push. Its integration is asked for its latest, and it's looked at
   again for ten minutes, since what a car last said can be old.
-- **A car that's unlocked is never sent a stop**, only the push: a remote start keeps a car locked, so someone may be in
-  it. A locked car can have someone in it too, since many lock themselves as they drive off. What a stop does then is up to
-  its maker: it's made to end a remote start, and Hyundai says its own works only on one.
-- **So don't count on the stop for a car left running from its own start button.** The push is what tells you: open the
-  garage and switch it off.
+- **What the stop can't do.** It's made to end a remote start: Hyundai says its own works only on one. A car left running
+  from its own start button likely keeps running, so open the garage and switch it off. And someone sitting in a locked,
+  running car on the drive looks the same as nobody in it: what a stop does then is up to the car's maker.
+- A car whose integration has no button to ask it, that says no position, or whose position isn't fixed anew when it
+  reports, is never sent a stop, only the push. Driving one of those out can send the push too.
 - **How it's stopped**: its integration's stop button (Remote Stop, Stop engine…), else its climate turned off, else
   its remote start switch turned off. With none of them, there's only the push.
 - Which door the car is behind isn't known, so any garage door closing counts. A car's own garage door button or a

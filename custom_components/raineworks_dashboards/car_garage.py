@@ -1,33 +1,33 @@
-"""Stops a car whose engine may be running as the garage closes on it, and tells
-the household.
+"""Stops a car left running as the garage closes on it, and tells the household.
 
 An engine left running in a closed garage fills it, and the house, with carbon
 monoxide. As any garage door closes, whoever or whatever closed it, each car with
-an engine that's home is looked at:
+an engine that's home is looked at. But a car that's running, locked and at home as
+the door closes is also what every drive out looks like: many lock themselves, and
+what one says of its place is minutes old. So nothing is sent on that alone.
 
-- **It may be running**: its engine or climate was on when it last reported, or it
-  was started remotely within the last half hour and hasn't said it's off since.
-  It's sent a stop and the household is pushed, both at once. Which door it's
-  behind isn't known, so any of them counts.
-- **It's plainly off**: nothing is sent, but its integration is asked for its
-  latest (which leaves the car alone) and it's looked at again for ten minutes,
-  since what a car last said can be old: one just driven in may still read as away.
+- **It may be running** (its engine or climate was on when it last reported, or it
+  was started remotely within the last half hour): once someone driving off is
+  clear, the car itself is asked to report, and what it says decides:
+  - It has left, or it's off: nothing is sent.
+  - It's running, locked, and a position fixed since is still where it was: it's
+    sent a stop, and the household is pushed at the same moment.
+  - It doesn't say, or only part of that (a status of now can come with a position
+    of before): no stop, since someone may be driving it. The household is pushed
+    that it may be running.
+- **It's plainly off or away**: its integration is asked for its latest (which
+  leaves the car alone) and it's looked at again for ten minutes.
 
-A stop is only worth what the car says next. Until it says it's off, a stop that
-failed is tried again, then the car itself is asked once to report, and after five
-minutes the household hears that nobody can tell. One that turns out to be away
-was being driven off, and the push is taken back.
-
-A car that last said it's unlocked is never sent a stop, only the push: a remote
-start keeps it locked, so someone may be in it. Locked doesn't prove nobody is (many
-lock themselves as they drive off), and what it said can be old: whether a stop does
-anything to a car being driven is up to its maker.
+After a stop, it's followed until the car says it's off: a stop that failed is
+tried again, the car is asked once more, and after five minutes the household hears
+that nobody can tell. Never one to an unlocked car: a remote start keeps it locked.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 import logging
 from typing import Any
 
@@ -35,6 +35,8 @@ from homeassistant.const import EVENT_STATE_CHANGED
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers.entity_component import async_update_entity
 from homeassistant.helpers.event import async_call_later
+from homeassistant.util import dt as dt_util
+from homeassistant.util.location import distance
 
 from .car_starts import (
     OFFLINE,
@@ -55,8 +57,16 @@ LOOK_AGAIN_SECONDS = (30, 150, 600)
 # A stop that failed is tried again after each of these (a start still on its way
 # makes Kia's refuse the first)
 RETRY_SECONDS = (30, 60)
-# Not heard that it's off: its integration is asked, then the car itself (once),
-# and then the household is told
+# A car that may be running: when it's asked to report (someone driving off is out
+# of the home zone by then), when its integration is asked for the answer, and when
+# the household is told without one
+QUESTION_SECONDS = 45
+ANSWER_SECONDS = (75, 105, 150, 200)
+NO_ANSWER_SECONDS = 240
+# A position further than this from where it was as the door closed: it was moved
+MOVED_METERS = 30
+# After a stop, not heard that it's off: its integration is asked, then the car
+# itself (once), and then the household is told
 ASK_SECONDS = (30, 210)
 WAKE_SECONDS = 120
 GIVE_UP_SECONDS = 300
@@ -71,8 +81,16 @@ class _Watch:
     car: EngineCar
     door_id: str
     door: str
-    # When it was sent a stop (the loop's clock); None while it only looks off
-    acted: float | None = None
+    # When the door closed (the loop's clock), and where the car said it was
+    closed: float
+    place: tuple[float, float] | None
+    # Whether it may be running, so it's being asked; when it was asked, and where
+    # it said it was just before
+    asking: bool = False
+    asked: datetime | None = None
+    place_asked: tuple[float, float] | None = None
+    # Whether it was sent a stop
+    acted: bool = False
     timers: list[Callable[[], None]] = field(default_factory=list)
 
     def cancel(self) -> None:
@@ -161,13 +179,14 @@ class CarGarage:
     def _closed_on(self, car: EngineCar, door_id: str, door: str) -> None:
         if (watch := self._watches.get(car.device_id)) is not None:
             if (
-                watch.acted is not None
-                and self.hass.loop.time() - watch.acted < SAME_CLOSING_SECONDS
-            ):
+                watch.asking or watch.acted
+            ) and self.hass.loop.time() - watch.closed < SAME_CLOSING_SECONDS:
                 return
             watch.cancel()
         self._note(car)
-        watch = self._watches[car.device_id] = _Watch(car, door_id, door)
+        watch = self._watches[car.device_id] = _Watch(
+            car, door_id, door, self.hass.loop.time(), self._place(car)
+        )
         if self._look(watch):
             return
         self._ask(car)
@@ -195,13 +214,18 @@ class CarGarage:
 
     @callback
     def _look(self, watch: _Watch) -> bool:
-        """Act if the car may be running at home; whether it did."""
+        """Ask the car if it may be running at home; whether it may."""
         car = watch.car
         if away(self.hass, car) or not (
             self._ran.get(car.device_id) or self._starts.started_lately(car)
         ):
             return False
-        self._act(watch)
+        watch.cancel()
+        watch.asking = True
+        self._later(watch, QUESTION_SECONDS, self._question)
+        for seconds in ANSWER_SECONDS:
+            self._later(watch, seconds, lambda w: self._ask(w.car))
+        self._later(watch, NO_ANSWER_SECONDS, self._no_answer)
         return True
 
     @callback
@@ -215,32 +239,92 @@ class CarGarage:
     @callback
     def _settle(self, watch: _Watch) -> None:
         """Nothing came of it: a later start isn't this closing's."""
-        if watch.acted is None:
+        if not watch.asking:
             self._done(watch)
+
+    # It may be: what does the car say? --------------------------------------
+
+    def _place(self, car: EngineCar) -> tuple[float, float] | None:
+        """Where the car says it is, exactly; None when it can't say."""
+        if known_state(self.hass, car.tracker) is None:
+            return None
+        said = self.hass.states.get(car.tracker or "")
+        if said is None:
+            return None
+        lat, lon = (said.attributes.get(key) for key in ("latitude", "longitude"))
+        return None if lat is None or lon is None else (lat, lon)
+
+    @callback
+    def _question(self, watch: _Watch) -> None:
+        """Ask the car itself: from here on, only what's new counts."""
+        watch.asked = dt_util.utcnow()
+        # Offline just now: its place of before may still come back
+        watch.place_asked = self._place(watch.car) or watch.place
+        self._wake(watch)
+
+    def _fresh(self, watch: _Watch) -> bool | None:
+        """Whether the car has reported since it was asked; None when nothing says
+        when it did."""
+        reported = known_state(self.hass, watch.car.reported)
+        at = dt_util.parse_datetime(reported) if reported else None
+        if at is None or watch.asked is None:
+            return None
+        return dt_util.as_utc(at) >= watch.asked
+
+    @callback
+    def _judge(self, watch: _Watch) -> None:
+        """Settle it, if what the car has said by now can."""
+        car = watch.car
+        fresh = self._fresh(watch)
+        on = running(self.hass, car)
+        if away(self.hass, car) or (fresh and on is False):
+            self._done(watch)
+            return
+        place = self._place(car)
+        if (
+            watch.asked is not None
+            and fresh is not False
+            and on
+            and known_state(self.hass, car.lock) in (None, "locked")
+            # Fixed anew since it was asked: to the last digit the same is the old one
+            and place is not None
+            and place != watch.place_asked
+            and watch.place is not None
+            and (distance(*watch.place, *place) or 0) <= MOVED_METERS
+        ):
+            self._act(watch)
+
+    @callback
+    def _no_answer(self, watch: _Watch) -> None:
+        """Nobody can tell whether it's being driven: no stop, but say so."""
+        self._done(watch)
+        if self._doors.get(watch.door_id) != "closed":
+            return
+        why = (
+            "was running when it last reported"
+            if self._ran.get(watch.car.device_id)
+            else "was started remotely not long ago"
+        )
+        self._tell(
+            watch.car,
+            f"{watch.door} closed, and it {why}. Home Assistant can't tell whether it's"
+            " in there or being driven, so it wasn't sent a stop. If nobody's driving"
+            " it, open the garage and switch it off: its exhaust is deadly in a closed"
+            " one.",
+        )
 
     @callback
     def _act(self, watch: _Watch) -> None:
-        """Send the stop, tell the household, and follow what the car says."""
+        """It's in there and running: send the stop, say so, and follow the car."""
         car = watch.car
         watch.cancel()
-        watch.acted = self.hass.loop.time()
-        unlocked = known_state(self.hass, car.lock) == "unlocked"
-        call = None if unlocked else self._stop_call(car)
-        why = (
-            "it was running when it last reported"
-            if self._ran.get(car.device_id)
-            else "it was started remotely not long ago"
-        )
-        if call:
-            then = "Sending it a stop."
-        elif unlocked:
-            then = "It's unlocked, so someone may be in it: it wasn't sent a stop."
-        else:
-            then = "Home Assistant has no way to stop it."
+        watch.acted = True
+        call = self._stop_call(car)
+        then = "Sending it a stop." if call else "Home Assistant has no way to stop it."
         self._tell(
             car,
-            f"{watch.door} closed with it home, and {why}. {then} Unless you know it's"
-            " off, open the garage: its exhaust is deadly in a closed one.",
+            f"{watch.door} closed with it home, and it's still running. {then} Open the"
+            " garage: its exhaust is deadly in a closed one.",
         )
         if call:
             self.hass.async_create_task(self._send(watch, 0))
@@ -344,9 +428,10 @@ class CarGarage:
     def _is_cars(self, data: EventStateChangedData) -> bool:
         entity_id = data["entity_id"]
         return entity_id.startswith(
-            ("binary_sensor.", "climate.", "device_tracker.")
+            ("binary_sensor.", "climate.", "device_tracker.", "sensor.")
         ) and any(
-            entity_id in (car.engine, car.tracker) or entity_id in car.climates
+            entity_id in (car.engine, car.tracker, car.reported)
+            or entity_id in car.climates
             for car in self._starts.by_device().values()
         )
 
@@ -354,18 +439,25 @@ class CarGarage:
     def _car_said(self, event: Event[EventStateChangedData]) -> None:
         entity_id = event.data["entity_id"]
         for car in self._starts.by_device().values():
-            if entity_id not in (car.engine, car.tracker, *car.climates):
+            if entity_id not in (
+                car.engine,
+                car.tracker,
+                car.reported,
+                *car.climates,
+            ):
                 continue
             went_off = self._note(car)
             if went_off:
                 self._starts.stopped(car)
             if (watch := self._watches.get(car.device_id)) is None:
                 continue
-            if watch.acted is None:
+            if watch.asking and not watch.acted and went_off:
+                self._done(watch)
+            elif not watch.acted:
                 # What it says comes an entity at a time: look once it's all in
                 self._later(watch, 5, self._look_once)
             elif known_state(self.hass, car.tracker) and away(self.hass, car):
-                # It was being driven off as the door closed
+                # It was being driven after all
                 self._done(watch)
                 self._tell(car, "clear_notification")
             elif went_off:
@@ -374,7 +466,13 @@ class CarGarage:
 
     @callback
     def _look_once(self, watch: _Watch) -> None:
-        if watch.acted is None and self._doors.get(watch.door_id) == "closed":
+        if watch.acted:
+            return
+        if self._doors.get(watch.door_id) != "closed":
+            self._done(watch)
+        elif watch.asking:
+            self._judge(watch)
+        else:
             self._look(watch)
 
     def _tell(self, car: EngineCar, message: str) -> None:

@@ -96,6 +96,8 @@ WAKES = re.compile(
     r"(^|_)(wake(_?up|_vehicle)?|(force|deep)_refresh|force_data_(update|refresh)"
     r"|refresh_vehicle_(status|data))(_|$)"
 )
+# When the car last reported, never when its integration last asked its cloud
+REPORTED = re.compile(r"(^|_)last_(updated_at|synced_to_cloud)$")
 # An integration's own action that starts one ("start_climate", "engine_start")
 START_ACTION = re.compile(
     r"^(remote_?)?start_(climate|engine|vehicle|preheat)"
@@ -119,6 +121,8 @@ class EngineCar:
     # Buttons that stop it, and that have it report
     stoppers: tuple[str, ...]
     wakers: tuple[str, ...]
+    # The sensor that says when the car itself last reported
+    reported: str | None
     engine: str | None
     lock: str | None
     tracker: str | None
@@ -190,6 +194,14 @@ def discover(hass: HomeAssistant) -> dict[str, EngineCar]:
                 entity_id
                 for entity_id, key in sorted(named.items())
                 if entity_id.startswith("button.") and WAKES.search(key)
+            ),
+            reported=next(
+                (
+                    entity_id
+                    for entity_id, key in sorted(named.items())
+                    if entity_id.startswith("sensor.") and REPORTED.search(key)
+                ),
+                None,
             ),
             engine=next(
                 (
