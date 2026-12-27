@@ -26,7 +26,8 @@ For desktops, laptops and phones (the Companion app included).
 - **Climate is a line per thing**: each thermostat zone (its mode, the temperature inside, the
   setpoint between − and +; a tap opens its mode), scent diffuser (on or off and the fragrance, Quick
   scent), curtain (open and close as icons, Open all / Close all for several; a tap opens its
-  position) and fan (a switch; a tap opens its speed, Oscillate and presets).
+  position) and fan (a switch; a tap opens its speed, Oscillate and presets). Curtains and fans are
+  listed by floor, as the lights are, each named with its room; one in no area on a floor is under Other.
 - **Phones and portrait tablets**: a header with the greeting, weather and the house's status, and
   a tab bar: Lights, Security, Assist (the voice button, in the middle), Climate, Music. Cameras
   open from Security.
@@ -56,7 +57,7 @@ For a tablet on the wall. See [Wall panels](wall-panels.md).
 | Option | | |
 | :--- | :--- | :--- |
 | `name` | text | The panel's name ("Kitchen wall panel"): where an alarm was armed or disarmed when the tablet's user is shared |
-| `floor` | a floor id | Its floor's lights first |
+| `floor` | a floor id | Its floor's lights, curtains and fans first |
 | `timer` | `true` | The house's timers in the header: the next one's countdown, and all of them in its dialog ([Timers](#timers)) |
 | `color_scheme` | `dark` (default), `light`, `auto` | |
 | `theme` | a theme id | This panel in that theme ([Themes](themes.md)) |
@@ -75,7 +76,7 @@ parts, each part is also a card, for Home Assistant's **sections** view (or any 
 | `custom:raineworks-header` | The clock, weather, who's home and what the house is doing, with the daily brief, messages, to-dos and TVs a tap away: the wall panels' header where the card is about 1000px wide or more (a section spanning the view), the phone's narrower | |
 | `custom:raineworks-lighting` | Every light and scene by floor and room | `title` (default Lighting); `floor`: a floor id whose rooms come first (without one, every floor, top first) |
 | `custom:raineworks-security` | The alarm, locks with their doors, garage doors and the cameras | `cameras: false` leaves the cameras out (beside a Cameras card) |
-| `custom:raineworks-climate` | Thermostats, scent diffusers, curtains and blinds, and fans | |
+| `custom:raineworks-climate` | Thermostats, scent diffusers, and curtains, blinds and fans by floor | `floor`: a floor id whose curtains and fans come first (without one, every floor, top first) |
 | `custom:raineworks-music` | Music Assistant: now playing, browse and search, the queue and speaker groups | |
 | `custom:raineworks-cameras` | Every camera's snapshot, each opening its live view and clips | |
 | `custom:raineworks-cars` | A row per car: its charge or fuel, range and place, each opening its controls and map ([Cars](#cars)) | |

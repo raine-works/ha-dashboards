@@ -12,8 +12,10 @@ import { useEntity, useHassApi, useHassSelector } from '../../context/HassContex
 import { useHeldValue } from '../../hooks/useHeldValue';
 import { useOptimistic } from '../../hooks/useOptimistic';
 import { discoverFans, FANS_WATCH, type Fan, fanLabel, getFanView } from '../../lib/fans';
+import { groupByFloor } from '../../lib/floors';
 import { pickStates } from '../../lib/hass-store';
 import { cn } from '../../lib/utils';
+import { FloorGroups } from '../layout/FloorGroups';
 import { SectionGroup } from '../layout/Section';
 import {
 	Button,
@@ -170,9 +172,15 @@ export const FanRow: React.FC<{ fan: Fan; className?: string }> = ({ fan, classN
 	);
 };
 
-/** Every fan in the house (discovered) in one card, a row each. Nothing when there are none. */
-export const FansCard: React.FC<{ className?: string }> = ({ className }) => {
-	const fans = useHassSelector((hass) => (hass ? discoverFans(hass, hass.states) : []), { watch: FANS_WATCH });
+/**
+ * Every fan in the house (discovered) in one group, a row each by floor (`floor`, a floor id, first;
+ * without one, top floor first). Nothing when there are none.
+ */
+export const FansCard: React.FC<{ floor?: string; className?: string }> = ({ floor, className }) => {
+	const groups = useHassSelector((hass) => (hass ? groupByFloor(hass, discoverFans(hass, hass.states), floor) : []), {
+		watch: FANS_WATCH,
+	});
+	const fans = groups.flatMap((group) => group.items);
 	const fanIds = new Set(fans.map((f) => f.entityId));
 	const states = useHassSelector((hass) => pickStates(hass?.states, (id) => fanIds.has(id)), {
 		watch: (id) => fanIds.has(id),
@@ -183,12 +191,9 @@ export const FansCard: React.FC<{ className?: string }> = ({ className }) => {
 	return (
 		<SectionGroup
 			label={fans.length > 1 && onCount > 0 ? `Fans · ${onCount} on` : fans.length === 1 ? 'Fan' : 'Fans'}
-			surface
 			className={className}
 		>
-			{fans.map((fan) => (
-				<FanRow key={fan.entityId} fan={fan} />
-			))}
+			<FloorGroups groups={groups}>{(fan) => <FanRow key={fan.entityId} fan={fan} />}</FloorGroups>
 		</SectionGroup>
 	);
 };

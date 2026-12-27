@@ -4,6 +4,7 @@
  * @module
  */
 import type { HassEntity, HomeAssistant } from '../types/homeassistant';
+import { nameWithRoom } from './floors';
 import { entityArea } from './lights';
 import { isUnavailable } from './values';
 
@@ -24,9 +25,11 @@ export const FAN_FEATURE = {
 export interface Fan {
 	/** `fan.*` */
 	entityId: string;
-	/** Its friendly name. */
+	/** Its friendly name, with its room's in front unless it says so already. */
 	name: string;
-	/** The fan's area name, for grouping and sorting. */
+	/** Its Home Assistant area id, for its floor. */
+	areaId?: string;
+	/** The fan's area name, for sorting. */
 	area?: string;
 }
 
@@ -41,10 +44,12 @@ export function discoverFans(
 		.filter((s) => s.entity_id.startsWith('fan.') && !hass.entities?.[s.entity_id]?.hidden)
 		.map((s) => {
 			const areaId = entityArea(hass, s.entity_id);
+			const area = areaId ? hass.areas?.[areaId]?.name : undefined;
 			return {
 				entityId: s.entity_id,
-				name: (s.attributes.friendly_name as string | undefined) ?? objectId(s.entity_id),
-				area: areaId ? (hass.areas?.[areaId]?.name ?? undefined) : undefined,
+				name: nameWithRoom((s.attributes.friendly_name as string | undefined) ?? objectId(s.entity_id), area),
+				areaId,
+				area,
 			};
 		})
 		.sort((a, b) => (a.area ?? '').localeCompare(b.area ?? '') || a.name.localeCompare(b.name));

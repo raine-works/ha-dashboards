@@ -9,7 +9,7 @@ import { PanelTimerAction } from './PanelTimer';
 
 /** The card's options (its YAML, beside `type: custom:wall-panel-dashboard`). */
 export interface WallPanelOptions {
-	/** The panel's floor (a floor id): its lights and scenes listed first, then the nearest floors'. */
+	/** The panel's floor (a floor id): its lights, scenes, curtains and fans listed first, then the nearest floors'. */
 	floor?: string;
 	/** A countdown timer in the header (a kitchen's), announced on the house's speaker when done. */
 	timer: boolean;
@@ -25,7 +25,7 @@ export function wallPanelOptions(config: Record<string, unknown> | undefined): W
 
 /**
  * A wall panel (a shared tablet on a wall): every light in the house by floor and room (its own
- * floor first), security and climate in three columns that fit the screen, under the shared header.
+ * floor first), security and climate (its curtains and fans in the same order) in three columns that fit the screen, under the shared header.
  */
 export const WallPanel: React.FC<{ config?: Record<string, unknown> }> = ({ config }) => {
 	const { floor, timer } = wallPanelOptions(config);
@@ -34,7 +34,7 @@ export const WallPanel: React.FC<{ config?: Record<string, unknown> }> = ({ conf
 			<main className="grid min-h-0 flex-1 grid-cols-3 grid-rows-1 gap-4 *:min-w-0 max-lg:gap-3">
 				<LightingSection title="Lighting" floor={floor} />
 				<SecuritySection />
-				<ClimateSection />
+				<ClimateSection floor={floor} />
 			</main>
 		</PanelLayout>
 	);

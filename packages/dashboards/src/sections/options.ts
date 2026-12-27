@@ -13,6 +13,12 @@ export interface LightingCardOptions {
 	floor?: string;
 }
 
+/** The Climate card's options. */
+export interface ClimateCardOptions {
+	/** A floor id: its curtains and fans first, then the nearest floors'. Without one, every floor, top first. */
+	floor?: string;
+}
+
 /** The Security card's options. */
 export interface SecurityCardOptions {
 	/** The cameras at its foot (default); off beside a Cameras card. */
@@ -28,6 +34,9 @@ export const lightingCardOptions = (config: Config): LightingCardOptions => ({
 	title: text(config?.title) ?? 'Lighting',
 	floor: text(config?.floor),
 });
+
+/** The Climate card's options (`floor`). */
+export const climateCardOptions = (config: Config): ClimateCardOptions => ({ floor: text(config?.floor) });
 
 /** The Security card's options (`cameras`). */
 export const securityCardOptions = (config: Config): SecurityCardOptions => ({

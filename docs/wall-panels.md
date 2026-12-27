@@ -1,7 +1,7 @@
 # Wall panels
 
 A wall panel is a tablet showing `custom:wall-panel-dashboard`: Lighting, Security and Climate under
-the header, sized for fingers, its own floor's lights first, always dark. Any tablet that runs a
+the header, sized for fingers, its own floor's lights, curtains and fans first, always dark. Any tablet that runs a
 browser works: a dedicated panel, an old Android tablet in Fully Kiosk Browser, the Companion app.
 On Android, its WebView must be **139 or later** ([below](#the-browser-android-system-webview)).
 
