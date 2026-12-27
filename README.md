@@ -100,7 +100,7 @@ views:
     cards:
       - type: custom:wall-panel-dashboard
         name: Kitchen wall panel   # says where an alarm was armed or disarmed
-        floor: main_floor          # this floor's lights first
+        floor: main_floor          # this floor's lights, curtains and fans first
         timer: true                # the house's timers in the header
 ```
 
