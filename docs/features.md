@@ -72,6 +72,8 @@ A line per thing: each thermostat with its setpoint between − and + (tap its n
 curtains and blinds, and fans. A house-wide row of [thermostat presets](cards.md#thermostat-presets) sits over the
 thermostats when they're on.
 
+- **Curtains, blinds and fans are listed by floor**, as the lights are, each named with its room; a wall panel's own
+  floor comes first.
 - **Curtains, blinds and shades** open and close from the row; tap one to set how far. One that doesn't report its
   position while it moves shows an estimate.
 - **Fans** have a switch; tap one for its speed, oscillation and presets.

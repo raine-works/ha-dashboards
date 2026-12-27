@@ -219,8 +219,17 @@ const ZoneControl: React.FC<{ entityId: string; name: string }> = ({ entityId, n
 	);
 };
 
-/** House thermostats (preset + per-zone setpoint and mode), then every diffuser, every curtain and blind, and every fan. */
-const ClimateSectionContent: React.FC = () => {
+/** The Climate section's options. */
+export interface ClimateSectionProps {
+	/** A floor id: its curtains, blinds and fans first, then the nearest floors'. Without one, top floor first. */
+	floor?: string;
+}
+
+/**
+ * House thermostats (preset + per-zone setpoint and mode), then every diffuser, and every curtain,
+ * blind and fan by floor.
+ */
+const ClimateSectionContent: React.FC<ClimateSectionProps> = ({ floor }) => {
 	const { callService } = useHassApi();
 	// The integration's preset select, else the house's own helper (the thermostat_presets module)
 	const presetEntity =
@@ -305,12 +314,12 @@ const ClimateSectionContent: React.FC = () => {
 
 				{/* Every curtain and blind (discovered; nothing without any): they keep sun and cold out too */}
 				<ModuleGate id="covers">
-					<CoversCard className="shrink-0" />
+					<CoversCard floor={floor} className="shrink-0" />
 				</ModuleGate>
 
 				{/* Every fan (discovered; nothing without any) */}
 				<ModuleGate id="fans">
-					<FansCard className="shrink-0" />
+					<FansCard floor={floor} className="shrink-0" />
 				</ModuleGate>
 			</div>
 		</section>

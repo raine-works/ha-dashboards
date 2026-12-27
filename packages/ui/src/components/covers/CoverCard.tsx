@@ -20,11 +20,13 @@ import {
 	lowestBattery,
 	type WindowCover,
 } from '../../lib/covers';
+import { groupByFloor } from '../../lib/floors';
 import { pickStates } from '../../lib/hass-store';
 import { cn } from '../../lib/utils';
 import { isUnavailable } from '../../lib/values';
 import type { HassEntity } from '../../types/homeassistant';
 import { IconCurtains } from '../Icons';
+import { FloorGroups } from '../layout/FloorGroups';
 import { SectionGroup } from '../layout/Section';
 import {
 	Button,
@@ -275,14 +277,17 @@ export const CoverRow: React.FC<{ cover: WindowCover; battery?: number; classNam
 
 /**
  * Every window covering in the house (curtains, blinds, shades; discovered, a cover group standing
- * for its motors) in one group: a row each, and Open all / Close all once there are several.
+ * for its motors) in one group: a row each by floor (`floor`, a floor id, first; without one, top floor
+ * first), and Open all / Close all, for the whole house, once there are several.
  * Nothing when there are none.
  */
-export const CoversCard: React.FC<{ className?: string }> = ({ className }) => {
+export const CoversCard: React.FC<{ floor?: string; className?: string }> = ({ floor, className }) => {
 	const { callService } = useHassApi();
-	const covers = useHassSelector((hass) => (hass ? discoverWindowCovers(hass, hass.states) : []), {
-		watch: COVERS_WATCH,
-	});
+	const groups = useHassSelector(
+		(hass) => (hass ? groupByFloor(hass, discoverWindowCovers(hass, hass.states), floor) : []),
+		{ watch: COVERS_WATCH },
+	);
+	const covers = groups.flatMap((group) => group.items);
 	// The motors' battery sensors, and whether each cover is open, for the header
 	const batteryIds = new Set(covers.flatMap((c) => c.motors.map(batterySensorFor)));
 	const coverIds = new Set(covers.map((c) => c.entityId));
@@ -306,7 +311,6 @@ export const CoversCard: React.FC<{ className?: string }> = ({ className }) => {
 		// Open all / Close all once there are several; a container, so they go icon-only when it's narrow
 		<SectionGroup
 			label={covers.length > 1 && openCount > 0 ? `${title} · ${openCount} open` : title}
-			surface
 			className={cn('@container/covers', className)}
 			actions={
 				covers.length > 1 && (
@@ -335,9 +339,9 @@ export const CoversCard: React.FC<{ className?: string }> = ({ className }) => {
 				)
 			}
 		>
-			{covers.map((cover) => (
-				<CoverRow key={cover.entityId} cover={cover} battery={lowestBattery(cover, states)} />
-			))}
+			<FloorGroups groups={groups}>
+				{(cover) => <CoverRow key={cover.entityId} cover={cover} battery={lowestBattery(cover, states)} />}
+			</FloorGroups>
 		</SectionGroup>
 	);
 };

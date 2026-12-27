@@ -7,6 +7,7 @@
 
 import type { HassEntity, HomeAssistant } from '../types/homeassistant';
 import { isCarEntity } from './car-platforms';
+import { nameWithRoom } from './floors';
 import { entityArea } from './lights';
 
 /** Window coverings (curtains, blinds, shades, shutters): garage doors and gates aren't. */
@@ -21,11 +22,13 @@ export const COVERS_WATCH = ['cover'];
 export interface WindowCover {
 	/** `cover.*` */
 	entityId: string;
-	/** Its friendly name. */
+	/** Its friendly name, with its room's in front unless it says so already. */
 	name: string;
 	/** Curtains part from the middle; blinds, shades and shutters come down from the top. */
 	kind: WindowCoverKind;
-	/** The cover's area name, for grouping and sorting. */
+	/** Its Home Assistant area id, for its floor. */
+	areaId?: string;
+	/** The cover's area name, for sorting. */
 	area?: string;
 	/** A cover group's motors (its `entity_id` attribute), or the cover itself. */
 	motors: string[];
@@ -58,12 +61,14 @@ export function discoverWindowCovers(
 		.filter((s) => !inGroups.has(s.entity_id))
 		.map((s) => {
 			const areaId = entityArea(hass, s.entity_id);
+			const area = areaId ? hass.areas?.[areaId]?.name : undefined;
 			const members = groupMembers(s);
 			return {
 				entityId: s.entity_id,
-				name: (s.attributes.friendly_name as string | undefined) ?? objectId(s.entity_id),
+				name: nameWithRoom((s.attributes.friendly_name as string | undefined) ?? objectId(s.entity_id), area),
 				kind: s.attributes.device_class as WindowCoverKind,
-				area: areaId ? (hass.areas?.[areaId]?.name ?? undefined) : undefined,
+				areaId,
+				area,
 				motors: members.length > 0 ? members : [s.entity_id],
 			};
 		})

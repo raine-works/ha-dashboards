@@ -20,7 +20,7 @@ import type React from 'preact/compat';
 import { useEffect, useState } from 'preact/compat';
 import { PhoneHeader } from '../home/PhoneHeader';
 import { MusicView } from '../home/views/MusicView';
-import { lightingCardOptions, securityCardOptions } from './options';
+import { climateCardOptions, lightingCardOptions, securityCardOptions } from './options';
 
 /** The width the wide header needs (the wall panels' own, with its compact steps below 1280px). */
 export const WIDE_HEADER_PX = 1000;
@@ -97,10 +97,10 @@ export const SecurityCard: React.FC<PanelComponentProps> = ({ config }) => {
 	);
 };
 
-/** The thermostats, then the scent diffusers, curtains and blinds, and fans. */
-export const ClimateCard: React.FC<PanelComponentProps> = () => (
+/** The thermostats, then the scent diffusers, and the curtains, blinds and fans by floor (`floor`: its own first). */
+export const ClimateCard: React.FC<PanelComponentProps> = ({ config }) => (
 	<ModuleCard id="climate">
-		<ClimateSection />
+		<ClimateSection floor={climateCardOptions(config).floor} />
 	</ModuleCard>
 );
 

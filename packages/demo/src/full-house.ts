@@ -497,6 +497,25 @@ const added = (): Array<[HassEntity, Place?]> => [
 	[entity('binary_sensor.main_floor_scent_fragrance_low', 'off'), { platform: 'everscent', device: 'diffuser' }],
 	[entity('binary_sensor.main_floor_scent_online', 'on'), { platform: 'everscent', device: 'diffuser' }],
 	[entity('binary_sensor.main_floor_scent_fan', 'on'), { platform: 'everscent', device: 'diffuser' }],
+	[
+		entity('fan.living_room', 'on', {
+			friendly_name: 'Tower Fan',
+			percentage: 40,
+			percentage_step: 10,
+			oscillating: true,
+			supported_features: 3,
+		}),
+		{ area: 'living_room' },
+	],
+	[
+		entity('cover.living_room_curtains', 'closed', {
+			friendly_name: 'Curtains',
+			device_class: 'curtain',
+			current_position: 0,
+			supported_features: 15,
+		}),
+		{ area: 'living_room' },
+	],
 	[entity('button.main_floor_scent_quick_scent', 'unknown'), { platform: 'everscent', device: 'diffuser' }],
 	[entity('number.main_floor_scent_quick_scent_duration', '30'), { platform: 'everscent', device: 'diffuser' }],
 

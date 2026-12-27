@@ -71,6 +71,8 @@ describe('discoverFans', () => {
 				'fan.hidden': fan('off', {}, 'fan.hidden'),
 				'switch.tower_fan_panel_sound': fan('off', {}, 'switch.tower_fan_panel_sound'),
 			}),
-		).toEqual([{ entityId: 'fan.tower_fan', name: 'Tower Fan', area: 'Master Suite' }]);
+		).toEqual([
+			{ entityId: 'fan.tower_fan', name: 'Master Suite Tower Fan', areaId: 'master_suite', area: 'Master Suite' },
+		]);
 	});
 });
