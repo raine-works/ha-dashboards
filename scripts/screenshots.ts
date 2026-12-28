@@ -56,7 +56,7 @@ const SHOTS: Shot[] = [
 	{ name: 'home-light', format: 'png', query: '?full&light', size: DESKTOP },
 	{ name: 'phone', format: 'png', query: '?full', size: PHONE },
 	{ name: 'wall-panel', format: 'png', query: '?full&card=panel', size: PANEL },
-	{ name: 'room', query: '?full', size: DIALOG, press: ['Living Room'] },
+	{ name: 'room', query: '?full', size: DIALOG, press: ['Living Room:'] },
 	{ name: 'bedtime', query: '?full&card=panel', size: PANEL, press: ['Bedtime'] },
 	{ name: 'alarm', query: '?full', size: DIALOG, press: ['Arm Away'] },
 	{ name: 'cameras', query: '?full', size: DIALOG, press: ['Cameras', 'Front Yard'], settle: 6000 },
