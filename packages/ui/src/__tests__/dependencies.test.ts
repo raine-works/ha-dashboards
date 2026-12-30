@@ -41,4 +41,11 @@ describe('dependencies', () => {
 		const ranges = Object.entries(catalog).filter(([, version]) => !/^\d+\.\d+\.\d+$/.test(version));
 		expect(ranges).toEqual([]);
 	});
+
+	it('get this Bun where a package asks for one of its own', async () => {
+		// bun-plugin-tailwind's peer range takes any Bun: without the override the lockfile kept an old, vulnerable one
+		const bun = rootPackage.packageManager.replace('bun@', '');
+		expect(rootPackage.overrides?.bun).toBe(bun);
+		expect(await Bun.file(join(root, 'bun.lock')).text()).toContain(`"bun": ["bun@${bun}"`);
+	});
 });
