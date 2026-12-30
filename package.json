@@ -3,9 +3,9 @@
 	"version": "1.0.0",
 	"private": true,
 	"type": "module",
-	"packageManager": "bun@1.4.5",
+	"packageManager": "bun@1.5.0",
 	"overrides": {
-		"bun": "1.4.5"
+		"bun": "1.5.0"
 	},
 	"workspaces": [
 		"packages/*"
@@ -15,7 +15,7 @@
 		"@biomejs/biome": "2.5.10",
 		"@fontsource-variable/geist": "5.3.1",
 		"@types/babel__core": "7.20.5",
-		"@types/bun": "1.4.5",
+		"@types/bun": "1.5.0",
 		"@types/leaflet": "1.9.23",
 		"babel-plugin-react-compiler": "1.0.0",
 		"bun-plugin-tailwind": "0.1.2",

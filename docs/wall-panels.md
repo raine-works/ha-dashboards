@@ -56,7 +56,8 @@ allowed no panels on Home Assistant's loading screen.
 ## Sizes
 
 The layout is made for 1280×800 (15") and 960×600 (10.5") screens, and anything between; nothing
-scrolls the page, and each column scrolls under its title when it's full.
+scrolls the page, and each column scrolls under its title when it's full. Up to and including 1280px wide,
+the header is the compact one: shorter labels, so a full header fits.
 
 ## The browser: Android System WebView
 
