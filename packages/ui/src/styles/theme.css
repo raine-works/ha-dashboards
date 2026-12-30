@@ -83,7 +83,9 @@
 	}
 }
 /* The widest first: rules come out in the order their variants are defined, so on a phone, where all of
-   these match, `max-sm:` must come last to win over `max-md:` (as in Tailwind's own order) */
+   these match, `max-sm:` must come last to win over `max-md:` (as in Tailwind's own order).
+   A window of exactly the breakpoint counts as below it (`<=`): a 1280px panel's full header fits only in the
+   compact layout, and what `xl:` adds there loses to `max-xl:` */
 @custom-variant max-xl {
 	&:where([data-card] *) {
 		@container card (width < 80rem) {
@@ -91,7 +93,7 @@
 		}
 	}
 	&:not(:where([data-card] *)) {
-		@media (width < 80rem) {
+		@media (width <= 80rem) {
 			@slot;
 		}
 	}
@@ -103,7 +105,7 @@
 		}
 	}
 	&:not(:where([data-card] *)) {
-		@media (width < 64rem) {
+		@media (width <= 64rem) {
 			@slot;
 		}
 	}
@@ -115,7 +117,7 @@
 		}
 	}
 	&:not(:where([data-card] *)) {
-		@media (width < 48rem) {
+		@media (width <= 48rem) {
 			@slot;
 		}
 	}
@@ -127,7 +129,7 @@
 		}
 	}
 	&:not(:where([data-card] *)) {
-		@media (width < 40rem) {
+		@media (width <= 40rem) {
 			@slot;
 		}
 	}
