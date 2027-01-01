@@ -181,7 +181,7 @@ module, with its detection tested.
 - `websocket_api.py`, `household.py`: `raineworks_dashboards/info` (the household and house settings)
 - `panels.py`, `hardware.py`, `status_light.py`: wall panels as config subentries and their hardware
 - `switch.py`, `datetime.py`, `binary_sensor.py`, `sensor.py`: bedtime, the holiday mute, lock
-  faults, affirmations
+  faults, the household's affirmation
 - `themes.py`: the themes in Home Assistant, and the custom ones ([Themes](#themes))
 - `select.py`, `thermostat_presets.py`: the thermostat presets (each a config subentry) and the select that sets them
 - `timer_list.py`: the house's timers, a Home Assistant timer list kept through restarts and announced as each ends

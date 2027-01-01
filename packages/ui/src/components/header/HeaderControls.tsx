@@ -455,10 +455,9 @@ const linkedBriefTab = (link: { brief: string } | null): DailyBriefTab | undefin
 
 /**
  * Opens the daily brief (weather, today's calendar and the news, built at 7 AM), which can be
- * announced on a speaker, and a household member's daily affirmation: "Daily" for them, the daily
- * brief elsewhere. `label` adds "Daily" ("Brief"; hidden on the narrowest phones). The morning
- * notification's link (`?brief=1`) opens it, and the daily affirmation's (`?brief=affirmation`) opens
- * it on the signed-in household member's affirmation.
+ * announced on a speaker, today's scripture, and the household's daily affirmation. `label` adds
+ * "Daily" (hidden on the narrowest phones). A notification's link (`?brief=1`) opens it, and
+ * `?brief=affirmation` or `?brief=study` opens it on that tab.
  */
 export const DailyBriefButton: React.FC<HeaderButtonProps & TileProps> = ({
 	size = 'icon-xl',
@@ -468,7 +467,7 @@ export const DailyBriefButton: React.FC<HeaderButtonProps & TileProps> = ({
 }) => {
 	const [open, setOpen] = useState(false);
 	const [link, clearLink] = useLinkedParams(['brief']);
-	// "Daily": the brief, today's scripture and this week's lesson, and a household member's affirmation
+	// "Daily": the brief, today's scripture and this week's lesson, and the household's affirmation
 	const name = 'Daily';
 	useEffect(() => {
 		if (link) setOpen(true);

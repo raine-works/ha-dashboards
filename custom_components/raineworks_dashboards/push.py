@@ -60,9 +60,6 @@ CATEGORIES: tuple[Category, ...] = (
     Category("laundry", "Laundry", "The washer or dryer is done"),
     Category("cleaning", "Cleaning", "A robot vacuum that's stuck or needs emptying"),
     Category("daily", "Daily brief", "The morning's brief and reading"),
-    Category(
-        "affirmations", "Affirmations", "Your daily affirmation and birthday wishes"
-    ),
     Category("todo", "To-do", "Chores assigned to you, and reminders when they're due"),
     Category("messages", "Messages", "Messages from people in the household"),
     Category("house", "House", "Everything else the house tells you"),

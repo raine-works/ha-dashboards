@@ -551,7 +551,7 @@ const added = (): Array<[HassEntity, Place?]> => [
 		}),
 	],
 	[
-		entity('sensor.daily_affirmation_alex', at(-3), {
+		entity('sensor.daily_affirmation', at(-3), {
 			text: 'You have time for what matters today. Start with the small thing, and let it carry you to the next.',
 		}),
 	],
@@ -886,7 +886,6 @@ export function fullAnswer(message: Data): unknown {
 						['laundry', 'Laundry', 'The washer or dryer is done'],
 						['cleaning', 'Cleaning', "A robot vacuum that's stuck or needs emptying"],
 						['daily', 'Daily brief', "The morning's brief and reading"],
-						['affirmations', 'Affirmations', 'Your daily affirmation and birthday wishes'],
 						['todo', 'To-do', "Chores assigned to you, and reminders when they're due"],
 						['messages', 'Messages', 'Messages from people in the household'],
 						['house', 'House', 'Everything else the house tells you'],
@@ -896,7 +895,7 @@ export function fullAnswer(message: Data): unknown {
 					name,
 					description,
 					always: id === 'security',
-					enabled: id !== 'affirmations' && id !== 'laundry',
+					enabled: id !== 'laundry',
 				})),
 			};
 		default:
