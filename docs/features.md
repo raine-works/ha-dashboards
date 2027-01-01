@@ -202,7 +202,7 @@ To-do.
 ![The daily brief](images/daily.webp)
 
 - **Brief:** the weather, today's events and the news, to read or **Play** on a speaker or group.
-- **Affirmation:** the signed-in household member's own, for today.
+- **Affirmation:** the household's for today, one for everyone, on every dashboard.
 - **Study:** today's scripture and this week's *Come, Follow Me* lesson.
 
 **Needs:** a package of your own that writes `sensor.daily_brief` with `script.daily_brief_generate` (an AI task and a

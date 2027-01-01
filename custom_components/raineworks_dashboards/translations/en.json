@@ -364,12 +364,8 @@
 		},
 		"set_affirmation": {
 			"name": "Set daily affirmation",
-			"description": "Stores a household member's daily affirmation (the Daily dialog shows it).",
+			"description": "Stores the household's daily affirmation, one for everyone (the Daily dialog shows it).",
 			"fields": {
-				"person": {
-					"name": "Person",
-					"description": "A household member."
-				},
 				"text": {
 					"name": "Text",
 					"description": "The affirmation."

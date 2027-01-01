@@ -4,7 +4,7 @@
  * when the calendar entity updates (its current or next event changed). `?birthday=<name>` previews
  * one until the page reloads (`none` hides them), read on load and on Home Assistant's in-app
  * navigation, then taken off the URL. The preview and the request are the page's, shared by every
- * component that asks (the header's cupcake, the Daily dialog's affirmation).
+ * component that asks (the headers' cupcake).
  *
  * @module
  */

@@ -30,7 +30,7 @@ from .notify import async_register_notify
 from .panels import PanelsController
 from .printer import async_register_printer
 from .push import async_register_push
-from .sensor import AFFIRMATIONS
+from .sensor import AFFIRMATION
 from .serve import BundleUploadView, server
 from .speech import async_register_record_speech
 from .themes import (
@@ -47,8 +47,8 @@ type DashboardsConfigEntry = ConfigEntry[PanelsController]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-# Locks' fault sensors; bedtime's switches; the holiday sounds' mute; affirmations; the
-# thermostats' preset; the house's timers
+# Locks' fault sensors; bedtime's switches; the holiday sounds' mute; the affirmation;
+# the thermostats' preset; the house's timers
 PLATFORMS = [
     Platform.BINARY_SENSOR,
     Platform.DATETIME,
@@ -80,10 +80,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             controller.async_wake()
 
     async def set_affirmation(call: ServiceCall) -> None:
-        person = call.data["person"]
-        sensor = hass.data.get(AFFIRMATIONS, {}).get(person)
+        sensor = hass.data.get(AFFIRMATION)
         if sensor is None:
-            raise ServiceValidationError(f"{person} isn't a household member")
+            raise ServiceValidationError("The daily affirmation isn't set up")
         sensor.set(call.data["text"])
 
     hass.services.async_register(
@@ -91,10 +90,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         "set_affirmation",
         set_affirmation,
         schema=vol.Schema(
-            {
-                vol.Required("person"): cv.entity_id,
-                vol.Required("text"): vol.All(cv.string, vol.Length(min=1, max=2000)),
-            }
+            {vol.Required("text"): vol.All(cv.string, vol.Length(min=1, max=2000))}
         ),
     )
     hass.services.async_register(DOMAIN, "reload_panels", reload_panels)

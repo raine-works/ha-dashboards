@@ -100,11 +100,10 @@ Presses every wall panel's reload, so each loads its dashboard again (a new vers
 
 ## `raineworks_dashboards.set_affirmation`
 
-Stores a household member's daily affirmation (the Daily dialog shows it).
+Stores the household's daily affirmation, one for everyone (the Daily dialog shows it).
 
 | Field | Required | Default | What it is |
 | :--- | :--- | :--- | :--- |
-| `person` | yes |  | A household member. |
 | `text` | yes |  | The affirmation. |
 
 ## `raineworks_dashboards.wake_panels`

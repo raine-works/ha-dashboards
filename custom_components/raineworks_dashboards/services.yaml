@@ -2,11 +2,6 @@ reload_panels:
 wake_panels:
 set_affirmation:
   fields:
-    person:
-      required: true
-      selector:
-        entity:
-          domain: person
     text:
       required: true
       selector:
@@ -45,7 +40,6 @@ notify_people:
             - packages
             - laundry
             - daily
-            - affirmations
             - todo
             - messages
             - house

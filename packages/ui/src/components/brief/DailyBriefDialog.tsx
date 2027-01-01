@@ -1,6 +1,6 @@
 /**
- * The Daily dialog: the daily brief (with Play on a speaker or a speaker group), a person's daily
- * affirmation, and the Study tab.
+ * The Daily dialog: the daily brief (with Play on a speaker or a speaker group), the household's
+ * daily affirmation, and the Study tab.
  *
  * @module
  */
@@ -27,14 +27,7 @@ import { useEntity, useHassApi, useHassSelector } from '../../context/HassContex
 import { useBusy } from '../../hooks/useBusy';
 import { useNow } from '../../hooks/useNow';
 import { useParkedNow } from '../../hooks/useParkedNow';
-import {
-	affirmationEntity,
-	type DailyAffirmation,
-	formerAffirmationEntity,
-	isAffirmationCurrent,
-	toAffirmation,
-} from '../../lib/affirmation';
-import { isBirthdayOf } from '../../lib/birthdays';
+import { AFFIRMATION_ENTITY, type DailyAffirmation, isAffirmationCurrent, toAffirmation } from '../../lib/affirmation';
 import {
 	BRIEF_PLAYBACK_WATCH,
 	type BriefEvent,
@@ -56,11 +49,10 @@ import {
 import { houseConfig } from '../../lib/house-config';
 import { discoverIntercomSpeakers, type IntercomTarget, intercomTargets } from '../../lib/intercom';
 import { formatTrackTime } from '../../lib/music';
-import { householdPerson } from '../../lib/people';
 import { SCRIPTURE_AUDIO_FILE } from '../../lib/scripture';
 import { readStored, writeStored } from '../../lib/storage';
 import { formatDegrees, formatWeatherCondition } from '../../lib/weather';
-import { HolidayCharacter, HolidayPeek, useBirthdays } from '../holiday/HolidayEgg';
+import { HolidayPeek } from '../holiday/HolidayEgg';
 import { IconX } from '../Icons';
 import { Artwork, MEDIA_ICONS, PlayingBars } from '../music/Artwork';
 import { MusicDialog } from '../music/MusicDialog';
@@ -113,20 +105,12 @@ export function useDailyBrief(): DailyBrief | undefined {
 }
 
 /**
- * The signed-in household member's latest daily affirmation: null for an account that isn't one
- * (the wall panels, the admin), undefined until one has been stored.
+ * The household's latest daily affirmation, the same for everyone and on every dashboard: null in a
+ * house without one (no sensor for it), undefined until one has been stored.
  */
 export function useDailyAffirmation(): DailyAffirmation | null | undefined {
-	const personId = useHassSelector(
-		(hass) => (hass ? householdPerson(hass.states, hass.user?.id)?.entity_id : undefined),
-		{
-			watch: (id) => id.startsWith('person.'),
-		},
-	);
-	// The integration's sensor, else the house's own helper
-	const sensor = useEntity(personId ? affirmationEntity(personId) : '');
-	const former = useEntity(personId ? formerAffirmationEntity(personId) : '');
-	return personId ? toAffirmation(sensor ?? former) : null;
+	const sensor = useEntity(AFFIRMATION_ENTITY);
+	return sensor ? toAffirmation(sensor) : null;
 }
 
 // Else the house's announcing speaker (the house settings)
@@ -495,34 +479,15 @@ function useRecordingPlayback(
 	};
 }
 
-/** Whether today is the signed-in household member's birthday (the Birthdays calendar). */
-function useMemberBirthday(): boolean {
-	const name = useHassSelector(
-		(hass) => (hass ? householdPerson(hass.states, hass.user?.id)?.attributes.friendly_name : undefined),
-		{ watch: (id) => id.startsWith('person.') },
-	);
-	const birthdays = useBirthdays();
-	return isBirthdayOf(birthdays, typeof name === 'string' ? name : undefined);
-}
-
-const AffirmationView: React.FC<{ affirmation?: DailyAffirmation; now: Date; birthday: boolean }> = ({
-	affirmation,
-	now,
-	birthday,
-}) =>
+const AffirmationView: React.FC<{ affirmation?: DailyAffirmation; now: Date }> = ({ affirmation, now }) =>
 	affirmation ? (
 		<div className="-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1">
 			{/* The words fill the tab, centered: they're all there is to read here */}
 			<Card className="min-h-min flex-1 items-center justify-center gap-0 px-6 py-10 short:py-6 text-center">
 				<figure className="flex max-w-3xl flex-col items-center gap-6 short:gap-3">
-					{/* On their birthday (this morning's opens with a happy birthday), the cupcake */}
-					{birthday ? (
-						<HolidayCharacter id="birthday" animated className="size-12" />
-					) : (
-						<span className="flex size-12 items-center justify-center rounded-lg bg-chart-5/10 text-chart-5">
-							<Heart className="size-6" />
-						</span>
-					)}
+					<span className="flex size-12 items-center justify-center rounded-lg bg-chart-5/10 text-chart-5">
+						<Heart className="size-6" />
+					</span>
 					<blockquote className="wrap-break-word text-balance font-medium text-2xl leading-snug sm:text-3xl xl:text-4xl xl:leading-tight">
 						{affirmation.text}
 					</blockquote>
@@ -545,7 +510,7 @@ export interface DailyBriefDialogProps {
 	isOpen: boolean;
 	/** Called when it's dismissed. */
 	onClose: () => void;
-	/** The tab it opens on (the affirmation notification's link opens `affirmation`); the brief by default. */
+	/** The tab it opens on (a `?brief=affirmation` link opens `affirmation`); the brief by default. */
 	tab?: DailyBriefTab;
 }
 
@@ -554,8 +519,8 @@ export interface DailyBriefDialogProps {
  * Play on a picked speaker or speaker group (remembered per device; a grouped speaker is picked as its
  * group, which is where it would be heard; Speakers groups or splits them first): the brief's
  * recording, shown as the music player shows what's playing, with Speakers, Pause / Resume and Stop and Refresh to build it again; a Study tab with today's scripture
- * and this week's Come, Follow Me lesson (`StudyView`). A household member signed in also gets a
- * Daily Affirmation tab: their own latest one (`useDailyAffirmation()`).
+ * and this week's Come, Follow Me lesson (`StudyView`). A house with a daily affirmation also gets an
+ * Affirmation tab: the household's latest one, the same for everyone (`useDailyAffirmation()`).
  */
 export const DailyBriefDialog: React.FC<DailyBriefDialogProps> = ({ isOpen, onClose, tab: openTab = 'brief' }) => {
 	const { callService, waitFor } = useHassApi();
@@ -582,9 +547,8 @@ export const DailyBriefDialog: React.FC<DailyBriefDialogProps> = ({ isOpen, onCl
 	const [speaker, setSpeaker] = useState(readSpeaker);
 	const [now, setNow] = useState(() => new Date());
 	const affirmation = useDailyAffirmation();
-	const birthday = useMemberBirthday();
 	const [tab, setTab] = useState<DailyBriefTab>(openTab);
-	// The wall panels (no household member signed in) have no affirmation
+	// A house without a daily affirmation has no tab for it
 	const shown = affirmation === null && tab === 'affirmation' ? 'brief' : tab;
 
 	useEffect(() => {
@@ -676,10 +640,8 @@ export const DailyBriefDialog: React.FC<DailyBriefDialogProps> = ({ isOpen, onCl
 									: shown === 'affirmation'
 										? affirmation
 											? isAffirmationCurrent(affirmation, now)
-												? birthday
-													? 'Happy birthday! Your affirmation for today'
-													: 'Your affirmation for today'
-												: `Your affirmation from ${formatWhen(affirmation.at, now)}`
+												? "Today's affirmation"
+												: `The affirmation from ${formatWhen(affirmation.at, now)}`
 											: 'A new affirmation every morning'
 										: brief
 											? `${brief.date} · Updated ${formatBriefUpdated(brief, now)}`
@@ -706,7 +668,7 @@ export const DailyBriefDialog: React.FC<DailyBriefDialogProps> = ({ isOpen, onCl
 					</DialogHeader>
 
 					<TabsContent value="affirmation" className="flex min-h-0 flex-col">
-						<AffirmationView affirmation={affirmation ?? undefined} now={now} birthday={birthday} />
+						<AffirmationView affirmation={affirmation ?? undefined} now={now} />
 					</TabsContent>
 
 					<TabsContent value="study" className="flex min-h-0 flex-col">

@@ -45,17 +45,6 @@ export function birthdaysOn(events: readonly BirthdayEvent[] | undefined, day: D
 	return [...new Set(names)];
 }
 
-/** Whether one of `names` (today's birthdays) is `person`'s: by full name, else first name. */
-export function isBirthdayOf(names: readonly string[], person: string | null | undefined): boolean {
-	const full = (person ?? '').trim().toLowerCase();
-	if (!full) return false;
-	const first = full.split(/\s+/)[0];
-	return names.some((name) => {
-		const lower = name.trim().toLowerCase();
-		return lower === full || lower.split(/\s+/)[0] === first;
-	});
-}
-
 const EXTRAS = ['Make a wish! 🕯️', 'Time for cake 🍰', 'Another trip around the sun ☀️', 'Party hats on 🥳'];
 
 /** What a tap on the birthday character says: the greeting, then its fun lines in turn. */

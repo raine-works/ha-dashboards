@@ -96,7 +96,7 @@ How:
   playing, and the weather effects a house turns on ([Cards](../cards.md#weather-effects)). Constant motion in the corner of the eye is the busiest thing a wall panel can do.
 - **Night:** dark, dimmed during bedtime, no flashing, quiet. A panel that lights up a dark hallway
   is a bug ([Color: night](color.md#night)).
-- **Privacy:** nothing personal on a shared panel: affirmations, someone's own to-dos, private
+- **Privacy:** nothing personal on a shared panel: someone's own to-dos, private
   scenes stay on their phone.
 
 ## Words

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { HassEntity } from '../../types/homeassistant';
-import { birthdayMessage, birthdayName, birthdaysOn, findBirthdayCalendar, isBirthdayOf } from '../birthdays';
+import { birthdayMessage, birthdayName, birthdaysOn, findBirthdayCalendar } from '../birthdays';
 import { nameList } from '../text';
 
 const calendar = (entity_id: string, friendly_name: string): HassEntity => ({
@@ -51,16 +51,6 @@ describe('birthdaysOn', () => {
 		expect(birthdaysOn(events, new Date(2026, 3, 16, 23, 30))).toEqual(['Wyatt Lantz', 'Brylen Montoya']);
 		expect(birthdaysOn(events, new Date(2026, 3, 17))).toEqual([]);
 		expect(birthdaysOn(undefined, new Date(2026, 3, 16))).toEqual([]);
-	});
-});
-
-describe('isBirthdayOf', () => {
-	it('matches a person by full name, else first name', () => {
-		expect(isBirthdayOf(['Kai Pike'], 'Kai Pike')).toBe(true);
-		expect(isBirthdayOf(['Avery'], 'Avery Fonville')).toBe(true);
-		expect(isBirthdayOf(['Kai Pike'], 'Kai')).toBe(true);
-		expect(isBirthdayOf(['Lisa Pike'], 'Kai Pike')).toBe(false);
-		expect(isBirthdayOf(['Kai Pike'], undefined)).toBe(false);
 	});
 });
 

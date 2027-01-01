@@ -67,9 +67,9 @@ const STANDARD = /^(zone\.home|sun\.sun)$/;
 
 const PRODUCT = [
 	/^script\./,
-	/^input_text\.(lock_faults|daily_affirmation_)$/,
+	/^input_text\.lock_faults$/,
 	/^input_select\.thermostat_preset$/,
-	/^sensor\.(daily_brief|holiday|alarm_change_source)$/,
+	/^sensor\.(daily_brief|daily_affirmation|holiday|alarm_change_source)$/,
 ];
 
 /** Marks a literal that's a discovery convention, the same in any house, not this house's entity. */
@@ -110,7 +110,7 @@ for (const pattern of ['packages/*/src/**/*.{ts,tsx}', 'packages/*/scripts/**/*.
 		const at = (pos: number) => sf.getLineAndCharacterOfPosition(pos).line + 1;
 
 		const literal = (text: string, pos: number) => {
-			// A template's head (`input_text.daily_affirmation_${…}`) names an entity family
+			// A template's head (the literal before its first `${…}`) names an entity family
 			const id = text.trim();
 			const match = ENTITY.exec(id);
 			if (!match || SERVICE.test(match[2]) || STANDARD.test(id)) return;
